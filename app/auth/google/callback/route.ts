@@ -1,4 +1,4 @@
-import { decodeIdToken } from "arctic";
+import { decodeIdToken, OAuth2RequestError } from "arctic";
 import { and, eq, isNull } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -26,7 +26,11 @@ export async function GET(request: Request) {
   jar.delete(GOOGLE_STATE);
   jar.delete(GOOGLE_VERIFIER);
   jar.delete(GOOGLE_INTENT);
-  if (!code || !state || !savedState || !verifier || state !== savedState) redirect("/signin?google=failed");
+  if (!code || !state || !savedState || !verifier || state !== savedState) {
+    // Why, without any value: so a failed sign-in can be told apart in the logs.
+    console.error("[google] sign-in stopped:", !code ? `no code (${url.searchParams.get("error") ?? "none"})` : !savedState || !verifier ? "no state cookie" : "state mismatch");
+    redirect("/signin?google=failed");
+  }
 
   let email: string | null = null;
   let name: string | null = null;
@@ -38,10 +42,14 @@ export async function GET(request: Request) {
       email = claims.email.trim().toLowerCase();
       name = claims.name?.trim().slice(0, 80) || null;
     }
-  } catch {
+  } catch (error) {
+    console.error("[google] code exchange failed:", error instanceof OAuth2RequestError ? error.code : error instanceof Error ? error.name : "unknown");
     redirect("/signin?google=failed");
   }
-  if (!email) redirect("/signin?google=failed");
+  if (!email) {
+    console.error("[google] sign-in stopped: no verified email");
+    redirect("/signin?google=failed");
+  }
 
   const db = await getDb();
   const owner = (await db.select({ id: members.id }).from(members).where(eq(members.email, email)).limit(1))[0];
