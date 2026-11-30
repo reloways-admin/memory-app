@@ -194,6 +194,7 @@ const photoItem = dateInput.extend({
   text: text(4000).default(""),
   tags: z.array(text(40)).max(12).default([]),
   aiNote: optionalText(1000),
+  phash: z.string().regex(/^[0-9a-f]{16}$/).optional().nullable(),
 });
 
 const shared = z.object({
@@ -249,6 +250,7 @@ export async function createPhotoMemories(input: unknown): Promise<{ ok: true; c
       bytes: item.bytes,
       tags: item.tags,
       aiNote: item.aiNote,
+      phash: item.phash ?? null,
       placeId: validPlace,
       authorId: viewer.id,
     });
@@ -998,6 +1000,7 @@ const googleItem = dateInput.extend({
   text: text(4000).default(""),
   tags: z.array(text(40)).max(12).default([]),
   aiNote: optionalText(1000),
+  phash: z.string().regex(/^[0-9a-f]{16}$/).optional().nullable(),
 });
 
 /** Brings up to 4 album photos in: Google sends them at 2048 and 640 px, they are stored like any photo. */

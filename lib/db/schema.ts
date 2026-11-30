@@ -54,6 +54,8 @@ export const members = pgTable("members", {
   lang: text("lang"),
   /** Who made this member's invitation (shown on their invite page). */
   invitedBy: text("invited_by"),
+  /** The profile photo Google gave at the last Google sign-in (an address on Google's servers). */
+  picture: text("picture"),
   createdAt: createdAt(),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
 });
@@ -140,11 +142,58 @@ export const memories = pgTable(
     tags: jsonb("tags").$type<string[]>().notNull().default([]),
     /** The AI's short description of a photo: never shown as the family's words, used by Ask. */
     aiNote: text("ai_note"),
+    /** A photo's fingerprint (lib/import/phash.ts), so the same photo isn't brought in twice. */
+    phash: text("phash"),
     authorId: text("author_id").references(() => members.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [index("memories_ymd").on(t.year, t.month, t.day), index("memories_place").on(t.placeId)],
+);
+
+/**
+ * Photos brought in together (many files, a folder, a chat export) wait here until the person
+ * who brought them looks them over: nothing is shown to the family before that. The photo files
+ * are already stored at their final paths (m/<id>/…), so publishing only moves the row.
+ */
+export const inbox = pgTable(
+  "inbox",
+  {
+    id: text("id").primaryKey(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    /** Where it came from: "files", "folder" or "telegram". */
+    source: text("source").notNull(),
+    fileName: text("file_name"),
+    fullPath: text("full_path").notNull(),
+    thumbPath: text("thumb_path").notNull(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    bytes: integer("bytes").notNull(),
+    /** The camera's or the chat's clock, when known. */
+    takenAt: timestamp("taken_at"),
+    /** The date in the memory's own form ("1961", "1961-05", "1961-05-03"), or null. */
+    date: text("date"),
+    approx: boolean("approx").notNull().default(false),
+    /** Where the date came from: "camera", "name", "chat" or "ai". */
+    dateSource: text("date_source"),
+    lat: doublePrecision("lat"),
+    lng: doublePrecision("lng"),
+    phash: text("phash"),
+    /** The words sent with the photo in the chat, and who sent them. */
+    chatText: text("chat_text"),
+    chatFrom: text("chat_from"),
+    /** The words that will go with the memory (suggested by the AI, changed by the person). */
+    words: text("words").notNull().default(""),
+    tags: jsonb("tags").$type<string[]>().notNull().default([]),
+    aiNote: text("ai_note"),
+    /** What the AI thinks it is when it isn't a memory: "screenshot", "document", "blurry" or "other". */
+    flag: text("flag"),
+    aiDone: boolean("ai_done").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [index("inbox_owner").on(t.ownerId)],
 );
 
 export const memoryPeople = pgTable(

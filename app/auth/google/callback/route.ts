@@ -8,6 +8,17 @@ import { accessRequests, members } from "@/lib/db/schema";
 import { GOOGLE_INTENT, GOOGLE_STATE, GOOGLE_VERIFIER, googleClient, googleEnabled } from "@/lib/google";
 import { hashToken, newId, newToken } from "@/lib/ids";
 
+/** Google's profile photo address, only when it is on Google's own image servers (https). */
+function googlePhoto(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname.endsWith(".googleusercontent.com") ? url.toString().slice(0, 500) : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Back from Google. From an invitation, the verified address becomes the invited member's own and
  * this device comes in. From My settings, it becomes the signed-in member's own. Otherwise an
@@ -34,13 +45,15 @@ export async function GET(request: Request) {
 
   let email: string | null = null;
   let name: string | null = null;
+  let picture: string | null = null;
   try {
     const tokens = await (await googleClient()).validateAuthorizationCode(code, verifier);
     // The token came straight from Google's token endpoint over TLS, so its claims can be read as they are.
-    const claims = decodeIdToken(tokens.idToken()) as { email?: string; email_verified?: boolean; name?: string };
+    const claims = decodeIdToken(tokens.idToken()) as { email?: string; email_verified?: boolean; name?: string; picture?: string };
     if (claims.email && claims.email_verified) {
       email = claims.email.trim().toLowerCase();
       name = claims.name?.trim().slice(0, 80) || null;
+      picture = googlePhoto(claims.picture);
     }
   } catch (error) {
     console.error("[google] code exchange failed:", error instanceof OAuth2RequestError ? error.code : error instanceof Error ? error.name : "unknown");
@@ -60,7 +73,7 @@ export async function GET(request: Request) {
     const invited = await memberForInvite(db, token);
     if (!invited) redirect(`/join/${encodeURIComponent(token)}?invalid=1`);
     if (owner && owner.id !== invited.id) redirect(`/join/${encodeURIComponent(token)}?google=taken`);
-    await db.update(members).set({ email }).where(eq(members.id, invited.id));
+    await db.update(members).set({ email, picture }).where(eq(members.id, invited.id));
     await startSession(db, invited.id, (await headers()).get("user-agent"));
     redirect("/");
   }
@@ -70,12 +83,13 @@ export async function GET(request: Request) {
     const viewer = await currentMember();
     if (!viewer) redirect("/signin");
     if (owner && owner.id !== viewer.id) redirect("/me?google=taken");
-    await db.update(members).set({ email }).where(eq(members.id, viewer.id));
+    await db.update(members).set({ email, picture }).where(eq(members.id, viewer.id));
     redirect("/me?google=linked");
   }
 
   const member = (await db.select({ id: members.id }).from(members).where(and(eq(members.email, email), isNull(members.revokedAt))).limit(1))[0];
   if (member) {
+    if (picture) await db.update(members).set({ picture }).where(eq(members.id, member.id));
     await startSession(db, member.id, (await headers()).get("user-agent"));
     redirect("/");
   }

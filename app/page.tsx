@@ -37,7 +37,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
       <h1 className="font-display text-6xl leading-[0.95] md:text-8xl">{nameFor(settings, lang)}</h1>
       {settings.fullName && <p className="mt-3 text-lg font-medium opacity-80">{settings.fullName}</p>}
       <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium tabular-nums opacity-75">
-        {span && <span>{span}</span>}
+        {span && <span dir="ltr">{span}</span>}
         {span && total > 0 && <span aria-hidden="true">·</span>}
         {total > 0 && <span>{t.count.memories(total)}</span>}
       </div>

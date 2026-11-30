@@ -26,14 +26,14 @@ export function Shell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-dvh pb-28 md:pb-0">
+    <div className="min-h-dvh pb-28 min-[1120px]:pb-0">
       {demo && <p className="bg-glow-soft px-4 py-2 text-center text-xs font-medium text-ink">{t.demo.banner}</p>}
       <header className="glass sticky top-0 z-30 border-b border-line/60">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 md:px-8">
-          <Link href="/" title={name} className="min-w-0 max-w-[55vw] truncate font-display text-lg md:max-w-[14rem]">
+          <Link href="/" title={name} className="min-w-0 max-w-[60vw] truncate font-display text-lg min-[1120px]:max-w-[13rem] xl:max-w-[20rem]">
             {name}
           </Link>
-          <nav className="hidden min-w-0 flex-1 items-center gap-1 overflow-hidden md:flex" aria-label={t.nav.timeline}>
+          <nav className="hidden min-w-0 flex-1 items-center gap-1 min-[1120px]:flex" aria-label={t.nav.timeline}>
             <NavLink href="/" exact>
               {t.nav.timeline}
             </NavLink>
@@ -44,18 +44,20 @@ export function Shell({
             <NavLink href="/ask">{t.nav.ask}</NavLink>
           </nav>
           <div className="ms-auto flex shrink-0 items-center gap-2">
-            <Link href="/add" className="btn-primary hidden items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium md:flex">
+            <Link href="/add" className="btn-primary hidden items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium min-[1120px]:flex">
               <PlusIcon size={16} strokeWidth={2.2} />
               {t.nav.add}
             </Link>
             <UserMenu
               lang={lang}
               name={viewer.name}
+              picture={viewer.picture}
               admin={isAdmin(viewer)}
               pending={isAdmin(viewer) ? pendingRequests : 0}
               labels={{
                 family: t.nav.family,
                 settings: t.nav.settings,
+                review: t.import.reviewTitle,
                 places: t.nav.places,
                 shows: t.nav.shows,
                 signOut: t.nav.signOut,
@@ -68,7 +70,7 @@ export function Shell({
 
       <main>{children}</main>
 
-      <nav className="safe-bottom fixed inset-x-3 bottom-3 z-30 md:hidden" aria-label={t.nav.timeline}>
+      <nav className="safe-bottom fixed inset-x-3 bottom-3 z-30 min-[1120px]:hidden" aria-label={t.nav.timeline}>
         <div className="glass mx-auto grid h-16 max-w-md grid-cols-5 items-center rounded-[22px] border border-line/70 px-1 text-[10.5px] shadow-[var(--shadow-lift)]">
           <NavLink href="/" exact tab icon={<TimelineIcon />}>
             {t.nav.timeline}

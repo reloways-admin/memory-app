@@ -20,6 +20,10 @@ export default async function AddPage({ searchParams }: PageProps<"/add">) {
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 md:px-8">
       <h1 className="font-display text-4xl font-medium">{t.add.title}</h1>
+      <Link href="/import" className="mt-5 flex items-center justify-between gap-3 rounded-[18px] bg-card px-5 py-4 ring-1 ring-line hover:shadow-[var(--shadow)]">
+        <span className="font-medium">{t.import.entry}</span>
+        <span className="shrink-0 text-sm font-semibold">{t.import.title} →</span>
+      </Link>
       <div role="tablist" className="mt-6 mb-8 inline-flex max-w-full overflow-x-auto rounded-full border border-line bg-card p-1 text-sm">
         {KINDS.map((k) => (
           <Link

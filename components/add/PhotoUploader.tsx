@@ -1,5 +1,6 @@
 "use client";
 
+import { fingerprint } from "@/lib/import/phash-browser";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { aiSuggestPhotos, createPhotoMemories, prepareUploads, uploadMode } from "@/app/actions";
@@ -152,6 +153,7 @@ export function PhotoUploader({
         const photo = item.photo!;
         await uploadFile(slot.full, photo.full, mode);
         await uploadFile(slot.thumb, photo.thumb, mode);
+        const phash = await fingerprint(photo.thumb);
         const own = item.date.precision !== "none" && item.date.value ? item.date : null;
         const fallback = sharedDate.precision !== "none" && sharedDate.value ? sharedDate : null;
         const date = own ?? fallback;
@@ -168,6 +170,7 @@ export function PhotoUploader({
           text: item.text.trim(),
           tags: item.tags,
           aiNote: item.aiNote,
+          phash,
           date: date?.value ?? null,
           approx: date?.approx ?? false,
         });

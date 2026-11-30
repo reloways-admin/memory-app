@@ -9,15 +9,18 @@ import { MenuIcon } from "./Icons";
 /** The viewer's own menu: my settings, places, the admin page (with waiting requests), signing out. */
 export function UserMenu({
   name,
+  picture,
   admin,
   pending,
   labels,
 }: {
   lang: Lang;
   name: string;
+  /** The member's photo from Google, if any. */
+  picture?: string | null;
   admin: boolean;
   pending: number;
-  labels: { family: string; settings: string; places: string; shows: string; signOut: string; pending: string };
+  labels: { family: string; settings: string; review: string; places: string; shows: string; signOut: string; pending: string };
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -47,7 +50,12 @@ export function UserMenu({
         aria-label={name}
         className="relative flex h-9 w-9 items-center justify-center rounded-full text-soft hover:bg-raised hover:text-ink"
       >
-        <MenuIcon size={22} />
+        {picture ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={picture} alt="" referrerPolicy="no-referrer" className="h-8 w-8 rounded-full object-cover ring-1 ring-line" />
+        ) : (
+          <MenuIcon size={22} />
+        )}
         {pending > 0 && <span className="absolute end-1 top-1 h-2.5 w-2.5 rounded-full bg-glow ring-2 ring-paper" />}
       </button>
       {open && (
@@ -56,10 +64,13 @@ export function UserMenu({
           <Link href="/me" onClick={() => setOpen(false)} className={item}>
             {labels.settings}
           </Link>
-          <Link href="/places" onClick={() => setOpen(false)} className={`${item} md:hidden`}>
+          <Link href="/inbox" onClick={() => setOpen(false)} className={item}>
+            {labels.review}
+          </Link>
+          <Link href="/places" onClick={() => setOpen(false)} className={`${item} min-[1120px]:hidden`}>
             {labels.places}
           </Link>
-          <Link href="/shows" onClick={() => setOpen(false)} className={`${item} md:hidden`}>
+          <Link href="/shows" onClick={() => setOpen(false)} className={`${item} min-[1120px]:hidden`}>
             {labels.shows}
           </Link>
           {admin && (

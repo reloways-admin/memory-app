@@ -212,3 +212,75 @@ Answer for every key, with the language the text was written in.`;
     .filter((item) => wanted.has(item.key) && item.translation.trim())
     .map((item) => ({ key: item.key, sourceLang: item.source_lang, text: item.translation.trim() }));
 }
+
+// ---------------------------------------------------------------------------------------------
+// Sorting photos brought in together (lib/import): words, a year when there is no date, and
+// whether it is a memory at all or a screenshot, a document or a failed shot.
+
+const sortSchema = z.object({
+  photos: z.array(
+    z.object({
+      index: z.number().int(),
+      kind: z
+        .enum(["memory", "screenshot", "document", "blurry", "other"])
+        .describe("memory: a real photo of people, places or moments. screenshot: a phone or computer screen. document: a receipt, ticket, form, page of text. blurry: too blurred or dark to keep. other: memes, stock images, random objects."),
+      words: z.string().describe("For a memory: a few simple words a family member might write under it, in the requested language, drawing on the chat message when there is one. Empty when nothing sensible can be said, and for anything that isn't a memory."),
+      estimated_year: z.number().int().nullable().describe("Only for photos without a date: the most likely year, from clothes, colours, film look, objects. Null without a real basis."),
+      keywords: z.array(z.string()).describe("3 to 6 short keywords in the requested language: setting, activity, season, objects."),
+      description: z.string().describe("One or two plain sentences in English describing what is visible, for search. No names, no guesses about who people are."),
+    }),
+  ),
+});
+
+export type SortedPhoto = {
+  index: number;
+  kind: "memory" | "screenshot" | "document" | "blurry" | "other";
+  words: string;
+  estimatedYear: number | null;
+  keywords: string[];
+  description: string;
+};
+
+export type ImportedPhotoInput = {
+  index: number;
+  /** A small JPEG, base64, no "data:" prefix. */
+  jpegBase64: string;
+  date: string | null;
+  /** The words sent with the photo in a chat, and who sent them. */
+  chatText: string | null;
+  chatFrom: string | null;
+};
+
+export async function sortImportedPhotos(
+  db: Db,
+  photos: ImportedPhotoInput[],
+  context: PlaceContext,
+  lang: Lang,
+  memberId: string | null,
+): Promise<SortedPhoto[]> {
+  const system = `You help a family sort photos they brought into a private memorial album for ${context.name}.
+${about(context)}
+${context.people.length ? `People the family has named: ${context.people.join(", ")}.` : ""}
+For each photo you get its index, its date (maybe none) and, when it came from a chat, the message sent with it.
+Decide what kind of picture it is, and for real memories suggest a few words in ${LANG_NAME[lang]}.
+Use the chat message when it says what is happening; you may use a name from it, but never decide who someone is from their face.
+Estimate a year only for photos without a date, and only when the photo gives a real basis.
+${RULES}`;
+  const parts: GenerateInput<unknown>["parts"] = [];
+  for (const photo of photos) {
+    const chat = photo.chatText ? ` Chat message${photo.chatFrom ? ` from ${photo.chatFrom}` : ""}: "${photo.chatText}".` : "";
+    parts.push({ type: "text", text: `Photo ${photo.index}. Date: ${photo.date || "(none)"}.${chat}` });
+    parts.push({ type: "image", jpegBase64: photo.jpegBase64 });
+  }
+  parts.push({ type: "text", text: `Answer for every photo index: ${photos.map((photo) => photo.index).join(", ")}.` });
+  const answer = await generate(db, "import_sort", { name: "sorted_photos", system, parts, schema: sortSchema, effort: "low" }, memberId);
+  const thisYear = new Date().getFullYear();
+  return answer.photos.map((photo) => ({
+    index: photo.index,
+    kind: photo.kind,
+    words: photo.kind === "memory" ? photo.words.trim().slice(0, 1000) : "",
+    estimatedYear: photo.estimated_year && photo.estimated_year >= 1850 && photo.estimated_year <= thisYear ? photo.estimated_year : null,
+    keywords: photo.keywords.map((keyword) => keyword.trim()).filter(Boolean).slice(0, 8),
+    description: photo.description.trim().slice(0, 1000),
+  }));
+}
