@@ -5,9 +5,12 @@ import { mediaUrl, pageContext } from "@/lib/page";
 import { CoverTile, MemoryTile } from "@/components/MemoryTile";
 import { nameFor } from "@/lib/names";
 import { ChevronIcon, PlusIcon } from "@/components/Icons";
+import { FirstSteps } from "@/components/FirstSteps";
+import { isAdmin } from "@/lib/auth";
 
-export default async function Home() {
-  const { db, settings, lang, t } = await pageContext();
+export default async function Home({ searchParams }: PageProps<"/">) {
+  const welcome = (await searchParams).welcome === "1";
+  const { db, viewer, settings, lang, t } = await pageContext();
   const [years, undated, total, today, recent, cover] = await Promise.all([
     yearBuckets(db),
     undatedCount(db),
@@ -18,6 +21,9 @@ export default async function Home() {
   ]);
   const span = lifeSpan(settings.born, settings.died);
   const coverSrc = cover?.kind === "photo" ? mediaUrl(cover.fullPath) : null;
+  const firstPhoto = recent.find((card) => card.kind === "photo");
+  // The admins' First steps list carries the "add the first photos" step itself.
+  const steps = isAdmin(viewer) && !settings.onboardingDismissed;
 
   // Years grouped by decade, so a long life reads at a glance.
   const decades = new Map<number, Bucket[]>();
@@ -56,7 +62,18 @@ export default async function Home() {
       <div className="px-4 md:px-0">
         {settings.about && <p className="words mt-8 max-w-2xl text-lg text-ink/80 md:text-xl">{settings.about}</p>}
 
-        {total === 0 && (
+        <FirstSteps
+          db={db}
+          settings={settings}
+          viewer={viewer}
+          t={t}
+          total={total}
+          coverHref={firstPhoto ? `/m/${firstPhoto.id}` : null}
+          welcome={welcome}
+          name={nameFor(settings, lang)}
+        />
+
+        {total === 0 && !steps && (
           <section className="mt-10 rounded-[24px] bg-card p-8 text-center ring-1 ring-line md:p-12">
             <h2 className="text-2xl font-semibold tracking-tight">{t.home.emptyTitle}</h2>
             <p className="mx-auto mt-3 max-w-md text-soft">{t.home.emptyBody}</p>

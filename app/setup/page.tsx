@@ -13,11 +13,5 @@ export default async function SetupPage() {
     return <p className="pt-10 text-center text-soft">{t.setup.already}</p>;
   }
   const needsSecret = !!process.env.SETUP_SECRET || !!process.env.VERCEL;
-  return (
-    <div className="pt-6">
-      <h1 className="font-display text-4xl">{t.setup.title}</h1>
-      <p className="mt-3 text-soft">{t.setup.intro}</p>
-      <SetupForm lang={lang} needsSecret={needsSecret} />
-    </div>
-  );
+  return <SetupForm lang={lang} needsSecret={needsSecret} />;
 }

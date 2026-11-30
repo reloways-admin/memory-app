@@ -31,9 +31,9 @@ export function SignInOptions({ lang, google, email, googleFailed }: { lang: Lan
         (state?.status === "sent" ? (
           <p className="rounded-[20px] bg-card p-5 text-center text-sm ring-1 ring-line">{t.signin.linkSent}</p>
         ) : (
-          <form action={action} className="flex gap-2">
+          <form action={action} className="flex flex-col gap-2">
             <input name="email" type="email" required dir="ltr" maxLength={200} placeholder={t.signin.emailPlaceholder} className="field" />
-            <button type="submit" disabled={pending} className="btn-primary shrink-0 rounded-full px-5 font-medium disabled:opacity-50">
+            <button type="submit" disabled={pending} className="btn-primary rounded-full px-5 py-3 font-medium disabled:opacity-50">
               {t.signin.sendLink}
             </button>
           </form>

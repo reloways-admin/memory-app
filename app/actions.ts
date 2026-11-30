@@ -53,6 +53,7 @@ function refresh() {
 }
 
 const text = (max: number) => z.string().trim().max(max);
+const emailSchema = z.string().trim().toLowerCase().email().max(200);
 const optionalText = (max: number) =>
   z
     .string()
@@ -91,7 +92,10 @@ export async function enterWithInvite(formData: FormData): Promise<void> {
 }
 
 /** The first visit: makes the place and its owner. Locally no code is needed; online SETUP_SECRET. */
-export async function setupPlace(_: unknown, formData: FormData): Promise<{ error: "secret" | "already" | "missing" } | void> {
+export async function setupPlace(
+  _: unknown,
+  formData: FormData,
+): Promise<{ error: "secret" | "already" | "missing" | "email" } | void> {
   const db = await getDb();
   const existing = await db.select({ id: members.id }).from(members).limit(1);
   if (existing.length > 0) return { error: "already" };
@@ -103,21 +107,45 @@ export async function setupPlace(_: unknown, formData: FormData): Promise<{ erro
     .object({
       yourName: text(80).min(1),
       theirName: text(80).min(1),
+      name_he: optionalText(80),
+      name_de: optionalText(80),
+      name_en: optionalText(80),
       born: optionalText(20),
       died: optionalText(20),
+      about: optionalText(4000),
+      email: optionalText(200),
+      founderPublic: z.literal("on").optional(),
       lang: z.enum(["he", "de", "en"]),
     })
     .safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: "missing" };
-  const { yourName, theirName, born, died, lang } = parsed.data;
+  const { yourName, theirName, born, died, about, lang } = parsed.data;
+  let email: string | null = null;
+  if (parsed.data.email) {
+    const address = emailSchema.safeParse(parsed.data.email);
+    if (!address.success) return { error: "email" };
+    email = address.data;
+  }
+  // The main language's name is the one asked first; the others only when written.
+  const names: Partial<Record<Lang, string>> = {};
+  for (const code of ["he", "de", "en"] as const) {
+    const value = code === lang ? theirName : parsed.data[`name_${code}`];
+    if (value) names[code] = value;
+  }
+  const place = { name: theirName, names, born, died, about, defaultLang: lang, founderPublic: parsed.data.founderPublic === "on" };
   const ownerId = newId();
-  await db.insert(members).values({ id: ownerId, name: yourName, role: "owner", lang });
-  await db
-    .insert(settings)
-    .values({ id: 1, name: theirName, names: { [lang]: theirName }, born, died, defaultLang: lang })
-    .onConflictDoUpdate({ target: settings.id, set: { name: theirName, names: { [lang]: theirName }, born, died, defaultLang: lang } });
+  await db.insert(members).values({ id: ownerId, name: yourName, role: "owner", lang, email });
+  await db.insert(settings).values({ id: 1, ...place }).onConflictDoUpdate({ target: settings.id, set: place });
   await startSession(db, ownerId, (await headers()).get("user-agent"));
-  redirect("/");
+  redirect("/?welcome=1");
+}
+
+/** The owner or an admin hides the First steps list on the home page. */
+export async function dismissOnboarding(): Promise<void> {
+  await requireAdmin();
+  const db = await getDb();
+  await db.update(settings).set({ onboardingDismissed: true, updatedAt: new Date() }).where(eq(settings.id, 1));
+  refresh();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -478,8 +506,6 @@ export async function deletePlace(id: string): Promise<void> {
 // ---------------------------------------------------------------------------------------------
 // Members and settings (admins)
 
-const emailSchema = z.string().trim().toLowerCase().email().max(200);
-
 export async function inviteMember(
   name: string,
   role: "admin" | "member",
@@ -502,7 +528,9 @@ export async function inviteMember(
   }
   const id = newId();
   const settingsRow = await getSettings(db);
-  await db.insert(members).values({ id, name: clean, role: safeRole, email: address, lang: settingsRow?.defaultLang ?? null });
+  await db
+    .insert(members)
+    .values({ id, name: clean, role: safeRole, email: address, lang: settingsRow?.defaultLang ?? null, invitedBy: viewer.name });
   const token = await makeInvite(db, id);
   let emailed = false;
   if (address) {
@@ -528,6 +556,7 @@ export async function newInviteLink(memberId: string): Promise<{ token: string }
   const db = await getDb();
   if (!(await manageable(db, viewer, memberId))) return null;
   const token = await makeInvite(db, memberId);
+  await db.update(members).set({ invitedBy: viewer.name }).where(eq(members.id, memberId));
   refresh();
   return { token };
 }

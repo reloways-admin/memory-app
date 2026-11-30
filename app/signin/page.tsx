@@ -1,14 +1,15 @@
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { currentMember, REQUEST_COOKIE } from "@/lib/auth";
 import { getDb } from "@/lib/db/client";
-import { accessRequests } from "@/lib/db/schema";
+import { accessRequests, members } from "@/lib/db/schema";
 import { hashToken } from "@/lib/ids";
 import { messagesFor, viewerLang } from "@/lib/i18n";
 import { getSettings } from "@/lib/memories";
 import { nameFor } from "@/lib/names";
 import { enterApproved, forgetRequest } from "@/app/actions";
+import { LifeLine } from "@/components/LifeLine";
 import { RequestForm } from "@/components/RequestForm";
 import { SignInOptions } from "@/components/SignInOptions";
 import { googleEnabled } from "@/lib/google";
@@ -16,8 +17,9 @@ import { emailSignInAvailable } from "@/lib/mail";
 import { productUrl } from "@/lib/product";
 
 /**
- * The door, for a device that isn't signed in: who this place is for, how to get in, and a
- * request to come in. A device that already asked sees where its request stands.
+ * The door, for a device that isn't signed in: who this place is for and who set it up, the
+ * ways in, and (folded away) a request to come in. A device that already asked sees where its
+ * request stands instead.
  */
 export default async function SigninPage({ searchParams }: PageProps<"/signin">) {
   const googleFailed = (await searchParams).google === "failed";
@@ -28,23 +30,36 @@ export default async function SigninPage({ searchParams }: PageProps<"/signin">)
   const lang = await viewerLang(null, settings.defaultLang);
   const t = messagesFor(lang);
   const token = (await cookies()).get(REQUEST_COOKIE)?.value;
-  const request = token
-    ? (await db.select({ status: accessRequests.status, name: accessRequests.name }).from(accessRequests).where(eq(accessRequests.tokenHash, hashToken(token))).limit(1))[0]
-    : undefined;
+  const [request, founder] = await Promise.all([
+    token
+      ? db
+          .select({ status: accessRequests.status, name: accessRequests.name })
+          .from(accessRequests)
+          .where(eq(accessRequests.tokenHash, hashToken(token)))
+          .limit(1)
+          .then((rows) => rows[0])
+      : undefined,
+    settings.founderPublic
+      ? db
+          .select({ name: members.name })
+          .from(members)
+          .where(eq(members.role, "owner"))
+          .orderBy(asc(members.createdAt))
+          .limit(1)
+          .then((rows) => rows[0]?.name)
+      : undefined,
+  ]);
+  const google = googleEnabled();
+  const email = emailSignInAvailable();
 
   return (
-    <div className="rise pt-6 text-center">
-      <p className="font-display text-5xl md:text-6xl">{nameFor(settings, lang)}</p>
-      <h1 className="mt-10 text-lg font-semibold">{t.signin.title}</h1>
-      <p className="mx-auto mt-2 max-w-sm text-soft">{googleEnabled() ? t.signin.body : t.signin.bodyNoGoogle}</p>
+    <div className="rise pt-4">
+      <LifeLine eyebrow={settings.died ? t.signin.inMemory : t.signin.placeFor} name={nameFor(settings, lang)} born={settings.born} died={settings.died} />
+      {founder && <p className="mt-6 text-center text-sm text-faint">{t.signin.founder(founder)}</p>}
 
-      <div className="mx-auto mt-8 max-w-sm text-start">
-        <SignInOptions lang={lang} google={googleEnabled()} email={emailSignInAvailable()} googleFailed={googleFailed} />
-      </div>
-
-      <div className="mx-auto mt-10 max-w-sm text-start">
+      <div className="mx-auto mt-12 max-w-sm">
         {request?.status === "approved" ? (
-          <div className="rounded-[20px] bg-card p-6 text-center ring-1 ring-line">
+          <div className="rounded-[24px] bg-card p-7 text-center shadow-[var(--shadow)] ring-1 ring-line">
             <p className="font-medium">{t.requests.approvedFor(request.name)}</p>
             <form action={enterApproved}>
               <button type="submit" className="btn-primary mt-5 rounded-full px-8 py-3 font-medium">
@@ -58,19 +73,43 @@ export default async function SigninPage({ searchParams }: PageProps<"/signin">)
             </form>
           </div>
         ) : request?.status === "pending" ? (
-          <p className="rounded-[20px] bg-card p-6 text-center text-soft ring-1 ring-line">{t.requests.waiting}</p>
+          <div className="flex items-center gap-3 rounded-[24px] bg-card p-6 ring-1 ring-line">
+            <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-glow shadow-[0_0_10px_var(--glow)]" />
+            <p className="text-soft">{t.requests.waiting}</p>
+          </div>
         ) : (
           <>
-            {request?.status === "declined" && <p className="mb-4 text-center text-sm text-soft">{t.requests.declined}</p>}
-            <RequestForm lang={lang} />
+            <section className="rounded-[24px] bg-card p-6 shadow-[var(--shadow)] ring-1 ring-line">
+              <h1 className="text-lg font-semibold">{t.signin.title}</h1>
+              <p className="mt-1.5 text-sm text-soft">{google ? t.signin.body : t.signin.bodyNoGoogle}</p>
+              {(google || email) && (
+                <div className="mt-5">
+                  <SignInOptions lang={lang} google={google} email={email} googleFailed={googleFailed} />
+                </div>
+              )}
+            </section>
+            {request?.status === "declined" && <p className="mt-6 text-center text-sm text-soft">{t.requests.declined}</p>}
+            <details className="group mt-4 rounded-[24px] ring-1 ring-line open:bg-card">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-[24px] px-6 py-4 font-medium [&::-webkit-details-marker]:hidden">
+                {t.requests.ask}
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-soft transition-transform group-open:rotate-180">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </summary>
+              <div className="px-6 pb-6">
+                <RequestForm lang={lang} bare />
+              </div>
+            </details>
           </>
         )}
       </div>
 
       {productUrl() && (
-        <a href={productUrl()!} className="mt-14 inline-block text-xs font-medium text-faint hover:text-ink">
-          {t.signin.makeOwn}
-        </a>
+        <p className="mt-16 text-center">
+          <a href={productUrl()!} className="text-xs font-medium text-faint hover:text-ink">
+            {t.signin.makeOwn}
+          </a>
+        </p>
       )}
     </div>
   );

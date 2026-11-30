@@ -103,7 +103,7 @@ export function lifeSpan(born: string | null, died: string | null): string | nul
   return `${b ?? "?"} – ${d ?? ""}`.trim();
 }
 
-/** How old he was in a year, when the birth year is known. */
+/** The age in a year, when the birth year is known. */
 export function ageIn(year: number, born: string | null): number | null {
   const b = parseDate(born).year;
   if (b === null || year < b) return null;

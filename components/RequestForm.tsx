@@ -5,15 +5,16 @@ import { requestAccess, type RequestState } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 
-export function RequestForm({ lang }: { lang: Lang }) {
+/** A request to come in. `bare`: without its own card and heading (inside the door's fold-out). */
+export function RequestForm({ lang, bare = false }: { lang: Lang; bare?: boolean }) {
   const t = MESSAGES[lang];
   const [state, action, pending] = useActionState<RequestState, FormData>(requestAccess, undefined);
   if (state?.status === "sent") {
     return <p className="rounded-[20px] bg-card p-6 text-center ring-1 ring-line">{t.requests.sent}</p>;
   }
   return (
-    <form action={action} className="space-y-3 rounded-[20px] bg-card p-5 ring-1 ring-line">
-      <h2 className="font-semibold">{t.requests.ask}</h2>
+    <form action={action} className={bare ? "space-y-3" : "space-y-3 rounded-[20px] bg-card p-5 ring-1 ring-line"}>
+      {!bare && <h2 className="font-semibold">{t.requests.ask}</h2>}
       <p className="text-sm text-soft">{t.requests.askIntro}</p>
       <input name="name" required maxLength={80} placeholder={t.requests.name} className="field" />
       <input name="relation" maxLength={200} placeholder={t.requests.relation} className="field" />

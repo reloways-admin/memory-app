@@ -30,6 +30,10 @@ export const settings = pgTable("settings", {
   defaultLang: text("default_lang").notNull().default("en"),
   /** Who runs the optional AI: "claude" or "openai" (lib/ai/provider.ts). Null: whichever key is set. */
   aiProvider: text("ai_provider"),
+  /** Show "Set up by <owner>" on the door page (chosen on setup). */
+  founderPublic: boolean("founder_public").notNull().default(true),
+  /** The owner hid the "First steps" list on the home page. */
+  onboardingDismissed: boolean("onboarding_dismissed").notNull().default(false),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
@@ -48,6 +52,8 @@ export const members = pgTable("members", {
   inviteCreatedAt: timestamp("invite_created_at", { withTimezone: true }),
   revokedAt: timestamp("revoked_at", { withTimezone: true }),
   lang: text("lang"),
+  /** Who made this member's invitation (shown on their invite page). */
+  invitedBy: text("invited_by"),
   createdAt: createdAt(),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
 });

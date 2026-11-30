@@ -64,6 +64,13 @@
       "when": 1796053870152,
       "tag": "0008_ai_provider",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796065387451,
+      "tag": "0009_onboarding",
+      "breakpoints": true
     }
   ]
 }
