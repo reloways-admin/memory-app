@@ -9,12 +9,19 @@ import { headers } from "next/headers";
  * in the Google Cloud console.
  */
 export function googleEnabled(): boolean {
-  return !!process.env.GOOGLE_CLIENT_ID && !!process.env.GOOGLE_CLIENT_SECRET;
+  return !!googleId() && !!googleSecret();
 }
+
+// Google's IDs and secrets never contain spaces or line breaks; a value pasted from a wrapped
+// window often does, and Google then answers "invalid_client". So they are taken without them.
+const compact = (value: string | undefined) => (value ?? "").replace(/\s+/g, "");
+const googleId = () => compact(process.env.GOOGLE_CLIENT_ID);
+const googleSecret = () => compact(process.env.GOOGLE_CLIENT_SECRET);
 
 /** The app's own address: APP_URL, else the address this request came to. */
 export async function appUrl(): Promise<string> {
-  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, "");
+  const fixed = process.env.APP_URL?.trim();
+  if (fixed) return fixed.replace(/\/$/, "");
   const all = await headers();
   const host = all.get("x-forwarded-host") ?? all.get("host") ?? "127.0.0.1:3031";
   const proto = all.get("x-forwarded-proto") ?? (host.startsWith("127.0.0.1") || host.startsWith("localhost") ? "http" : "https");
@@ -22,7 +29,7 @@ export async function appUrl(): Promise<string> {
 }
 
 export async function googleClient(): Promise<Google> {
-  return new Google(process.env.GOOGLE_CLIENT_ID!, process.env.GOOGLE_CLIENT_SECRET!, `${await appUrl()}/auth/google/callback`);
+  return new Google(googleId(), googleSecret(), `${await appUrl()}/auth/google/callback`);
 }
 
 export const GOOGLE_STATE = "memory_google_state";

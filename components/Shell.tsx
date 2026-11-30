@@ -30,10 +30,10 @@ export function Shell({
       {demo && <p className="bg-glow-soft px-4 py-2 text-center text-xs font-medium text-ink">{t.demo.banner}</p>}
       <header className="glass sticky top-0 z-30 border-b border-line/60">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 md:px-8">
-          <Link href="/" className="font-display text-lg">
+          <Link href="/" title={name} className="min-w-0 max-w-[55vw] truncate font-display text-lg md:max-w-[14rem]">
             {name}
           </Link>
-          <nav className="hidden flex-1 items-center gap-1 md:flex" aria-label={t.nav.timeline}>
+          <nav className="hidden min-w-0 flex-1 items-center gap-1 overflow-hidden md:flex" aria-label={t.nav.timeline}>
             <NavLink href="/" exact>
               {t.nav.timeline}
             </NavLink>
@@ -43,7 +43,7 @@ export function Shell({
             <NavLink href="/shows">{t.nav.shows}</NavLink>
             <NavLink href="/ask">{t.nav.ask}</NavLink>
           </nav>
-          <div className="ms-auto flex items-center gap-2">
+          <div className="ms-auto flex shrink-0 items-center gap-2">
             <Link href="/add" className="btn-primary hidden items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium md:flex">
               <PlusIcon size={16} strokeWidth={2.2} />
               {t.nav.add}

@@ -81,7 +81,9 @@ export default async function SigninPage({ searchParams }: PageProps<"/signin">)
           <>
             <section className="rounded-[24px] bg-card p-6 shadow-[var(--shadow)] ring-1 ring-line">
               <h1 className="text-lg font-semibold">{t.signin.title}</h1>
-              <p className="mt-1.5 text-sm text-soft">{google ? t.signin.body : t.signin.bodyNoGoogle}</p>
+              <p className="mt-1.5 text-sm text-soft">
+                {google && email ? t.signin.body : google ? t.signin.bodyGoogleOnly : email ? t.signin.bodyNoGoogle : t.signin.bodyLinkOnly}
+              </p>
               {(google || email) && (
                 <div className="mt-5">
                   <SignInOptions lang={lang} google={google} email={email} googleFailed={googleFailed} />
