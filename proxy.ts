@@ -1,0 +1,29 @@
+import { NextResponse, type NextRequest } from "next/server";
+
+/**
+ * The first check of every request: without a session cookie, only the doors are open
+ * (a personal link, an email link, Google's return, the first setup, the page that explains how
+ * to get in, the app icons).
+ * A cookie is only a first sign: every page, action and photo checks the session itself.
+ */
+const OPEN = ["/signin", "/setup", "/join/", "/login/", "/auth/", "/manifest.webmanifest", "/icon", "/apple-icon", "/icons/"];
+
+export function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  if (OPEN.some((path) => pathname.startsWith(path))) {
+    return NextResponse.next();
+  }
+  // Demo mode: everyone may look around (lib/demo.ts).
+  if (process.env.DEMO_MODE === "1") return NextResponse.next();
+  if (request.cookies.has("memory_session")) return NextResponse.next();
+  if (pathname.startsWith("/api/") || pathname.startsWith("/media/")) {
+    return new NextResponse("Not found", { status: 404 });
+  }
+  // Server actions post to the page they're on; let them through to answer for themselves.
+  if (request.method !== "GET" && request.method !== "HEAD") return NextResponse.next();
+  return NextResponse.redirect(new URL("/signin", request.url));
+}
+
+export const config = {
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+};

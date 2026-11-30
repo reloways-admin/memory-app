@@ -1,0 +1,1 @@
+ALTER TABLE "settings" ALTER COLUMN "default_lang" SET DEFAULT 'en';

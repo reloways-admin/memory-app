@@ -1,0 +1,1107 @@
+"use server";
+
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { cookies, headers } from "next/headers";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import {
+  endSession,
+  isAdmin,
+  makeInvite,
+  memberForInvite,
+  requireAdmin,
+  REQUEST_COOKIE,
+  requireMember,
+  startSession,
+  type Viewer,
+} from "@/lib/auth";
+import { getDb, type Db } from "@/lib/db/client";
+import {
+  accessRequests,
+  comments,
+  hearts,
+  loginTokens,
+  notes,
+  members,
+  memories,
+  memoryPeople,
+  people,
+  places,
+  sessions,
+  settings,
+  slideshowItems,
+  slideshows,
+} from "@/lib/db/schema";
+import { dateValue, parseDate, type Lang } from "@/lib/dates";
+import { hashToken, newId, newToken } from "@/lib/ids";
+import { isLang } from "@/lib/i18n/messages";
+import { DEFAULT_LANG, LANG_COOKIE } from "@/lib/i18n";
+import { deleteMedia, isSafeMediaPath, readMedia, saveMedia, storageMode } from "@/lib/storage";
+import { dayOf, fetchAlbum, isGoogleAlbumUrl, isGoogleImageUrl, sized } from "@/lib/import/google-album";
+import { parseVideoUrl } from "@/lib/video";
+import { getMemory, getSettings, loadCards } from "@/lib/memories";
+import { buildCorpus } from "@/lib/corpus";
+import { AiError, aiEnabled, askMemories, suggestForPhotos, translateBatch, type PhotoSuggestion } from "@/lib/ai";
+import { cachedTranslations, refKey, saveTranslations, sourceTexts, type TextRef } from "@/lib/translate";
+import { nameFor } from "@/lib/names";
+import { appUrl } from "@/lib/google";
+import { emailSignInAvailable, sendInvitation, sendSignInLink } from "@/lib/mail";
+
+function refresh() {
+  revalidatePath("/", "layout");
+}
+
+const text = (max: number) => z.string().trim().max(max);
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .nullable()
+    .transform((value) => value || null);
+
+// ---------------------------------------------------------------------------------------------
+// Language and sign-in
+
+export async function setLanguage(lang: string): Promise<void> {
+  if (!isLang(lang)) return;
+  (await cookies()).set(LANG_COOKIE, lang, { path: "/", maxAge: 365 * 24 * 60 * 60, sameSite: "lax" });
+  const viewer = await (await import("@/lib/auth")).currentMember();
+  if (viewer) {
+    const db = await getDb();
+    await db.update(members).set({ lang }).where(eq(members.id, viewer.id));
+  }
+  refresh();
+}
+
+export async function signOut(): Promise<void> {
+  await endSession();
+  redirect("/signin");
+}
+
+export async function enterWithInvite(formData: FormData): Promise<void> {
+  const token = String(formData.get("token") ?? "");
+  const db = await getDb();
+  const member = await memberForInvite(db, token);
+  if (!member) redirect(`/join/${encodeURIComponent(token)}?invalid=1`);
+  await startSession(db, member.id, (await headers()).get("user-agent"));
+  redirect("/");
+}
+
+/** The first visit: makes the place and its owner. Locally no code is needed; online SETUP_SECRET. */
+export async function setupPlace(_: unknown, formData: FormData): Promise<{ error: "secret" | "already" | "missing" } | void> {
+  const db = await getDb();
+  const existing = await db.select({ id: members.id }).from(members).limit(1);
+  if (existing.length > 0) return { error: "already" };
+  const secret = process.env.SETUP_SECRET;
+  if (secret || process.env.VERCEL) {
+    if (!secret || String(formData.get("secret") ?? "") !== secret) return { error: "secret" };
+  }
+  const parsed = z
+    .object({
+      yourName: text(80).min(1),
+      theirName: text(80).min(1),
+      born: optionalText(20),
+      died: optionalText(20),
+      lang: z.enum(["he", "de", "en"]),
+    })
+    .safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: "missing" };
+  const { yourName, theirName, born, died, lang } = parsed.data;
+  const ownerId = newId();
+  await db.insert(members).values({ id: ownerId, name: yourName, role: "owner", lang });
+  await db
+    .insert(settings)
+    .values({ id: 1, name: theirName, names: { [lang]: theirName }, born, died, defaultLang: lang })
+    .onConflictDoUpdate({ target: settings.id, set: { name: theirName, names: { [lang]: theirName }, born, died, defaultLang: lang } });
+  await startSession(db, ownerId, (await headers()).get("user-agent"));
+  redirect("/");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Adding memories
+
+/** Ids and file paths for photos about to be uploaded. */
+export async function prepareUploads(n: number): Promise<{ id: string; full: string; thumb: string }[]> {
+  await requireMember();
+  const total = Math.max(0, Math.min(50, Math.floor(n)));
+  return Array.from({ length: total }, () => {
+    const id = newId();
+    return { id, full: `m/${id}/full.jpg`, thumb: `m/${id}/thumb.jpg` };
+  });
+}
+
+export async function uploadMode(): Promise<"blob" | "local"> {
+  await requireMember();
+  return storageMode();
+}
+
+const dateInput = z.object({
+  date: z.string().trim().max(12).optional().nullable(),
+  approx: z.boolean().optional(),
+});
+
+const photoItem = dateInput.extend({
+  id: z.string().regex(/^[a-z0-9]{8,20}$/),
+  fullPath: z.string(),
+  thumbPath: z.string(),
+  width: z.number().int().positive().max(20000),
+  height: z.number().int().positive().max(20000),
+  bytes: z.number().int().nonnegative().max(50_000_000),
+  takenAt: z.string().max(30).optional().nullable(),
+  lat: z.number().min(-90).max(90).optional().nullable(),
+  lng: z.number().min(-180).max(180).optional().nullable(),
+  text: text(4000).default(""),
+  tags: z.array(text(40)).max(12).default([]),
+  aiNote: optionalText(1000),
+});
+
+const shared = z.object({
+  personIds: z.array(z.string().max(20)).max(50).default([]),
+  placeId: z.string().max(20).optional().nullable(),
+});
+
+async function knownIds(db: Db, personIds: string[], placeId: string | null | undefined) {
+  const validPeople = personIds.length
+    ? (await db.select({ id: people.id }).from(people).where(inArray(people.id, personIds))).map((row) => row.id)
+    : [];
+  const validPlace = placeId
+    ? ((await db.select({ id: places.id }).from(places).where(eq(places.id, placeId)).limit(1))[0]?.id ?? null)
+    : null;
+  return { validPeople, validPlace };
+}
+
+function cameraTime(value: string | null | undefined): Date | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(value)) return null;
+  const date = new Date(`${value}Z`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export async function createPhotoMemories(input: unknown): Promise<{ ok: true; count: number } | { ok: false }> {
+  const viewer = await requireMember();
+  const parsed = z.object({ items: z.array(photoItem).min(1).max(50) }).and(shared).safeParse(input);
+  if (!parsed.success) return { ok: false };
+  const { items, personIds, placeId } = parsed.data;
+  for (const item of items) {
+    if (!isSafeMediaPath(item.fullPath) || !isSafeMediaPath(item.thumbPath)) return { ok: false };
+    if (!item.fullPath.startsWith(`m/${item.id}/`) || !item.thumbPath.startsWith(`m/${item.id}/`)) return { ok: false };
+  }
+  const db = await getDb();
+  const { validPeople, validPlace } = await knownIds(db, personIds, placeId);
+  for (const item of items) {
+    const date = parseDate(item.date, item.approx);
+    await db.insert(memories).values({
+      id: item.id,
+      kind: "photo",
+      text: item.text,
+      precision: date.precision,
+      approx: date.approx,
+      year: date.year,
+      month: date.month,
+      day: date.day,
+      takenAt: cameraTime(item.takenAt),
+      lat: item.lat ?? null,
+      lng: item.lng ?? null,
+      fullPath: item.fullPath,
+      thumbPath: item.thumbPath,
+      width: item.width,
+      height: item.height,
+      bytes: item.bytes,
+      tags: item.tags,
+      aiNote: item.aiNote,
+      placeId: validPlace,
+      authorId: viewer.id,
+    });
+    if (validPeople.length) {
+      await db.insert(memoryPeople).values(validPeople.map((personId) => ({ memoryId: item.id, personId })));
+    }
+  }
+  refresh();
+  return { ok: true, count: items.length };
+}
+
+const storyOrVideo = dateInput.and(shared).and(
+  z.object({
+    kind: z.enum(["story", "video"]),
+    title: optionalText(200),
+    text: text(20000).default(""),
+    videoUrl: optionalText(500),
+  }),
+);
+
+export async function createStoryOrVideo(input: unknown): Promise<{ ok: true; id: string } | { ok: false; error: "video" | "empty" | "invalid" }> {
+  const viewer = await requireMember();
+  const parsed = storyOrVideo.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "invalid" };
+  const data = parsed.data;
+  let videoUrl: string | null = null;
+  if (data.kind === "video") {
+    const link = parseVideoUrl(data.videoUrl);
+    if (!link) return { ok: false, error: "video" };
+    videoUrl = data.videoUrl;
+  } else if (!data.text && !data.title) {
+    return { ok: false, error: "empty" };
+  }
+  const db = await getDb();
+  const { validPeople, validPlace } = await knownIds(db, data.personIds, data.placeId);
+  const date = parseDate(data.date, data.approx);
+  const id = newId();
+  await db.insert(memories).values({
+    id,
+    kind: data.kind,
+    title: data.title,
+    text: data.text,
+    precision: date.precision,
+    approx: date.approx,
+    year: date.year,
+    month: date.month,
+    day: date.day,
+    videoUrl,
+    placeId: validPlace,
+    authorId: viewer.id,
+  });
+  if (validPeople.length) {
+    await db.insert(memoryPeople).values(validPeople.map((personId) => ({ memoryId: id, personId })));
+  }
+  refresh();
+  return { ok: true, id };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Editing
+
+async function editableMemory(db: Db, viewer: Viewer, id: string) {
+  const rows = await db
+    .select({ id: memories.id, authorId: memories.authorId, fullPath: memories.fullPath, thumbPath: memories.thumbPath })
+    .from(memories)
+    .where(eq(memories.id, id))
+    .limit(1);
+  const row = rows[0];
+  if (!row) return null;
+  if (row.authorId !== viewer.id && !isAdmin(viewer)) return null;
+  return row;
+}
+
+const memoryEdit = dateInput.and(shared).and(
+  z.object({
+    id: z.string().max(20),
+    title: optionalText(200),
+    text: text(20000).default(""),
+    videoUrl: optionalText(500),
+    tags: z.array(text(40)).max(12).default([]),
+  }),
+);
+
+export async function updateMemory(input: unknown): Promise<{ ok: boolean; error?: "video" }> {
+  const viewer = await requireMember();
+  const parsed = memoryEdit.safeParse(input);
+  if (!parsed.success) return { ok: false };
+  const data = parsed.data;
+  const db = await getDb();
+  if (!(await editableMemory(db, viewer, data.id))) return { ok: false };
+  if (data.videoUrl && !parseVideoUrl(data.videoUrl)) return { ok: false, error: "video" };
+  const { validPeople, validPlace } = await knownIds(db, data.personIds, data.placeId);
+  const date = parseDate(data.date, data.approx);
+  await db
+    .update(memories)
+    .set({
+      title: data.title,
+      text: data.text,
+      precision: date.precision,
+      approx: date.approx,
+      year: date.year,
+      month: date.month,
+      day: date.day,
+      videoUrl: data.videoUrl,
+      tags: data.tags.filter(Boolean),
+      placeId: validPlace,
+      updatedAt: new Date(),
+    })
+    .where(eq(memories.id, data.id));
+  await db.delete(memoryPeople).where(eq(memoryPeople.memoryId, data.id));
+  if (validPeople.length) {
+    await db.insert(memoryPeople).values(validPeople.map((personId) => ({ memoryId: data.id, personId })));
+  }
+  refresh();
+  return { ok: true };
+}
+
+export async function deleteMemory(id: string): Promise<void> {
+  const viewer = await requireMember();
+  const db = await getDb();
+  const row = await editableMemory(db, viewer, id);
+  if (!row) return;
+  await db.delete(memories).where(eq(memories.id, id));
+  await db.update(settings).set({ coverMemoryId: null }).where(eq(settings.coverMemoryId, id));
+  await deleteMedia([row.fullPath, row.thumbPath]);
+  refresh();
+  redirect("/");
+}
+
+export async function setCover(id: string): Promise<void> {
+  await requireAdmin();
+  const db = await getDb();
+  await db.update(settings).set({ coverMemoryId: id, updatedAt: new Date() }).where(eq(settings.id, 1));
+  refresh();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Comments and hearts
+
+export async function addComment(memoryId: string, body: string): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  const value = body.trim().slice(0, 4000);
+  if (!value) return { ok: false };
+  const db = await getDb();
+  const exists = await db.select({ id: memories.id }).from(memories).where(eq(memories.id, memoryId)).limit(1);
+  if (!exists[0]) return { ok: false };
+  await db.insert(comments).values({ id: newId(), memoryId, memberId: viewer.id, text: value });
+  refresh();
+  return { ok: true };
+}
+
+export async function deleteComment(id: string): Promise<void> {
+  const viewer = await requireMember();
+  const db = await getDb();
+  const rows = await db.select({ memberId: comments.memberId }).from(comments).where(eq(comments.id, id)).limit(1);
+  if (!rows[0] || (rows[0].memberId !== viewer.id && !isAdmin(viewer))) return;
+  await db.delete(comments).where(eq(comments.id, id));
+  refresh();
+}
+
+export async function toggleHeart(memoryId: string): Promise<{ hearted: boolean }> {
+  const viewer = await requireMember();
+  const db = await getDb();
+  const where = and(eq(hearts.memoryId, memoryId), eq(hearts.memberId, viewer.id));
+  const existing = await db.select({ id: hearts.memoryId }).from(hearts).where(where).limit(1);
+  if (existing[0]) {
+    await db.delete(hearts).where(where);
+    refresh();
+    return { hearted: false };
+  }
+  await db.insert(hearts).values({ memoryId, memberId: viewer.id }).onConflictDoNothing();
+  refresh();
+  return { hearted: true };
+}
+
+// ---------------------------------------------------------------------------------------------
+// People and places (any member adds and edits; only admins remove)
+
+export async function createPerson(name: string, relation?: string | null): Promise<{ id: string; name: string } | null> {
+  const viewer = await requireMember();
+  const clean = name.trim().slice(0, 80);
+  if (!clean) return null;
+  const db = await getDb();
+  const same = await db
+    .select({ id: people.id, name: people.name })
+    .from(people)
+    .where(sql`lower(${people.name}) = lower(${clean})`)
+    .limit(1);
+  if (same[0]) return same[0];
+  const id = newId();
+  await db.insert(people).values({ id, name: clean, relation: relation?.trim().slice(0, 120) || null, createdBy: viewer.id });
+  refresh();
+  return { id, name: clean };
+}
+
+export async function updatePerson(input: unknown): Promise<{ ok: boolean }> {
+  await requireMember();
+  const parsed = z
+    .object({ id: z.string().max(20), name: text(80).min(1), relation: optionalText(120), about: optionalText(4000) })
+    .safeParse(input);
+  if (!parsed.success) return { ok: false };
+  const db = await getDb();
+  await db
+    .update(people)
+    .set({ name: parsed.data.name, relation: parsed.data.relation, about: parsed.data.about })
+    .where(eq(people.id, parsed.data.id));
+  refresh();
+  return { ok: true };
+}
+
+export async function deletePerson(id: string): Promise<void> {
+  await requireAdmin();
+  const db = await getDb();
+  await db.delete(people).where(eq(people.id, id));
+  refresh();
+  redirect("/people");
+}
+
+export async function createPlace(name: string): Promise<{ id: string; name: string } | null> {
+  const viewer = await requireMember();
+  const clean = name.trim().slice(0, 120);
+  if (!clean) return null;
+  const db = await getDb();
+  const same = await db
+    .select({ id: places.id, name: places.name })
+    .from(places)
+    .where(sql`lower(${places.name}) = lower(${clean})`)
+    .limit(1);
+  if (same[0]) return same[0];
+  const id = newId();
+  await db.insert(places).values({ id, name: clean, createdBy: viewer.id });
+  refresh();
+  return { id, name: clean };
+}
+
+export async function updatePlace(input: unknown): Promise<{ ok: boolean }> {
+  await requireMember();
+  const parsed = z
+    .object({
+      id: z.string().max(20),
+      name: text(120).min(1),
+      about: optionalText(4000),
+      lat: z.number().min(-90).max(90).nullable().optional(),
+      lng: z.number().min(-180).max(180).nullable().optional(),
+    })
+    .safeParse(input);
+  if (!parsed.success) return { ok: false };
+  const db = await getDb();
+  await db
+    .update(places)
+    .set({ name: parsed.data.name, about: parsed.data.about, lat: parsed.data.lat ?? null, lng: parsed.data.lng ?? null })
+    .where(eq(places.id, parsed.data.id));
+  refresh();
+  return { ok: true };
+}
+
+export async function deletePlace(id: string): Promise<void> {
+  await requireAdmin();
+  const db = await getDb();
+  await db.delete(places).where(eq(places.id, id));
+  refresh();
+  redirect("/places");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Members and settings (admins)
+
+const emailSchema = z.string().trim().toLowerCase().email().max(200);
+
+export async function inviteMember(
+  name: string,
+  role: "admin" | "member",
+  email?: string | null,
+): Promise<{ id: string; token: string; emailed: boolean } | { error: "email" | "taken" } | null> {
+  const viewer = await requireAdmin();
+  const clean = name.trim().slice(0, 80);
+  if (!clean) return null;
+  let address: string | null = null;
+  if (email?.trim()) {
+    const parsed = emailSchema.safeParse(email);
+    if (!parsed.success) return { error: "email" };
+    address = parsed.data;
+  }
+  // Only the owner makes admins.
+  const safeRole = role === "admin" && viewer.role === "owner" ? "admin" : "member";
+  const db = await getDb();
+  if (address && (await db.select({ id: members.id }).from(members).where(eq(members.email, address)).limit(1))[0]) {
+    return { error: "taken" };
+  }
+  const id = newId();
+  const settingsRow = await getSettings(db);
+  await db.insert(members).values({ id, name: clean, role: safeRole, email: address, lang: settingsRow?.defaultLang ?? null });
+  const token = await makeInvite(db, id);
+  let emailed = false;
+  if (address) {
+    const lang = isLang(settingsRow?.defaultLang) ? settingsRow.defaultLang : DEFAULT_LANG;
+    emailed = await sendInvitation(address, lang, nameFor(settingsRow, lang), clean, `${await appUrl()}/join/${token}`).catch(() => false);
+  }
+  refresh();
+  return { id, token, emailed };
+}
+
+/** Who may get a new link or be blocked: nobody touches the owner but the owner; only the owner touches admins. */
+async function manageable(db: Db, viewer: Viewer, memberId: string): Promise<boolean> {
+  const rows = await db.select({ role: members.role }).from(members).where(eq(members.id, memberId)).limit(1);
+  const target = rows[0];
+  if (!target) return false;
+  if (target.role === "owner") return viewer.role === "owner" && memberId === viewer.id;
+  if (target.role === "admin") return viewer.role === "owner";
+  return true;
+}
+
+export async function newInviteLink(memberId: string): Promise<{ token: string } | null> {
+  const viewer = await requireAdmin();
+  const db = await getDb();
+  if (!(await manageable(db, viewer, memberId))) return null;
+  const token = await makeInvite(db, memberId);
+  refresh();
+  return { token };
+}
+
+export async function setBlocked(memberId: string, blocked: boolean): Promise<void> {
+  const viewer = await requireAdmin();
+  const db = await getDb();
+  if (memberId === viewer.id || !(await manageable(db, viewer, memberId))) return;
+  await db.update(members).set({ revokedAt: blocked ? new Date() : null }).where(eq(members.id, memberId));
+  if (blocked) await db.delete(sessions).where(eq(sessions.memberId, memberId));
+  refresh();
+}
+
+export async function updateSettings(input: unknown): Promise<{ ok: boolean }> {
+  await requireAdmin();
+  const parsed = z
+    .object({
+      name: text(80).min(1),
+      names: z.object({ he: text(80), de: text(80), en: text(80) }).partial().default({}),
+      fullName: optionalText(160),
+      born: optionalText(20),
+      died: optionalText(20),
+      about: optionalText(4000),
+      defaultLang: z.enum(["he", "de", "en"]),
+    })
+    .safeParse(input);
+  if (!parsed.success) return { ok: false };
+  const db = await getDb();
+  await db.update(settings).set({ ...parsed.data, updatedAt: new Date() }).where(eq(settings.id, 1));
+  refresh();
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The AI (each call is made by a button)
+
+async function placeContext(db: Db) {
+  const s = await getSettings(db);
+  const [ppl, plc] = await Promise.all([
+    db.select({ name: people.name }).from(people),
+    db.select({ name: places.name }).from(places),
+  ]);
+  return {
+    name: s?.name ?? "",
+    born: s?.born ?? null,
+    died: s?.died ?? null,
+    people: ppl.map((row) => row.name),
+    places: plc.map((row) => row.name),
+  };
+}
+
+export async function aiSuggestPhotos(
+  photos: { index: number; jpegBase64: string; words: string; date: string | null }[],
+  lang: Lang,
+): Promise<{ ok: true; suggestions: PhotoSuggestion[] } | { ok: false; error: string }> {
+  const viewer = await requireMember();
+  if (!aiEnabled()) return { ok: false, error: "off" };
+  const parsed = z
+    .array(
+      z.object({
+        index: z.number().int().min(0).max(100),
+        jpegBase64: z.string().max(400_000).regex(/^[A-Za-z0-9+/=]+$/),
+        words: z.string().max(4000),
+        date: z.string().max(20).nullable(),
+      }),
+    )
+    .min(1)
+    .max(12)
+    .safeParse(photos);
+  if (!parsed.success || !isLang(lang)) return { ok: false, error: "invalid" };
+  const db = await getDb();
+  try {
+    const suggestions = await suggestForPhotos(db, parsed.data, await placeContext(db), lang, viewer.id);
+    return { ok: true, suggestions };
+  } catch (error) {
+    return { ok: false, error: error instanceof AiError ? error.message : "failed" };
+  }
+}
+
+export async function askQuestion(
+  question: string,
+  lang: Lang,
+): Promise<{ ok: true; answer: string; memoryIds: string[] } | { ok: false; error: string }> {
+  const viewer = await requireMember();
+  if (!aiEnabled()) return { ok: false, error: "off" };
+  const clean = question.trim().slice(0, 1000);
+  if (!clean || !isLang(lang)) return { ok: false, error: "invalid" };
+  const db = await getDb();
+  const cards = await loadCards(db, undefined);
+  if (cards.length === 0) return { ok: false, error: "none" };
+  try {
+    const result = await askMemories(db, clean, buildCorpus(cards), await placeContext(db), lang, viewer.id);
+    const known = new Set(cards.map((card) => card.id));
+    return { ok: true, answer: result.answer, memoryIds: result.memoryIds.filter((id) => known.has(id)) };
+  } catch (error) {
+    return { ok: false, error: error instanceof AiError ? error.message : "failed" };
+  }
+}
+
+/** The AI looks at one saved photo: its note and keywords are kept; suggested words are returned. */
+export async function aiDescribeMemory(id: string, lang: Lang): Promise<{ ok: true; words: string } | { ok: false; error: string }> {
+  const viewer = await requireMember();
+  if (!aiEnabled()) return { ok: false, error: "off" };
+  if (!isLang(lang)) return { ok: false, error: "invalid" };
+  const db = await getDb();
+  const card = await getMemory(db, id);
+  if (!card?.thumbPath) return { ok: false, error: "invalid" };
+  const file = await readMedia(card.thumbPath);
+  if (!file) return { ok: false, error: "invalid" };
+  const bytes = Buffer.isBuffer(file.body) ? file.body : Buffer.from(await new Response(file.body).arrayBuffer());
+  try {
+    const [suggestion] = await suggestForPhotos(
+      db,
+      [{ index: 0, jpegBase64: bytes.toString("base64"), words: card.text, date: dateValue(card) || null }],
+      await placeContext(db),
+      lang,
+      viewer.id,
+    );
+    if (!suggestion) return { ok: false, error: "failed" };
+    const tags = Array.from(new Set([...card.tags, ...suggestion.keywords])).slice(0, 12);
+    await db.update(memories).set({ aiNote: suggestion.description.slice(0, 1000), tags }).where(eq(memories.id, id));
+    refresh();
+    return { ok: true, words: suggestion.words };
+  } catch (error) {
+    return { ok: false, error: error instanceof AiError ? error.message : "failed" };
+  }
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// The wall: words without a photo
+
+export async function addNote(body: string): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  const value = body.trim().slice(0, 4000);
+  if (!value) return { ok: false };
+  const db = await getDb();
+  await db.insert(notes).values({ id: newId(), memberId: viewer.id, text: value });
+  refresh();
+  return { ok: true };
+}
+
+export async function deleteNote(id: string): Promise<void> {
+  const viewer = await requireMember();
+  const db = await getDb();
+  const rows = await db.select({ memberId: notes.memberId }).from(notes).where(eq(notes.id, id)).limit(1);
+  if (!rows[0] || (rows[0].memberId !== viewer.id && !isAdmin(viewer))) return;
+  await db.delete(notes).where(eq(notes.id, id));
+  refresh();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Asking to come in, without a link. The device keeps a token; once approved, it comes in.
+
+const MAX_PENDING = 100;
+
+export type RequestState = { status: "sent" | "error" | "tooMany" } | undefined;
+
+export async function requestAccess(_: RequestState, formData: FormData): Promise<RequestState> {
+  const parsed = z
+    .object({ name: text(80).min(1), relation: optionalText(200), message: optionalText(1000) })
+    .safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { status: "error" };
+  const db = await getDb();
+  const open = await db.select({ id: accessRequests.id }).from(accessRequests).where(eq(accessRequests.status, "pending")).limit(MAX_PENDING);
+  if (open.length >= MAX_PENDING) return { status: "tooMany" };
+  const token = newToken();
+  await db.insert(accessRequests).values({
+    id: newId(),
+    name: parsed.data.name,
+    relation: parsed.data.relation,
+    message: parsed.data.message,
+    tokenHash: hashToken(token),
+  });
+  (await cookies()).set(REQUEST_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 365 * 24 * 60 * 60,
+  });
+  return { status: "sent" };
+}
+
+/** The device whose request was approved comes in. */
+export async function enterApproved(): Promise<void> {
+  const jar = await cookies();
+  const token = jar.get(REQUEST_COOKIE)?.value;
+  if (!token) redirect("/signin");
+  const db = await getDb();
+  const rows = await db
+    .select({ memberId: accessRequests.memberId, status: accessRequests.status, revokedAt: members.revokedAt })
+    .from(accessRequests)
+    .leftJoin(members, eq(members.id, accessRequests.memberId))
+    .where(eq(accessRequests.tokenHash, hashToken(token)))
+    .limit(1);
+  const row = rows[0];
+  if (!row || row.status !== "approved" || !row.memberId || row.revokedAt) redirect("/signin");
+  await startSession(db, row.memberId, (await headers()).get("user-agent"));
+  jar.delete(REQUEST_COOKIE);
+  redirect("/");
+}
+
+export async function decideRequest(id: string, approve: boolean): Promise<void> {
+  const viewer = await requireAdmin();
+  const db = await getDb();
+  const rows = await db.select().from(accessRequests).where(eq(accessRequests.id, id)).limit(1);
+  const request = rows[0];
+  if (!request || request.status !== "pending") return;
+  let memberId: string | null = null;
+  if (approve) {
+    memberId = newId();
+    const taken = request.email
+      ? (await db.select({ id: members.id }).from(members).where(eq(members.email, request.email)).limit(1))[0]
+      : undefined;
+    await db.insert(members).values({ id: memberId, name: request.name, role: "member", email: taken ? null : request.email });
+  }
+  await db
+    .update(accessRequests)
+    .set({ status: approve ? "approved" : "declined", memberId, decidedBy: viewer.id, decidedAt: new Date() })
+    .where(eq(accessRequests.id, id));
+  refresh();
+}
+
+// ---------------------------------------------------------------------------------------------
+// My settings
+
+export async function updateMyName(name: string): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  const clean = name.trim().slice(0, 80);
+  if (!clean) return { ok: false };
+  const db = await getDb();
+  await db.update(members).set({ name: clean }).where(eq(members.id, viewer.id));
+  refresh();
+  return { ok: true };
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Translation: made once per text and language, kept for everyone.
+
+const refSchema = z.object({
+  kind: z.enum(["memory.title", "memory.text", "comment", "note"]),
+  id: z.string().regex(/^[a-z0-9]{8,20}$/),
+});
+
+export async function translateRefs(
+  refs: TextRef[],
+  lang: Lang,
+): Promise<{ ok: true; texts: Record<string, string> } | { ok: false; error: string }> {
+  const viewer = await requireMember();
+  if (!aiEnabled()) return { ok: false, error: "off" };
+  const parsed = z.array(refSchema).max(300).safeParse(refs);
+  if (!parsed.success || !isLang(lang)) return { ok: false, error: "invalid" };
+  const db = await getDb();
+  const done = await cachedTranslations(db, parsed.data, lang);
+  const sources = await sourceTexts(db, parsed.data);
+  const missing = parsed.data.filter((ref) => sources.has(refKey(ref)) && !done.has(refKey(ref)));
+  const settingsRow = await getSettings(db);
+  try {
+    // In groups, so one answer never grows too long.
+    let group: TextRef[] = [];
+    let size = 0;
+    const flush = async () => {
+      if (group.length === 0) return;
+      const items = group.map((ref) => ({ key: refKey(ref), text: sources.get(refKey(ref))! }));
+      const result = await translateBatch(db, items, lang, nameFor(settingsRow, lang), viewer.id);
+      const byKey = new Map(group.map((ref) => [refKey(ref), ref]));
+      const save = result
+        .filter((item) => byKey.has(item.key))
+        .map((item) => ({ ref: byKey.get(item.key)!, source: sources.get(item.key)!, text: item.text, sourceLang: item.sourceLang }));
+      await saveTranslations(db, save, lang);
+      for (const item of save) done.set(refKey(item.ref), item.text);
+      group = [];
+      size = 0;
+    };
+    for (const ref of missing) {
+      const length = sources.get(refKey(ref))!.length;
+      if (group.length >= 40 || size + length > 12_000) await flush();
+      group.push(ref);
+      size += length;
+    }
+    await flush();
+  } catch (error) {
+    return { ok: false, error: error instanceof AiError ? error.message : "failed" };
+  }
+  return { ok: true, texts: Object.fromEntries(done) };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sign-in by email: a link for 30 minutes, single use. Same answer whether or not the address
+// is known, so nobody can find out who is a member.
+
+export type LinkState = { status: "sent" | "invalid" | "off" } | undefined;
+
+export async function sendLoginLink(_: LinkState, formData: FormData): Promise<LinkState> {
+  if (!emailSignInAvailable()) return { status: "off" };
+  const parsed = emailSchema.safeParse(formData.get("email"));
+  if (!parsed.success) return { status: "invalid" };
+  const db = await getDb();
+  const member = (
+    await db
+      .select({ id: members.id, lang: members.lang })
+      .from(members)
+      .where(and(eq(members.email, parsed.data), isNull(members.revokedAt)))
+      .limit(1)
+  )[0];
+  if (member) {
+    const token = newToken();
+    await db.insert(loginTokens).values({ id: hashToken(token), memberId: member.id, expiresAt: new Date(Date.now() + 30 * 60 * 1000) });
+    const settingsRow = await getSettings(db);
+    const lang = isLang(member.lang) ? member.lang : isLang(settingsRow?.defaultLang) ? settingsRow.defaultLang : DEFAULT_LANG;
+    await sendSignInLink(parsed.data, lang, nameFor(settingsRow, lang), `${await appUrl()}/login/${token}`).catch(() => false);
+  }
+  return { status: "sent" };
+}
+
+export async function enterWithEmailLink(formData: FormData): Promise<void> {
+  const token = String(formData.get("token") ?? "");
+  const db = await getDb();
+  const row = (
+    await db
+      .select({ memberId: loginTokens.memberId })
+      .from(loginTokens)
+      .innerJoin(members, eq(members.id, loginTokens.memberId))
+      .where(and(eq(loginTokens.id, hashToken(token)), isNull(loginTokens.usedAt), gt(loginTokens.expiresAt, new Date()), isNull(members.revokedAt)))
+      .limit(1)
+  )[0];
+  if (!row) redirect(`/login/${encodeURIComponent(token)}`);
+  await db.update(loginTokens).set({ usedAt: new Date() }).where(eq(loginTokens.id, hashToken(token)));
+  await startSession(db, row.memberId, (await headers()).get("user-agent"));
+  redirect("/");
+}
+
+/** My own email address: lets me sign in with Google or an email link too. */
+export async function updateMyEmail(email: string): Promise<{ ok: boolean; error?: "email" | "taken" }> {
+  const viewer = await requireMember();
+  const db = await getDb();
+  if (!email.trim()) {
+    await db.update(members).set({ email: null }).where(eq(members.id, viewer.id));
+    refresh();
+    return { ok: true };
+  }
+  const parsed = emailSchema.safeParse(email);
+  if (!parsed.success) return { ok: false, error: "email" };
+  const other = (await db.select({ id: members.id }).from(members).where(eq(members.email, parsed.data)).limit(1))[0];
+  if (other && other.id !== viewer.id) return { ok: false, error: "taken" };
+  await db.update(members).set({ email: parsed.data }).where(eq(members.id, viewer.id));
+  refresh();
+  return { ok: true };
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// A shared Google Photos album: read its list, then bring photos in a few at a time.
+
+export async function previewGoogleAlbum(
+  link: string,
+): Promise<{ ok: true; title: string | null; items: { id: string; baseUrl: string; width: number; height: number; date: string | null; clock: string | null }[] } | { ok: false; error: "link" | "empty" | "failed" }> {
+  await requireMember();
+  if (!isGoogleAlbumUrl(link)) return { ok: false, error: "link" };
+  try {
+    const album = await fetchAlbum(link);
+    if (album.items.length === 0) return { ok: false, error: "empty" };
+    return {
+      ok: true,
+      title: album.title,
+      items: album.items.slice(0, 500).map((item) => {
+        const day = item.takenAt ? dayOf(item.takenAt) : null;
+        return { id: item.id, baseUrl: item.baseUrl, width: item.width, height: item.height, date: day?.date ?? null, clock: day?.clock ?? null };
+      }),
+    };
+  } catch {
+    return { ok: false, error: "failed" };
+  }
+}
+
+async function download(url: string): Promise<ArrayBuffer> {
+  if (!isGoogleImageUrl(url.split("=")[0])) throw new Error("not-google");
+  const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error(`download-${response.status}`);
+  const type = response.headers.get("content-type") ?? "";
+  if (!type.startsWith("image/")) throw new Error("not-an-image");
+  const body = await response.arrayBuffer();
+  if (body.byteLength > 25 * 1024 * 1024) throw new Error("too-large");
+  return body;
+}
+
+const googleItem = dateInput.extend({
+  baseUrl: z.string().max(2000),
+  width: z.number().int().positive().max(40000),
+  height: z.number().int().positive().max(40000),
+  clock: z.string().max(30).optional().nullable(),
+  text: text(4000).default(""),
+  tags: z.array(text(40)).max(12).default([]),
+  aiNote: optionalText(1000),
+});
+
+/** Brings up to 4 album photos in: Google sends them at 2048 and 640 px, they are stored like any photo. */
+export async function importGoogleItems(input: unknown): Promise<{ ok: true; ids: string[] } | { ok: false }> {
+  const viewer = await requireMember();
+  const parsed = z.object({ items: z.array(googleItem).min(1).max(4) }).and(shared).safeParse(input);
+  if (!parsed.success) return { ok: false };
+  const { items, personIds, placeId } = parsed.data;
+  if (items.some((item) => !isGoogleImageUrl(item.baseUrl))) return { ok: false };
+  const db = await getDb();
+  const { validPeople, validPlace } = await knownIds(db, personIds, placeId);
+  const ids: string[] = [];
+  try {
+    for (const item of items) {
+      const id = newId();
+      const scale = Math.min(1, 2048 / Math.max(item.width, item.height));
+      const [full, thumb] = await Promise.all([download(sized(item.baseUrl, 2048)), download(sized(item.baseUrl, 640))]);
+      await saveMedia(`m/${id}/full.jpg`, full);
+      await saveMedia(`m/${id}/thumb.jpg`, thumb);
+      const date = parseDate(item.date, item.approx);
+      await db.insert(memories).values({
+        id,
+        kind: "photo",
+        text: item.text,
+        precision: date.precision,
+        approx: date.approx,
+        year: date.year,
+        month: date.month,
+        day: date.day,
+        takenAt: cameraTime(item.clock),
+        fullPath: `m/${id}/full.jpg`,
+        thumbPath: `m/${id}/thumb.jpg`,
+        width: Math.round(item.width * scale),
+        height: Math.round(item.height * scale),
+        bytes: full.byteLength + thumb.byteLength,
+        tags: item.tags,
+        aiNote: item.aiNote,
+        placeId: validPlace,
+        authorId: viewer.id,
+      });
+      if (validPeople.length) await db.insert(memoryPeople).values(validPeople.map((personId) => ({ memoryId: id, personId })));
+      ids.push(id);
+    }
+  } catch {
+    if (ids.length === 0) return { ok: false };
+  }
+  refresh();
+  return { ok: true, ids };
+}
+
+/** AI suggestions for album photos: the server fetches the small versions from Google itself. */
+export async function aiSuggestGoogle(
+  photos: { index: number; baseUrl: string; words: string; date: string | null }[],
+  lang: Lang,
+): Promise<{ ok: true; suggestions: PhotoSuggestion[] } | { ok: false; error: string }> {
+  const viewer = await requireMember();
+  if (!aiEnabled()) return { ok: false, error: "off" };
+  if (!isLang(lang) || photos.length === 0 || photos.length > 8 || photos.some((photo) => !isGoogleImageUrl(photo.baseUrl))) {
+    return { ok: false, error: "invalid" };
+  }
+  const db = await getDb();
+  try {
+    const inputs = await Promise.all(
+      photos.map(async (photo) => ({
+        index: photo.index,
+        jpegBase64: Buffer.from(await download(sized(photo.baseUrl, 512))).toString("base64"),
+        words: photo.words.slice(0, 4000),
+        date: photo.date,
+      })),
+    );
+    const suggestions = await suggestForPhotos(db, inputs, await placeContext(db), lang, viewer.id);
+    return { ok: true, suggestions };
+  } catch (error) {
+    return { ok: false, error: error instanceof AiError ? error.message : "failed" };
+  }
+}
+
+
+/** Which AI runs this place (admins): among the providers whose key is set. */
+export async function setAiProvider(provider: string): Promise<void> {
+  await requireAdmin();
+  const { availableProviders } = await import("@/lib/ai");
+  if (provider !== "claude" && provider !== "openai") return;
+  if (!availableProviders().includes(provider)) return;
+  const db = await getDb();
+  await db.update(settings).set({ aiProvider: provider, updatedAt: new Date() }).where(eq(settings.id, 1));
+  refresh();
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Slideshows: any member makes one; its maker or an admin changes it; everyone can play it.
+
+async function editableShow(db: Db, viewer: Viewer, id: string): Promise<boolean> {
+  const rows = await db.select({ createdBy: slideshows.createdBy }).from(slideshows).where(eq(slideshows.id, id)).limit(1);
+  return !!rows[0] && (rows[0].createdBy === viewer.id || isAdmin(viewer));
+}
+
+/** A new slideshow, empty or with the given memories (a year, a month, a person). Opens its editor. */
+export async function createShow(title: string, memoryIds: string[] = []): Promise<void> {
+  const viewer = await requireMember();
+  const db = await getDb();
+  const id = newId();
+  await db.insert(slideshows).values({ id, title: title.trim().slice(0, 120) || "—", createdBy: viewer.id });
+  const ids = z.array(z.string().regex(/^[a-z0-9]{8,20}$/)).max(500).safeParse(memoryIds);
+  if (ids.success && ids.data.length) {
+    const known = await db
+      .select({ id: memories.id })
+      .from(memories)
+      .where(and(inArray(memories.id, ids.data), inArray(memories.kind, ["photo", "story"])));
+    const allowed = new Set(known.map((row) => row.id));
+    const ordered = [...new Set(ids.data)].filter((memoryId) => allowed.has(memoryId));
+    if (ordered.length) {
+      await db.insert(slideshowItems).values(ordered.map((memoryId, position) => ({ slideshowId: id, memoryId, position })));
+    }
+  }
+  refresh();
+  redirect(`/shows/${id}`);
+}
+
+const showSave = z.object({
+  id: z.string().max(20),
+  title: text(120).min(1),
+  seconds: z.number().int().min(2).max(30),
+  showWords: z.boolean(),
+  showDates: z.boolean(),
+  motion: z.boolean(),
+  slides: z
+    .array(z.object({ memoryId: z.string().regex(/^[a-z0-9]{8,20}$/), caption: z.string().max(2000).nullable() }))
+    .max(500),
+});
+
+/** Saves the whole slideshow: its settings and its slides, in order. */
+export async function saveShow(input: unknown): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  const parsed = showSave.safeParse(input);
+  if (!parsed.success) return { ok: false };
+  const data = parsed.data;
+  const db = await getDb();
+  if (!(await editableShow(db, viewer, data.id))) return { ok: false };
+  await db
+    .update(slideshows)
+    .set({ title: data.title, seconds: data.seconds, showWords: data.showWords, showDates: data.showDates, motion: data.motion, updatedAt: new Date() })
+    .where(eq(slideshows.id, data.id));
+  await db.delete(slideshowItems).where(eq(slideshowItems.slideshowId, data.id));
+  const seen = new Set<string>();
+  const slides = data.slides.filter((slide) => !seen.has(slide.memoryId) && seen.add(slide.memoryId));
+  if (slides.length) {
+    const known = await db
+      .select({ id: memories.id })
+      .from(memories)
+      .where(inArray(memories.id, slides.map((slide) => slide.memoryId)));
+    const allowed = new Set(known.map((row) => row.id));
+    const rows = slides
+      .filter((slide) => allowed.has(slide.memoryId))
+      .map((slide, position) => ({
+        slideshowId: data.id,
+        memoryId: slide.memoryId,
+        position,
+        caption: slide.caption?.trim() ? slide.caption.trim() : null,
+      }));
+    if (rows.length) await db.insert(slideshowItems).values(rows);
+  }
+  refresh();
+  return { ok: true };
+}
+
+export async function deleteShow(id: string): Promise<void> {
+  const viewer = await requireMember();
+  const db = await getDb();
+  if (!(await editableShow(db, viewer, id))) return;
+  await db.delete(slideshows).where(eq(slideshows.id, id));
+  refresh();
+  redirect("/shows");
+}
+
+/** "Not me": this device forgets the request to come in that someone else made on it. */
+export async function forgetRequest(): Promise<void> {
+  (await cookies()).delete(REQUEST_COOKIE);
+  redirect("/signin");
+}

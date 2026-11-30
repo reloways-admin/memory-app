@@ -1,0 +1,43 @@
+import { notFound, redirect } from "next/navigation";
+import { isAdmin } from "@/lib/auth";
+import { dateValue } from "@/lib/dates";
+import { allPeopleAndPlaces, getMemory } from "@/lib/memories";
+import { mediaUrl, pageContext } from "@/lib/page";
+import { MemoryEditor } from "@/components/MemoryEditor";
+
+export default async function EditMemoryPage({ params }: PageProps<"/m/[id]/edit">) {
+  const { id } = await params;
+  const { db, viewer, lang, t } = await pageContext();
+  const card = await getMemory(db, id);
+  if (!card) notFound();
+  if (card.authorId !== viewer.id && !isAdmin(viewer)) redirect(`/m/${id}`);
+  const options = await allPeopleAndPlaces(db);
+  const thumb = mediaUrl(card.thumbPath);
+  return (
+    <div className="mx-auto max-w-2xl px-4 py-8 md:px-8">
+      <h1 className="mb-6 font-display text-3xl">{t.edit.title}</h1>
+      {thumb && (
+        <div className="print mb-8 w-40">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={thumb} alt="" className="w-full" />
+        </div>
+      )}
+      <MemoryEditor
+        memory={{
+          id: card.id,
+          kind: card.kind,
+          title: card.title,
+          text: card.text,
+          date: { precision: card.precision, value: dateValue(card), approx: card.approx },
+          personIds: card.people.map((person) => person.id),
+          placeId: card.placeId,
+          videoUrl: card.videoUrl,
+          tags: card.tags,
+        }}
+        people={options.people}
+        places={options.places}
+        lang={lang}
+      />
+    </div>
+  );
+}

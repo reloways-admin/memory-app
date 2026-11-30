@@ -1,0 +1,214 @@
+import "server-only";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import type { Db } from "@/lib/db/client";
+import { aiCalls, settings } from "@/lib/db/schema";
+import type { Lang } from "@/lib/dates";
+import { claudeGenerate } from "./claude";
+import { openaiGenerate } from "./openai";
+import { AiError, aiEnabled, availableProviders, pickProvider, PROVIDER_NAME, type GenerateInput, type Provider } from "./provider";
+
+/**
+ * The AI's tasks: photo suggestions, Ask, translation. Each is one structured answer from the
+ * provider the family chose (Claude or GPT), made only by a button, and recorded with its cost.
+ */
+export { AiError, aiEnabled, availableProviders, PROVIDER_NAME };
+export type { Provider };
+
+const LANG_NAME: Record<Lang, string> = { he: "Hebrew", de: "German", en: "English" };
+
+/**
+ * Dollars per million tokens: input, output, cache read, cache write. Claude's from Anthropic's
+ * price list; a model not listed here is recorded with its tokens and no cost.
+ */
+const PRICES: Record<string, [number, number, number, number]> = {
+  "claude-opus-5-5": [4, 20, 0.2, 5],
+  "claude-sonnet-5-5": [2, 10, 0.1, 2.5],
+  "claude-haiku-5-5": [0.1, 0.5, 0.01, 0.125],
+};
+
+function costOf(model: string, usage: { input: number; output: number; cacheRead: number; cacheWrite: number }): number {
+  const price = PRICES[model] ?? Object.entries(PRICES).find(([name]) => model.startsWith(name))?.[1];
+  if (!price) return 0;
+  const [input, output, read, write] = price;
+  return (usage.input * input + usage.output * output + usage.cacheRead * read + usage.cacheWrite * write) / 1_000_000;
+}
+
+/** The provider this place uses now: its admins' choice, among the keys that are set. */
+export async function activeProvider(db: Db): Promise<Provider | null> {
+  const rows = await db.select({ choice: settings.aiProvider }).from(settings).where(eq(settings.id, 1)).limit(1);
+  return pickProvider(rows[0]?.choice);
+}
+
+async function generate<T>(db: Db, kind: string, input: GenerateInput<T>, memberId: string | null): Promise<T> {
+  const provider = await activeProvider(db);
+  if (!provider) throw new AiError("The AI is not connected.");
+  const result = provider === "openai" ? await openaiGenerate(input) : await claudeGenerate(input);
+  // Billed even when the answer is not usable, so recorded first.
+  await db.insert(aiCalls).values({
+    kind,
+    model: result.model,
+    inputTokens: result.usage.input,
+    outputTokens: result.usage.output,
+    cacheReadTokens: result.usage.cacheRead,
+    cacheWriteTokens: result.usage.cacheWrite,
+    costUsd: costOf(result.model, result.usage),
+    ok: !result.refused && result.value !== null,
+    memberId,
+  });
+  if (result.refused) throw new AiError("The AI declined this request.");
+  if (result.truncated) throw new AiError("The answer was cut off.");
+  if (result.value === null) throw new AiError("The answer did not have the expected shape.");
+  return result.value;
+}
+
+const RULES = `Rules that always apply:
+- Never identify a real person from their face or appearance, and never guess anyone's name. Only use names that the family wrote.
+- Never invent facts, events, dates or feelings. When something is not known, say so.
+- Write warmly and simply, the way a family member would, without clichés or grand words.`;
+
+export type PlaceContext = {
+  name: string;
+  born: string | null;
+  died: string | null;
+  people: string[];
+  places: string[];
+};
+
+function about(context: PlaceContext): string {
+  return `${context.born ? `${context.name} was born: ${context.born}.` : ""}${context.died ? ` Died: ${context.died}.` : ""}`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Photo suggestions: words, an estimated year, keywords and a short description.
+
+const photoSuggestionSchema = z.object({
+  photos: z.array(
+    z.object({
+      index: z.number().int(),
+      words: z.string().describe("A few words a family member might write under the photo, in the requested language. Empty if the photo already has words."),
+      estimated_year: z.number().int().nullable().describe("Only for photos without a date: the most likely year, from clothes, colours, film look, objects. Null if there is no reasonable basis."),
+      keywords: z.array(z.string()).describe("3 to 6 short keywords in the requested language: setting, activity, season, objects."),
+      description: z.string().describe("One or two plain sentences in English describing what is visible, for search. No names, no guesses about who people are."),
+    }),
+  ),
+});
+
+export type PhotoSuggestion = { index: number; words: string; estimatedYear: number | null; keywords: string[]; description: string };
+
+export type PhotoInput = {
+  index: number;
+  /** A small JPEG (about 512 px), base64, no "data:" prefix. */
+  jpegBase64: string;
+  words: string;
+  date: string | null;
+};
+
+export async function suggestForPhotos(
+  db: Db,
+  photos: PhotoInput[],
+  context: PlaceContext,
+  lang: Lang,
+  memberId: string | null,
+): Promise<PhotoSuggestion[]> {
+  const system = `You help a family keep the memories of ${context.name} in a private memorial album.
+${about(context)}
+For each photo you get its index, the words the family already wrote (maybe none) and its date (maybe none).
+Write suggested words in ${LANG_NAME[lang]} only for photos without words: a few simple words about the moment (what is happening, where it seems to be), never names of people.
+Estimate a year only for photos without a date, and only when the photo gives a real basis.
+${RULES}`;
+  const parts: GenerateInput<unknown>["parts"] = [];
+  for (const photo of photos) {
+    parts.push({ type: "text", text: `Photo ${photo.index}. Words: ${photo.words.trim() || "(none)"}. Date: ${photo.date || "(none)"}.` });
+    parts.push({ type: "image", jpegBase64: photo.jpegBase64 });
+  }
+  parts.push({ type: "text", text: `Answer for every photo index: ${photos.map((photo) => photo.index).join(", ")}.` });
+  const answer = await generate(db, "photo_suggestions", { name: "photo_suggestions", system, parts, schema: photoSuggestionSchema, effort: "low" }, memberId);
+  const thisYear = new Date().getFullYear();
+  return answer.photos.map((photo) => ({
+    index: photo.index,
+    words: photo.words.trim(),
+    estimatedYear: photo.estimated_year && photo.estimated_year >= 1850 && photo.estimated_year <= thisYear ? photo.estimated_year : null,
+    keywords: photo.keywords.map((keyword) => keyword.trim()).filter(Boolean).slice(0, 8),
+    description: photo.description.trim(),
+  }));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ask: a question about the memories, answered only from them, with the memories it used.
+
+const answerSchema = z.object({
+  answer: z.string().describe("The answer in the requested language, a few short paragraphs at most."),
+  memory_ids: z.array(z.string()).describe("The ids of the memories the answer is based on, most relevant first, at most 12."),
+});
+
+export type AskAnswer = { answer: string; memoryIds: string[] };
+
+export async function askMemories(
+  db: Db,
+  question: string,
+  corpus: string,
+  context: PlaceContext,
+  lang: Lang,
+  memberId: string | null,
+): Promise<AskAnswer> {
+  // The instructions and the memories go first and are cached: the next questions within a few
+  // minutes read them at a fraction of the price. The question comes last.
+  const system = `You answer questions from family and friends about the memories of ${context.name}, kept in a private album.
+${about(context)}
+Answer only from the memories below. Connect them where it helps: people who appear together, places, times, ages. Mention dates and places the way the memories give them.
+If the memories don't hold the answer, say so kindly and suggest what someone could add.
+Answer in ${LANG_NAME[lang]}. Quote the family's own words where they fit.
+${RULES}
+
+Each memory is one line: [id] date | place | people | kind | the family's words | keywords | what is visible in the photo.
+
+<memories>
+${corpus}
+</memories>`;
+  const answer = await generate(
+    db,
+    "ask",
+    { name: "answer", system, cacheSystem: true, parts: [{ type: "text", text: question }], schema: answerSchema, effort: "medium" },
+    memberId,
+  );
+  return { answer: answer.answer.trim(), memoryIds: answer.memory_ids.slice(0, 12) };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Translation: the family's own words, faithfully, between Hebrew, German and English.
+
+const translationSchema = z.object({
+  items: z.array(
+    z.object({
+      key: z.string(),
+      source_lang: z.enum(["he", "de", "en", "other"]),
+      translation: z.string(),
+    }),
+  ),
+});
+
+export type Translated = { key: string; sourceLang: string; text: string };
+
+export async function translateBatch(
+  db: Db,
+  items: { key: string; text: string }[],
+  lang: Lang,
+  personName: string,
+  memberId: string | null,
+): Promise<Translated[]> {
+  if (items.length === 0) return [];
+  const system = `You translate short texts that family and friends wrote in a private memorial album for ${personName || "someone they loved"}.
+Translate each text into ${LANG_NAME[lang]}, faithfully and warmly, the way the writer would have said it in that language.
+Keep line breaks, keep the meaning and the tone, add nothing and explain nothing. Keep emojis.
+Names of people and places: write them as they sound, in the target language's script, never swapped for a local name of the same origin.
+${personName ? `In ${LANG_NAME[lang]}, the person remembered is written ${personName}.` : ""}
+If a text is already in ${LANG_NAME[lang]}, return it unchanged.
+Answer for every key, with the language the text was written in.`;
+  const text = items.map((item) => `<text key="${item.key}">\n${item.text}\n</text>`).join("\n\n");
+  const answer = await generate(db, "translate", { name: "translations", system, parts: [{ type: "text", text }], schema: translationSchema, effort: "low" }, memberId);
+  const wanted = new Set(items.map((item) => item.key));
+  return answer.items
+    .filter((item) => wanted.has(item.key) && item.translation.trim())
+    .map((item) => ({ key: item.key, sourceLang: item.source_lang, text: item.translation.trim() }));
+}

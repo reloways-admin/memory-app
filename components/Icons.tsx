@@ -1,0 +1,123 @@
+import type { SVGProps } from "react";
+
+type Props = SVGProps<SVGSVGElement> & { size?: number };
+
+function Svg({ size = 20, children, ...rest }: Props & { children: React.ReactNode }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...rest}
+    >
+      {children}
+    </svg>
+  );
+}
+
+export const TimelineIcon = (p: Props) => (
+  <Svg {...p}>
+    <path d="M5 4v16" />
+    <circle cx="5" cy="7" r="1.6" fill="currentColor" />
+    <circle cx="5" cy="17" r="1.6" fill="currentColor" />
+    <path d="M9 7h10M9 12h7M9 17h10" />
+  </Svg>
+);
+
+export const PeopleIcon = (p: Props) => (
+  <Svg {...p}>
+    <circle cx="9" cy="8" r="3.2" />
+    <path d="M3 19c.8-3.2 3.2-5 6-5s5.2 1.8 6 5" />
+    <circle cx="17" cy="9" r="2.4" />
+    <path d="M16.5 14.2c2.2.3 3.8 1.9 4.5 4.3" />
+  </Svg>
+);
+
+export const PlaceIcon = (p: Props) => (
+  <Svg {...p}>
+    <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" />
+    <circle cx="12" cy="10" r="2.3" />
+  </Svg>
+);
+
+export const AskIcon = (p: Props) => (
+  <Svg {...p}>
+    <path d="M12 3.5 13.6 8a2 2 0 0 0 1.3 1.3L19.5 11l-4.6 1.6a2 2 0 0 0-1.3 1.3L12 18.5l-1.6-4.6a2 2 0 0 0-1.3-1.3L4.5 11l4.6-1.6A2 2 0 0 0 10.4 8Z" />
+    <path d="M19 3v3M17.5 4.5h3" />
+  </Svg>
+);
+
+export const PlusIcon = (p: Props) => (
+  <Svg {...p}>
+    <path d="M12 5v14M5 12h14" />
+  </Svg>
+);
+
+export const HeartIcon = ({ filled, ...p }: Props & { filled?: boolean }) => (
+  <Svg {...p}>
+    <path
+      d="M12 20s-7.5-4.4-7.5-10.1A4.4 4.4 0 0 1 12 7.3a4.4 4.4 0 0 1 7.5 2.6C19.5 15.6 12 20 12 20Z"
+      fill={filled ? "currentColor" : "none"}
+    />
+  </Svg>
+);
+
+export const CommentIcon = (p: Props) => (
+  <Svg {...p}>
+    <path d="M5 18.5V6.5A1.5 1.5 0 0 1 6.5 5h11A1.5 1.5 0 0 1 19 6.5v8a1.5 1.5 0 0 1-1.5 1.5H8Z" />
+  </Svg>
+);
+
+export const MenuIcon = (p: Props) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <circle cx="12" cy="10" r="3" />
+    <path d="M6.5 18.2c1.3-2 3.2-3 5.5-3s4.2 1 5.5 3" />
+  </Svg>
+);
+
+export const ChevronIcon = ({ dir = "forward", ...p }: Props & { dir?: "forward" | "back" }) => (
+  <Svg {...p} className={`${p.className ?? ""} ${dir === "back" ? "ltr:rotate-180" : "rtl:rotate-180"}`}>
+    <path d="m9 6 6 6-6 6" />
+  </Svg>
+);
+
+export const PlayIcon = (p: Props) => (
+  <Svg {...p}>
+    <path d="M8 5.5v13l10-6.5Z" fill="currentColor" />
+  </Svg>
+);
+
+export const EditIcon = (p: Props) => (
+  <Svg {...p}>
+    <path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17Z" />
+  </Svg>
+);
+
+export const QuoteIcon = (p: Props) => (
+  <Svg {...p}>
+    <path d="M9.5 7C6.5 8 5 10.5 5 14v3h4.5v-4.5H7c0-2 .9-3.4 2.5-4ZM18.5 7c-3 1-4.5 3.5-4.5 7v3h4.5v-4.5H16c0-2 .9-3.4 2.5-4Z" />
+  </Svg>
+);
+
+export const CameraIcon = (p: Props) => (
+  <Svg {...p}>
+    <path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5Z" />
+    <circle cx="12" cy="13" r="3.5" />
+  </Svg>
+);
+
+export const WallIcon = (p: Props) => (
+  <Svg {...p}>
+    <rect x="4" y="4" width="7" height="8" rx="1.5" />
+    <rect x="13" y="4" width="7" height="5" rx="1.5" />
+    <rect x="13" y="11" width="7" height="9" rx="1.5" />
+    <rect x="4" y="14" width="7" height="6" rx="1.5" />
+  </Svg>
+);

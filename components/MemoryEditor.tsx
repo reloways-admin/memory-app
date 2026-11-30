@@ -1,0 +1,142 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { updateMemory } from "@/app/actions";
+import type { Lang } from "@/lib/dates";
+import { MESSAGES } from "@/lib/i18n/messages";
+import { DateField, type DateState } from "./DateField";
+import { PeoplePicker, PlacePicker, type Option } from "./PeoplePicker";
+
+export type EditableMemory = {
+  id: string;
+  kind: "photo" | "video" | "story";
+  title: string | null;
+  text: string;
+  date: DateState;
+  personIds: string[];
+  placeId: string | null;
+  videoUrl: string | null;
+  tags: string[];
+};
+
+export function MemoryEditor({
+  memory,
+  people: initialPeople,
+  places: initialPlaces,
+  lang,
+}: {
+  memory: EditableMemory;
+  people: Option[];
+  places: Option[];
+  lang: Lang;
+}) {
+  // Texts are picked here, in the browser: some are functions, which a server page can't pass.
+  const t = MESSAGES[lang];
+  const router = useRouter();
+  const [title, setTitle] = useState(memory.title ?? "");
+  const [text, setText] = useState(memory.text);
+  const [date, setDate] = useState<DateState>(memory.date);
+  const [personIds, setPersonIds] = useState(memory.personIds);
+  const [placeId, setPlaceId] = useState(memory.placeId);
+  const [videoUrl, setVideoUrl] = useState(memory.videoUrl ?? "");
+  const [tags, setTags] = useState(memory.tags.join(", "));
+  const [people, setPeople] = useState(initialPeople);
+  const [places, setPlaces] = useState(initialPlaces);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        setError(null);
+        start(async () => {
+          const result = await updateMemory({
+            id: memory.id,
+            title: title || null,
+            text,
+            date: date.precision === "none" ? null : date.value,
+            approx: date.approx,
+            personIds,
+            placeId,
+            videoUrl: memory.kind === "video" ? videoUrl : null,
+            tags: tags
+              .split(/[,،]/)
+              .map((tag) => tag.trim())
+              .filter(Boolean),
+          });
+          if (result.ok) {
+            router.push(`/m/${memory.id}`);
+            router.refresh();
+          } else setError(result.error === "video" ? t.add.videoBad : t.common.error);
+        });
+      }}
+      className="space-y-7"
+    >
+      {memory.kind !== "photo" && (
+        <label className="block">
+          <span className="mb-1.5 block text-sm text-soft">{t.edit.titleLabel}</span>
+          <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} className="field words text-lg" />
+        </label>
+      )}
+      <label className="block">
+        <span className="mb-1.5 block text-sm text-soft">{t.edit.words}</span>
+        <textarea dir="auto"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          rows={memory.kind === "story" ? 12 : 4}
+          maxLength={20000}
+          className="field words text-lg leading-relaxed"
+        />
+      </label>
+      {memory.kind === "video" && (
+        <label className="block">
+          <span className="mb-1.5 block text-sm text-soft">{t.edit.video}</span>
+          <input value={videoUrl} onChange={(event) => setVideoUrl(event.target.value)} dir="ltr" className="field" />
+        </label>
+      )}
+      <fieldset>
+        <legend className="mb-1.5 text-sm text-soft">{t.edit.date}</legend>
+        <DateField
+          state={date}
+          onChange={setDate}
+          labels={{ exact: t.edit.exact, month: t.edit.month, year: t.edit.year, around: t.edit.around, noDate: t.edit.noDate }}
+        />
+      </fieldset>
+      <fieldset>
+        <legend className="mb-1.5 text-sm text-soft">{t.edit.people}</legend>
+        <PeoplePicker
+          all={people}
+          selected={personIds}
+          onChange={setPersonIds}
+          onCreated={(person) => setPeople((list) => [...list, person])}
+          labels={{ newPerson: t.edit.newPerson, add: t.edit.addPerson }}
+        />
+      </fieldset>
+      <fieldset>
+        <legend className="mb-1.5 text-sm text-soft">{t.edit.place}</legend>
+        <PlacePicker
+          all={places}
+          value={placeId}
+          onChange={setPlaceId}
+          onCreated={(place) => setPlaces((list) => [...list, place])}
+          labels={{ noPlace: t.edit.noPlace, newPlace: t.edit.newPlace, add: t.edit.addPerson }}
+        />
+      </fieldset>
+      <label className="block">
+        <span className="mb-1.5 block text-sm text-soft">{t.edit.tags}</span>
+        <input value={tags} onChange={(event) => setTags(event.target.value)} placeholder={t.edit.tagsHelp} className="field" />
+      </label>
+      {error && <p className="text-sm text-red-600">{error}</p>}
+      <div className="flex gap-3">
+        <button type="submit" disabled={pending} className="btn-primary rounded-full px-6 py-2.5 font-medium disabled:opacity-50">
+          {pending ? t.common.saving : t.common.save}
+        </button>
+        <button type="button" onClick={() => router.back()} className="rounded-full px-4 py-2.5 text-soft hover:text-ink">
+          {t.common.cancel}
+        </button>
+      </div>
+    </form>
+  );
+}

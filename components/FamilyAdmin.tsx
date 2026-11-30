@@ -1,0 +1,254 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { inviteMember, newInviteLink, setBlocked, updateSettings } from "@/app/actions";
+import type { Lang } from "@/lib/dates";
+import { LANGS, MESSAGES } from "@/lib/i18n/messages";
+
+type Row = {
+  id: string;
+  name: string;
+  role: "owner" | "admin" | "member";
+  revoked: boolean;
+  lastSeen: string | null;
+  devices: number;
+};
+
+type SettingsForm = {
+  name: string;
+  names: Record<Lang, string>;
+  fullName: string;
+  born: string;
+  died: string;
+  about: string;
+  defaultLang: string;
+};
+
+const LOCALE: Record<Lang, string> = { he: "he-IL", de: "de-DE", en: "en-GB" };
+
+function LinkBox({ token, name, lang }: { token: string; name: string; lang: Lang }) {
+  const t = MESSAGES[lang];
+  const [copied, setCopied] = useState(false);
+  const url = `${window.location.origin}/join/${token}`;
+  return (
+    <div className="mt-3 rounded-xl border border-glow bg-glow-soft p-4 text-sm">
+      <p className="mb-2">{t.family.linkOnce}</p>
+      <p className="break-all rounded-lg bg-card px-3 py-2 font-mono text-xs" dir="ltr">
+        {url}
+      </p>
+      <div className="mt-3 flex gap-2">
+        <button
+          type="button"
+          onClick={async () => {
+            await navigator.clipboard.writeText(url);
+            setCopied(true);
+          }}
+          className="btn-primary rounded-full px-4 py-1.5 font-medium"
+        >
+          {copied ? t.family.copied : t.family.copy}
+        </button>
+        {typeof navigator !== "undefined" && "share" in navigator && (
+          <button
+            type="button"
+            onClick={() => navigator.share({ title: name, url }).catch(() => {})}
+            className="rounded-full border border-line bg-card px-4 py-1.5"
+          >
+            {t.family.share}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function FamilyAdmin({
+  lang,
+  viewer,
+  members,
+  settings,
+}: {
+  lang: Lang;
+  viewer: { id: string; role: "owner" | "admin" | "member" };
+  members: Row[];
+  settings: SettingsForm;
+}) {
+  const t = MESSAGES[lang];
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [note, setNote] = useState<string | null>(null);
+  const [role, setRole] = useState<"member" | "admin">("member");
+  const [links, setLinks] = useState<Record<string, string>>({});
+  const [form, setForm] = useState(settings);
+  const [saved, setSaved] = useState(false);
+  const [pending, start] = useTransition();
+  const when = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "short", year: "numeric" });
+
+  const canManage = (row: Row) =>
+    row.role === "owner" ? row.id === viewer.id : row.role === "admin" ? viewer.role === "owner" : true;
+
+  return (
+    <div className="mt-8 space-y-12">
+      <section>
+        <h2 className="text-lg font-medium">{t.family.members}</h2>
+        <p className="mb-5 text-sm text-soft">{t.family.membersHelp}</p>
+        <ul className="divide-y divide-line rounded-2xl border border-line bg-card">
+          {members.map((row) => (
+            <li key={row.id} className="p-4">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <span className={`font-display text-lg ${row.revoked ? "text-faint line-through" : ""}`}>{row.name}</span>
+                <span className="text-xs text-soft">{t.family.roles[row.role]}</span>
+                <span className="text-xs text-faint">
+                  {row.lastSeen ? `${t.family.lastSeen}: ${when.format(new Date(row.lastSeen))}` : t.family.never}
+                  {row.devices > 0 ? ` · ${t.family.devices(row.devices)}` : ""}
+                </span>
+                {canManage(row) && (
+                  <span className="ms-auto flex gap-3 text-sm">
+                    {!row.revoked && (
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() =>
+                          start(async () => {
+                            const result = await newInviteLink(row.id);
+                            if (result) setLinks((all) => ({ ...all, [row.id]: result.token }));
+                          })
+                        }
+                        className="text-soft hover:text-ink"
+                      >
+                        {t.family.makeLink}
+                      </button>
+                    )}
+                    {row.id !== viewer.id && (
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => start(() => setBlocked(row.id, !row.revoked))}
+                        className="text-faint hover:text-red-600"
+                      >
+                        {row.revoked ? t.family.restore : t.family.revoke}
+                      </button>
+                    )}
+                  </span>
+                )}
+              </div>
+              {links[row.id] && <LinkBox token={links[row.id]} name={row.name} lang={lang} />}
+            </li>
+          ))}
+        </ul>
+
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            start(async () => {
+              setNote(null);
+              const result = await inviteMember(name, role, email);
+              if (!result) return;
+              if ("error" in result) {
+                setNote(result.error === "taken" ? t.me.emailTaken : t.signin.invalidEmail);
+                return;
+              }
+              setLinks((all) => ({ ...all, [result.id]: result.token }));
+              if (result.emailed) setNote(t.family.emailed);
+              setName("");
+              setEmail("");
+            });
+          }}
+          className="mt-5 flex flex-wrap gap-2"
+        >
+          <input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder={t.family.name}
+            maxLength={80}
+            className="field min-w-40 flex-1"
+          />
+          <input
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder={t.family.email}
+            type="email"
+            dir="ltr"
+            maxLength={200}
+            className="field min-w-48 flex-1"
+          />
+          {viewer.role === "owner" && (
+            <select value={role} onChange={(event) => setRole(event.target.value as "member" | "admin")} className="field w-auto">
+              <option value="member">{t.family.roles.member}</option>
+              <option value="admin">{t.family.roles.admin}</option>
+            </select>
+          )}
+          <button type="submit" disabled={pending || !name.trim()} className="btn-primary rounded-full px-5 py-2 font-medium disabled:opacity-50">
+            {t.family.invite}
+          </button>
+          {note && <p className="w-full text-sm text-soft">{note}</p>}
+        </form>
+      </section>
+
+      <section>
+        <h2 className="mb-5 text-lg font-medium">{t.family.settings}</h2>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            setSaved(false);
+            start(async () => {
+              // The main name is the one in the place's default language (or any one given).
+              const main = form.names[form.defaultLang as Lang]?.trim() || LANGS.map((code) => form.names[code].trim()).find(Boolean) || form.name;
+              const result = await updateSettings({ ...form, name: main });
+              setSaved(result.ok);
+            });
+          }}
+          className="space-y-4"
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            {LANGS.map((code) => (
+              <label key={code} className="block">
+                <span className="mb-1 block text-sm text-soft">
+                  {t.family.personName} · {MESSAGES[code].langName}
+                </span>
+                <input
+                  value={form.names[code]}
+                  onChange={(event) => setForm({ ...form, names: { ...form.names, [code]: event.target.value } })}
+                  maxLength={80}
+                  dir={MESSAGES[code].dir}
+                  className="field"
+                />
+              </label>
+            ))}
+            <label className="block">
+              <span className="mb-1 block text-sm text-soft">{t.family.fullName}</span>
+              <input value={form.fullName} onChange={(event) => setForm({ ...form, fullName: event.target.value })} maxLength={160} className="field" />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-sm text-soft">{t.family.born}</span>
+              <input value={form.born} onChange={(event) => setForm({ ...form, born: event.target.value })} placeholder={t.family.dateHelp} maxLength={20} dir="ltr" className="field" />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-sm text-soft">{t.family.died}</span>
+              <input value={form.died} onChange={(event) => setForm({ ...form, died: event.target.value })} placeholder={t.family.dateHelp} maxLength={20} dir="ltr" className="field" />
+            </label>
+          </div>
+          <label className="block">
+            <span className="mb-1 block text-sm text-soft">{t.family.about}</span>
+            <textarea dir="auto" value={form.about} onChange={(event) => setForm({ ...form, about: event.target.value })} rows={4} maxLength={4000} className="field words" />
+          </label>
+          <label className="block max-w-xs">
+            <span className="mb-1 block text-sm text-soft">{t.family.defaultLang}</span>
+            <select value={form.defaultLang} onChange={(event) => setForm({ ...form, defaultLang: event.target.value })} className="field">
+              {LANGS.map((code) => (
+                <option key={code} value={code}>
+                  {MESSAGES[code].langName}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="flex items-center gap-3">
+            <button type="submit" disabled={pending || !LANGS.some((code) => form.names[code].trim())} className="btn-primary rounded-full px-6 py-2.5 font-medium disabled:opacity-50">
+              {pending ? t.common.saving : t.common.save}
+            </button>
+            {saved && <span className="text-sm text-soft">{t.common.saved}</span>}
+          </div>
+        </form>
+      </section>
+    </div>
+  );
+}

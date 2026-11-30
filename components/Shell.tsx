@@ -1,0 +1,94 @@
+import Link from "next/link";
+import type { Viewer } from "@/lib/auth";
+import { isAdmin } from "@/lib/auth";
+import type { Lang } from "@/lib/dates";
+import type { Messages } from "@/lib/i18n/messages";
+import { NavLink } from "./NavLink";
+import { UserMenu } from "./UserMenu";
+import { AskIcon, PeopleIcon, PlusIcon, TimelineIcon, WallIcon } from "./Icons";
+
+/** The frame of every signed-in page: a glass top bar, and on phones a floating bar below. */
+export function Shell({
+  t,
+  lang,
+  name,
+  viewer,
+  pendingRequests = 0,
+  demo = false,
+  children,
+}: {
+  t: Messages;
+  lang: Lang;
+  name: string;
+  viewer: Viewer;
+  pendingRequests?: number;
+  demo?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="min-h-dvh pb-28 md:pb-0">
+      {demo && <p className="bg-glow-soft px-4 py-2 text-center text-xs font-medium text-ink">{t.demo.banner}</p>}
+      <header className="glass sticky top-0 z-30 border-b border-line/60">
+        <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 md:px-8">
+          <Link href="/" className="font-display text-lg">
+            {name}
+          </Link>
+          <nav className="hidden flex-1 items-center gap-1 md:flex" aria-label={t.nav.timeline}>
+            <NavLink href="/" exact>
+              {t.nav.timeline}
+            </NavLink>
+            <NavLink href="/wall">{t.nav.wall}</NavLink>
+            <NavLink href="/people">{t.nav.people}</NavLink>
+            <NavLink href="/places">{t.nav.places}</NavLink>
+            <NavLink href="/shows">{t.nav.shows}</NavLink>
+            <NavLink href="/ask">{t.nav.ask}</NavLink>
+          </nav>
+          <div className="ms-auto flex items-center gap-2">
+            <Link href="/add" className="btn-primary hidden items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium md:flex">
+              <PlusIcon size={16} strokeWidth={2.2} />
+              {t.nav.add}
+            </Link>
+            <UserMenu
+              lang={lang}
+              name={viewer.name}
+              admin={isAdmin(viewer)}
+              pending={isAdmin(viewer) ? pendingRequests : 0}
+              labels={{
+                family: t.nav.family,
+                settings: t.nav.settings,
+                places: t.nav.places,
+                shows: t.nav.shows,
+                signOut: t.nav.signOut,
+                pending: pendingRequests > 0 ? t.requests.pending(pendingRequests) : "",
+              }}
+            />
+          </div>
+        </div>
+      </header>
+
+      <main>{children}</main>
+
+      <nav className="safe-bottom fixed inset-x-3 bottom-3 z-30 md:hidden" aria-label={t.nav.timeline}>
+        <div className="glass mx-auto grid h-16 max-w-md grid-cols-5 items-center rounded-[22px] border border-line/70 px-1 text-[10.5px] shadow-[var(--shadow-lift)]">
+          <NavLink href="/" exact tab icon={<TimelineIcon />}>
+            {t.nav.timeline}
+          </NavLink>
+          <NavLink href="/wall" tab icon={<WallIcon />}>
+            {t.nav.wall}
+          </NavLink>
+          <Link href="/add" aria-label={t.nav.add} className="flex justify-center">
+            <span className="btn-primary flex h-12 w-12 items-center justify-center rounded-2xl">
+              <PlusIcon size={24} strokeWidth={2.2} />
+            </span>
+          </Link>
+          <NavLink href="/people" tab icon={<PeopleIcon />}>
+            {t.nav.people}
+          </NavLink>
+          <NavLink href="/ask" tab icon={<AskIcon />}>
+            {t.nav.ask}
+          </NavLink>
+        </div>
+      </nav>
+    </div>
+  );
+}

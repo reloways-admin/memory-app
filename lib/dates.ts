@@ -1,0 +1,111 @@
+/**
+ * A memory's date, as exact as the family knows it: a day, a month, a year (maybe "around"),
+ * or none. Kept as numbers (year, month, day) so the timeline groups by them.
+ */
+export type Precision = "day" | "month" | "year" | "none";
+
+export type DateParts = {
+  precision: Precision;
+  approx: boolean;
+  year: number | null;
+  month: number | null;
+  day: number | null;
+};
+
+export const NO_DATE: DateParts = { precision: "none", approx: false, year: null, month: null, day: null };
+
+const MIN_YEAR = 1800;
+
+function daysIn(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/**
+ * Reads "2014", "2014-03" or "2014-03-12" (what a date field holds). Anything else, or a date
+ * after `today`, is no date. "~" in front, or `approx`, marks a year as "around".
+ */
+export function parseDate(value: string | null | undefined, approx = false, today = new Date()): DateParts {
+  const text = (value ?? "").trim();
+  const around = approx || text.startsWith("~");
+  const match = /^~?\s*(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?$/.exec(text);
+  if (!match) return NO_DATE;
+  const year = Number(match[1]);
+  const month = match[2] ? Number(match[2]) : null;
+  const day = match[3] ? Number(match[3]) : null;
+  if (year < MIN_YEAR || year > today.getFullYear()) return NO_DATE;
+  if (month !== null && (month < 1 || month > 12)) return NO_DATE;
+  if (day !== null && month !== null && (day < 1 || day > daysIn(year, month))) return NO_DATE;
+  if (day !== null && month !== null) return { precision: "day", approx: false, year, month, day };
+  if (month !== null) return { precision: "month", approx: false, year, month, day: null };
+  return { precision: "year", approx: around, year, month: null, day: null };
+}
+
+/** The value a date field shows: "2014-03-12", "2014-03", "2014" or "". */
+export function dateValue(parts: Pick<DateParts, "year" | "month" | "day" | "precision">): string {
+  if (parts.precision === "none" || parts.year === null) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (parts.precision === "year" || parts.month === null) return String(parts.year);
+  if (parts.precision === "month" || parts.day === null) return `${parts.year}-${pad(parts.month)}`;
+  return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
+}
+
+/** The date a camera wrote (its own clock, no time zone), as day parts. */
+export function fromCameraDate(date: Date): DateParts {
+  return {
+    precision: "day",
+    approx: false,
+    year: date.getFullYear(),
+    month: date.getMonth() + 1,
+    day: date.getDate(),
+  };
+}
+
+export type Lang = "he" | "de" | "en";
+
+const LOCALE: Record<Lang, string> = { he: "he-IL", de: "de-DE", en: "en-GB" };
+
+const AROUND: Record<Lang, string> = { he: "בערך", de: "um", en: "around" };
+
+export function monthName(month: number, lang: Lang, style: "long" | "short" = "long"): string {
+  return new Intl.DateTimeFormat(LOCALE[lang], { month: style, timeZone: "UTC" }).format(
+    new Date(Date.UTC(2000, month - 1, 1)),
+  );
+}
+
+export function weekdayName(year: number, month: number, day: number, lang: Lang): string {
+  return new Intl.DateTimeFormat(LOCALE[lang], { weekday: "long", timeZone: "UTC" }).format(
+    new Date(Date.UTC(year, month - 1, day)),
+  );
+}
+
+/** "12 March 2014", "March 2014", "2014", "around 2014", or null when there is no date. */
+export function formatDate(parts: Pick<DateParts, "precision" | "approx" | "year" | "month" | "day">, lang: Lang): string | null {
+  if (parts.precision === "none" || parts.year === null) return null;
+  const locale = LOCALE[lang];
+  if (parts.precision === "day" && parts.month !== null && parts.day !== null) {
+    return new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(
+      new Date(Date.UTC(parts.year, parts.month - 1, parts.day)),
+    );
+  }
+  if (parts.precision === "month" && parts.month !== null) {
+    return new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(
+      new Date(Date.UTC(parts.year, parts.month - 1, 1)),
+    );
+  }
+  return parts.approx ? `${AROUND[lang]} ${parts.year}` : String(parts.year);
+}
+
+/** "1961 – 2025" from the settings' free-text dates; null if neither is a date. */
+export function lifeSpan(born: string | null, died: string | null): string | null {
+  const b = parseDate(born).year;
+  const d = parseDate(died).year;
+  if (b === null && d === null) return null;
+  return `${b ?? "?"} – ${d ?? ""}`.trim();
+}
+
+/** How old he was in a year, when the birth year is known. */
+export function ageIn(year: number, born: string | null): number | null {
+  const b = parseDate(born).year;
+  if (b === null || year < b) return null;
+  return year - b;
+}

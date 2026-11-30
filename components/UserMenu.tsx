@@ -1,0 +1,80 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { signOut } from "@/app/actions";
+import type { Lang } from "@/lib/dates";
+import { MenuIcon } from "./Icons";
+
+/** The viewer's own menu: my settings, places, the admin page (with waiting requests), signing out. */
+export function UserMenu({
+  name,
+  admin,
+  pending,
+  labels,
+}: {
+  lang: Lang;
+  name: string;
+  admin: boolean;
+  pending: number;
+  labels: { family: string; settings: string; places: string; shows: string; signOut: string; pending: string };
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent | KeyboardEvent) => {
+      if (event instanceof KeyboardEvent ? event.key === "Escape" : !ref.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+
+  const item = "flex items-center justify-between rounded-xl px-3 py-2.5 hover:bg-raised";
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        aria-label={name}
+        className="relative flex h-9 w-9 items-center justify-center rounded-full text-soft hover:bg-raised hover:text-ink"
+      >
+        <MenuIcon size={22} />
+        {pending > 0 && <span className="absolute end-1 top-1 h-2.5 w-2.5 rounded-full bg-glow ring-2 ring-paper" />}
+      </button>
+      {open && (
+        <div className="absolute end-0 top-11 z-40 w-64 rounded-[20px] bg-card p-2 text-sm shadow-[var(--shadow-lift)] ring-1 ring-line">
+          <p className="px-3 pb-2 pt-1.5 font-semibold">{name}</p>
+          <Link href="/me" onClick={() => setOpen(false)} className={item}>
+            {labels.settings}
+          </Link>
+          <Link href="/places" onClick={() => setOpen(false)} className={`${item} md:hidden`}>
+            {labels.places}
+          </Link>
+          <Link href="/shows" onClick={() => setOpen(false)} className={`${item} md:hidden`}>
+            {labels.shows}
+          </Link>
+          {admin && (
+            <Link href="/family" onClick={() => setOpen(false)} className={item}>
+              {labels.family}
+              {pending > 0 && <span className="rounded-full bg-glow-soft px-2 py-0.5 text-xs font-medium text-ink">{labels.pending}</span>}
+            </Link>
+          )}
+          <form action={signOut} className="mt-1 border-t border-line pt-1">
+            <button type="submit" className={`${item} w-full text-start text-soft`}>
+              {labels.signOut}
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

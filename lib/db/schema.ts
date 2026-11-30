@@ -1,0 +1,294 @@
+import {
+  boolean,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  serial,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).defaultNow().notNull();
+
+/**
+ * The person this place remembers, in one row (id 1). Set on /setup, changed on /family.
+ * Dates are free text in the same shape as a memory's date: "1961", "1961-05" or "1961-05-03".
+ */
+export const settings = pgTable("settings", {
+  id: integer("id").primaryKey().default(1),
+  name: text("name").notNull(),
+  /** The name as each language writes it (Ruth, רות); `name` when one is missing. */
+  names: jsonb("names").$type<Partial<Record<"he" | "de" | "en", string>>>().notNull().default({}),
+  fullName: text("full_name"),
+  born: text("born"),
+  died: text("died"),
+  about: text("about"),
+  coverMemoryId: text("cover_memory_id"),
+  defaultLang: text("default_lang").notNull().default("en"),
+  /** Who runs the optional AI: "claude" or "openai" (lib/ai/provider.ts). Null: whichever key is set. */
+  aiProvider: text("ai_provider"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/**
+ * Everyone who can open the app. They get in with a personal link (/join/TOKEN): only the
+ * token's hash is kept, so the link is shown once, when it is made. A new link replaces the old
+ * one; a revoked member's link and devices stop working.
+ */
+export const members = pgTable("members", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  role: text("role", { enum: ["owner", "admin", "member"] }).notNull().default("member"),
+  /** Lowercase. Lets the member sign in with Google or an email link, besides the personal link. */
+  email: text("email").unique(),
+  inviteHash: text("invite_hash").unique(),
+  inviteCreatedAt: timestamp("invite_created_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  lang: text("lang"),
+  createdAt: createdAt(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+});
+
+/** A sign-in link sent by email: single use, for 30 minutes. Only its hash is kept. */
+export const loginTokens = pgTable("login_tokens", {
+  id: text("id").primaryKey(),
+  memberId: text("member_id")
+    .notNull()
+    .references(() => members.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+/** A device that opened a member's link. The cookie holds the token; the row its hash. */
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: text("id").primaryKey(),
+    memberId: text("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    userAgent: text("user_agent"),
+    createdAt: createdAt(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("sessions_member").on(t.memberId)],
+);
+
+/** People who appear in the memories: family and friends (they need not be members). */
+export const people = pgTable("people", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  relation: text("relation"),
+  about: text("about"),
+  createdBy: text("created_by").references(() => members.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
+
+export const places = pgTable("places", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  about: text("about"),
+  lat: doublePrecision("lat"),
+  lng: doublePrecision("lng"),
+  createdBy: text("created_by").references(() => members.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
+
+/**
+ * One memory: a photo with a few words, a video link with a few words, or a story.
+ * The date has a precision (lib/dates.ts): a day, a month, a year (maybe "around"), or none.
+ * year, month and day are kept apart so the timeline can group by them.
+ * A photo is stored twice (full and thumb) as private files; `fullPath` and `thumbPath` are their
+ * paths in the store (Vercel Blob online, data/media locally), served by app/media/[...path].
+ */
+export const memories = pgTable(
+  "memories",
+  {
+    id: text("id").primaryKey(),
+    kind: text("kind", { enum: ["photo", "video", "story"] }).notNull(),
+    title: text("title"),
+    text: text("text").notNull().default(""),
+    precision: text("precision", { enum: ["day", "month", "year", "none"] }).notNull().default("none"),
+    approx: boolean("approx").notNull().default(false),
+    year: integer("year"),
+    month: integer("month"),
+    day: integer("day"),
+    /** The exact moment a photo was taken (from the camera), to order a day's photos. */
+    takenAt: timestamp("taken_at", { withTimezone: false }),
+    placeId: text("place_id").references(() => places.id, { onDelete: "set null" }),
+    lat: doublePrecision("lat"),
+    lng: doublePrecision("lng"),
+    fullPath: text("full_path"),
+    thumbPath: text("thumb_path"),
+    width: integer("width"),
+    height: integer("height"),
+    bytes: integer("bytes"),
+    videoUrl: text("video_url"),
+    /** Words that describe what is in it (from the AI or by hand), for search and for Ask. */
+    tags: jsonb("tags").$type<string[]>().notNull().default([]),
+    /** The AI's short description of a photo: never shown as the family's words, used by Ask. */
+    aiNote: text("ai_note"),
+    authorId: text("author_id").references(() => members.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("memories_ymd").on(t.year, t.month, t.day), index("memories_place").on(t.placeId)],
+);
+
+export const memoryPeople = pgTable(
+  "memory_people",
+  {
+    memoryId: text("memory_id")
+      .notNull()
+      .references(() => memories.id, { onDelete: "cascade" }),
+    personId: text("person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.memoryId, t.personId] }), index("memory_people_person").on(t.personId)],
+);
+
+export const comments = pgTable(
+  "comments",
+  {
+    id: text("id").primaryKey(),
+    memoryId: text("memory_id")
+      .notNull()
+      .references(() => memories.id, { onDelete: "cascade" }),
+    memberId: text("member_id").references(() => members.id, { onDelete: "set null" }),
+    text: text("text").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("comments_memory").on(t.memoryId)],
+);
+
+/** One heart per member per memory. */
+export const hearts = pgTable(
+  "hearts",
+  {
+    memoryId: text("memory_id")
+      .notNull()
+      .references(() => memories.id, { onDelete: "cascade" }),
+    memberId: text("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.memoryId, t.memberId] })],
+);
+
+/**
+ * The wall: words without a photo, apart from the timeline (a note to him, a thought, a line
+ * of longing). Not dated to his life: dated by when they were written.
+ */
+export const notes = pgTable(
+  "notes",
+  {
+    id: text("id").primaryKey(),
+    memberId: text("member_id").references(() => members.id, { onDelete: "set null" }),
+    text: text("text").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("notes_created").on(t.createdAt)],
+);
+
+/**
+ * Someone without a personal link asks to come in. Their device keeps a token (cookie); once an
+ * admin approves, that device can come in with no link to send. Only the token's hash is kept.
+ */
+export const accessRequests = pgTable(
+  "access_requests",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    relation: text("relation"),
+    message: text("message"),
+    /** From a Google sign-in by someone not yet invited: given to the member on approval. */
+    email: text("email"),
+    tokenHash: text("token_hash").notNull().unique(),
+    status: text("status", { enum: ["pending", "approved", "declined"] }).notNull().default("pending"),
+    memberId: text("member_id").references(() => members.id, { onDelete: "set null" }),
+    decidedBy: text("decided_by").references(() => members.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("access_requests_status").on(t.status)],
+);
+
+/**
+ * A text translated once and kept for everyone: a memory's title or words, a comment, a note.
+ * `sourceHash` is the hash of the text it was made from: when the text changes, it is made again.
+ */
+export const translations = pgTable(
+  "translations",
+  {
+    kind: text("kind", { enum: ["memory.title", "memory.text", "comment", "note"] }).notNull(),
+    sourceId: text("source_id").notNull(),
+    lang: text("lang", { enum: ["he", "de", "en"] }).notNull(),
+    sourceHash: text("source_hash").notNull(),
+    sourceLang: text("source_lang"),
+    text: text("text").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.kind, t.sourceId, t.lang] })],
+);
+
+/**
+ * A slideshow: photos (and stories, as text slides) chosen from the memories, in an order the
+ * family sets, each with its words (the memory's own, or words changed for this show only).
+ * Played full screen, e.g. at a gathering.
+ */
+export const slideshows = pgTable("slideshows", {
+  id: text("id").primaryKey(),
+  title: text("title").notNull(),
+  /** Seconds per slide. */
+  seconds: integer("seconds").notNull().default(6),
+  showWords: boolean("show_words").notNull().default(true),
+  showDates: boolean("show_dates").notNull().default(true),
+  /** A slow zoom on each photo. */
+  motion: boolean("motion").notNull().default(true),
+  createdBy: text("created_by").references(() => members.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const slideshowItems = pgTable(
+  "slideshow_items",
+  {
+    slideshowId: text("slideshow_id")
+      .notNull()
+      .references(() => slideshows.id, { onDelete: "cascade" }),
+    memoryId: text("memory_id")
+      .notNull()
+      .references(() => memories.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    /** Words for this show only; null = the memory's own words. */
+    caption: text("caption"),
+  },
+  (t) => [primaryKey({ columns: [t.slideshowId, t.memoryId] }), index("slideshow_items_order").on(t.slideshowId, t.position)],
+);
+
+/** Every call to Claude, with its tokens and cost, so the family sees what the AI costs. */
+export const aiCalls = pgTable("ai_calls", {
+  id: serial("id").primaryKey(),
+  kind: text("kind").notNull(),
+  model: text("model").notNull(),
+  inputTokens: integer("input_tokens").notNull().default(0),
+  outputTokens: integer("output_tokens").notNull().default(0),
+  cacheReadTokens: integer("cache_read_tokens").notNull().default(0),
+  cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
+  costUsd: doublePrecision("cost_usd").notNull().default(0),
+  ok: boolean("ok").notNull().default(true),
+  memberId: text("member_id").references(() => members.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
+
+export type Member = typeof members.$inferSelect;
+export type Memory = typeof memories.$inferSelect;
+export type Person = typeof people.$inferSelect;
+export type Place = typeof places.$inferSelect;
+export type Settings = typeof settings.$inferSelect;

@@ -1,0 +1,190 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Lang } from "@/lib/dates";
+import { MESSAGES } from "@/lib/i18n/messages";
+
+export type PlayerSlide = {
+  id: string;
+  kind: "photo" | "story";
+  src: string | null;
+  title: string | null;
+  words: string;
+  date: string | null;
+  people: string;
+};
+
+/**
+ * A slideshow, full screen: a title card, the slides one after another with a soft fade (and a
+ * slow zoom if chosen), and a closing card. Controls appear when the mouse moves or the screen
+ * is touched: back, pause, next, full screen, close. Keys: space, arrows, F, Esc.
+ */
+export function ShowPlayer({
+  lang,
+  backHref,
+  title,
+  name,
+  span,
+  seconds,
+  showWords,
+  showDates,
+  motion,
+  slides,
+}: {
+  lang: Lang;
+  backHref: string;
+  title: string;
+  name: string;
+  span: string | null;
+  seconds: number;
+  showWords: boolean;
+  showDates: boolean;
+  motion: boolean;
+  slides: PlayerSlide[];
+}) {
+  const t = MESSAGES[lang];
+  const router = useRouter();
+  const root = useRef<HTMLDivElement>(null);
+  // -1: the title card; slides.length: the closing card.
+  const [index, setIndex] = useState(-1);
+  const [playing, setPlaying] = useState(true);
+  const [controls, setControls] = useState(true);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const last = slides.length;
+  const rtl = MESSAGES[lang].dir === "rtl";
+
+  const go = useCallback((step: number) => setIndex((value) => Math.max(-1, Math.min(last, value + step))), [last]);
+
+  useEffect(() => {
+    if (!playing || index >= last) return;
+    const ms = (index === -1 ? 4 : seconds) * 1000;
+    const timer = setTimeout(() => go(1), ms);
+    return () => clearTimeout(timer);
+  }, [index, playing, seconds, last, go]);
+
+  const wake = useCallback(() => {
+    setControls(true);
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => setControls(false), 2600);
+  }, []);
+
+  // The controls show at first, then step aside.
+  useEffect(() => {
+    hideTimer.current = setTimeout(() => setControls(false), 2600);
+    return () => {
+      if (hideTimer.current) clearTimeout(hideTimer.current);
+    };
+  }, [wake]);
+
+  const fullscreen = useCallback(() => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void root.current?.requestFullscreen?.();
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      wake();
+      if (event.key === " ") {
+        event.preventDefault();
+        setPlaying((value) => !value);
+      } else if (event.key === "ArrowRight") go(rtl ? -1 : 1);
+      else if (event.key === "ArrowLeft") go(rtl ? 1 : -1);
+      else if (event.key === "f" || event.key === "F") fullscreen();
+      else if (event.key === "Escape" && !document.fullscreenElement) router.push(backHref);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [go, rtl, fullscreen, wake, router, backHref]);
+
+  return (
+    <div
+      ref={root}
+      dir={t.dir}
+      onMouseMove={wake}
+      onTouchStart={wake}
+      className="fixed inset-0 z-50 select-none overflow-hidden bg-[#0b0b0c] text-white"
+    >
+      {/* The title card */}
+      <div className={`absolute inset-0 flex flex-col items-center justify-center px-8 text-center transition-opacity duration-1000 ${index === -1 ? "opacity-100" : "opacity-0"}`}>
+        <p className="text-sm font-medium tracking-[0.2em] text-white/60 uppercase" dir="auto">{name}</p>
+        <h1 className="font-display mt-4 text-5xl leading-none md:text-8xl" dir="auto">{title}</h1>
+        {span && <p className="mt-6 text-lg tabular-nums text-white/70">{span}</p>}
+      </div>
+
+      {slides.map((slide, n) => {
+        const near = Math.abs(n - index) <= 1;
+        const active = n === index;
+        return (
+          <div key={slide.id} className={`absolute inset-0 transition-opacity duration-1000 ${active ? "opacity-100" : "opacity-0"}`} aria-hidden={!active}>
+            {slide.kind === "photo" && slide.src && near ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={slide.src}
+                alt=""
+                className="absolute inset-0 h-full w-full object-contain"
+                style={
+                  motion && active
+                    ? { animation: `kenburns-${n % 4} ${seconds + 1.5}s ease-out both` }
+                    : undefined
+                }
+              />
+            ) : slide.kind === "story" ? (
+              <div className="absolute inset-0 flex items-center justify-center px-8">
+                <div className="max-w-3xl text-center">
+                  {slide.title && <h2 className="font-display text-4xl md:text-6xl" dir="auto">{slide.title}</h2>}
+                  <p className="words mt-6 text-xl leading-relaxed text-white/85 md:text-2xl" dir="auto">{slide.words}</p>
+                </div>
+              </div>
+            ) : null}
+            {slide.kind === "photo" && (showWords || showDates) && (slide.words || slide.date) && (
+              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent px-6 pb-28 pt-24 md:px-16">
+                {showWords && slide.words && (
+                  <p className="words max-w-3xl text-2xl font-medium leading-snug md:text-3xl" dir="auto">{slide.words}</p>
+                )}
+                {(showDates && slide.date) || slide.people ? (
+                  <p className="mt-3 text-sm font-medium text-white/70" dir="auto">
+                    {[showDates ? slide.date : null, slide.people].filter(Boolean).join(" · ")}
+                  </p>
+                ) : null}
+              </div>
+            )}
+          </div>
+        );
+      })}
+
+      {/* The closing card */}
+      <div className={`absolute inset-0 flex flex-col items-center justify-center px-8 text-center transition-opacity duration-1000 ${index === last ? "opacity-100" : "opacity-0"}`}>
+        <span className="h-3 w-3 rounded-full bg-[#ffad33] shadow-[0_0_30px_8px_rgba(255,173,51,0.45)]" aria-hidden="true" />
+        <p className="font-display mt-8 text-5xl md:text-7xl" dir="auto">{name}</p>
+        <p className="mt-4 text-lg text-white/70">{t.shows.end}</p>
+      </div>
+
+      {/* Controls */}
+      <div className={`absolute inset-x-0 top-0 flex items-center justify-between p-4 transition-opacity duration-300 ${controls ? "opacity-100" : "pointer-events-none opacity-0"}`}>
+        <button type="button" onClick={() => router.push(backHref)} className="rounded-full bg-white/10 px-4 py-2 text-sm font-medium backdrop-blur hover:bg-white/20">
+          {t.shows.close}
+        </button>
+        <span className="text-sm tabular-nums text-white/60">
+          {Math.max(0, Math.min(index + 1, last))} / {last}
+        </span>
+      </div>
+      <div className={`absolute inset-x-0 bottom-6 flex justify-center transition-opacity duration-300 ${controls ? "opacity-100" : "pointer-events-none opacity-0"}`}>
+        <div className="flex items-center gap-1 rounded-full bg-white/10 p-1.5 backdrop-blur-md">
+          <button type="button" onClick={() => go(-1)} aria-label={t.shows.previous} className="rounded-full px-4 py-2 hover:bg-white/15">
+            {rtl ? "→" : "←"}
+          </button>
+          <button type="button" onClick={() => setPlaying((value) => !value)} className="min-w-24 rounded-full bg-white px-4 py-2 text-sm font-semibold text-black">
+            {playing ? t.shows.pause : t.shows.resume}
+          </button>
+          <button type="button" onClick={() => go(1)} aria-label={t.shows.next} className="rounded-full px-4 py-2 hover:bg-white/15">
+            {rtl ? "←" : "→"}
+          </button>
+          <button type="button" onClick={fullscreen} className="rounded-full px-4 py-2 text-sm hover:bg-white/15">
+            {t.shows.fullscreen}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

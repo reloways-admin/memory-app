@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="de" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Erinnerungen · ein Ort für die Erinnerungen an einen Menschen</title>
+<meta name="description" content="Kostenlos und quelloffen: Fotos mit ein paar Worten, Geschichten und Videos auf einer Zeitleiste von Jahren, Monaten und Tagen. Familie und Freunde schreiben mit.">
+<meta name="theme-color" content="#f7f7f5">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Google+Sans:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/*
+ * The product's home page: what it is, and how to make one of your own (free).
+ * Same world as the app: light paper, ink, one warm light. Its signature is the life ruler:
+ * a line of years where the light stops on a year, then a month, then a day, the way the app
+ * opens time. German first, English and Hebrew by the switch (saved in this browser).
+ */
+:root {
+  --paper: #f7f7f5;
+  --card: #ffffff;
+  --ink: #111111;
+  --soft: #5f5f5c;
+  --faint: #9b9b96;
+  --line: #e4e4df;
+  --light: #e8920c;
+  --light-soft: #fdf1dc;
+  --sea: linear-gradient(170deg, #e7cfa2 0%, #b9b7a6 45%, #5f86ad 100%);
+  --garden: linear-gradient(165deg, #cfdcae 0%, #7fa36b 60%, #4f7350 100%);
+  --winter: linear-gradient(170deg, #eef0f5 0%, #b7bfd0 55%, #6f7a93 100%);
+  --kitchen: linear-gradient(160deg, #f1d9bf 0%, #d39b6f 55%, #8a5a3c 100%);
+  --dusk: linear-gradient(170deg, #f0c9a4 0%, #b88aa0 50%, #4d4870 100%);
+  --display: "Bricolage Grotesque", "Google Sans", system-ui, sans-serif;
+  --body: "Google Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --radius: 16px;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html { background: var(--paper); color: var(--ink); -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+body { margin: 0; font-family: var(--body); font-size: 17px; line-height: 1.55; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--light); outline-offset: 3px; border-radius: 6px; }
+.wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
+
+/* Bar */
+.bar { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--paper) 82%, transparent); backdrop-filter: blur(16px) saturate(1.5); -webkit-backdrop-filter: blur(16px) saturate(1.5); border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+.bar .wrap { display: flex; align-items: center; gap: 24px; height: 60px; }
+.mark { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 700; font-size: 19px; letter-spacing: -0.02em; text-decoration: none; }
+.mark svg { flex: none; }
+.bar nav { display: flex; gap: 6px; margin-inline-start: auto; }
+.bar nav a { text-decoration: none; color: var(--soft); font-weight: 500; font-size: 15px; padding: 6px 12px; border-radius: 999px; }
+.bar nav a:hover { color: var(--ink); background: #ececea; }
+.langs { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: #ececea; }
+.langs button { all: unset; cursor: pointer; font: 500 13px var(--body); padding: 5px 10px; border-radius: 999px; color: var(--soft); }
+.langs button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+@media (max-width: 760px) { .bar nav { display: none; } .langs { margin-inline-start: auto; } }
+
+/* Buttons */
+.btn { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 500; border-radius: 999px; padding: 14px 24px; transition: transform .15s ease, opacity .15s ease; }
+.btn:active { transform: scale(.97); }
+.btn-ink { background: var(--ink); color: var(--paper); }
+.btn-ink:hover { opacity: .88; }
+.btn-line { box-shadow: inset 0 0 0 1px var(--line); background: var(--card); }
+.btn-line:hover { box-shadow: inset 0 0 0 1px #c9c9c4; }
+
+/* Hero */
+.hero { padding: 72px 0 24px; }
+.eyebrow { font: 500 13px var(--mono); letter-spacing: .04em; color: var(--soft); text-transform: uppercase; }
+h1 { font-family: var(--display); font-weight: 800; font-size: clamp(42px, 7.2vw, 92px); line-height: .96; letter-spacing: -0.045em; margin: 18px 0 0; max-width: 13ch; font-variation-settings: "opsz" 96; }
+h1 em { font-style: normal; color: var(--light); }
+.lede { font-size: clamp(18px, 2vw, 21px); color: var(--soft); max-width: 40ch; margin: 22px 0 0; }
+.cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+
+/* The life ruler (the page's signature) */
+.ruler { position: relative; margin: 64px 0 0; padding: 0 0 8px; }
+.ruler-track { position: relative; height: 120px; direction: ltr; } /* years read left to right in every language */
+.ticks { position: absolute; inset: auto 0 0 0; height: 44px; display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid var(--ink); }
+.tick { width: 1px; height: 10px; background: #b9b9b4; position: relative; }
+.tick.decade { height: 22px; background: var(--ink); }
+.tick.decade span { position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%); font: 500 12px var(--mono); color: var(--soft); white-space: nowrap; }
+.chips { position: absolute; inset: 0 0 52px 0; }
+.chip { position: absolute; bottom: 0; width: 34px; height: 42px; border-radius: 7px; transform: translateX(-50%); box-shadow: 0 1px 2px rgb(0 0 0 / .08), 0 6px 14px rgb(0 0 0 / .08); transition: transform .5s cubic-bezier(.2,.7,.2,1); }
+.chip.on { transform: translateX(-50%) translateY(-10px) scale(1.12); }
+.light { position: absolute; bottom: -9px; width: 16px; height: 16px; border-radius: 50%; background: var(--light); box-shadow: 0 0 0 5px var(--paper), 0 0 22px 6px color-mix(in srgb, var(--light) 60%, transparent); transform: translateX(-50%); transition: left 1.4s cubic-bezier(.65,0,.25,1); }
+.zoom { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-top: 30px; font: 500 14px var(--mono); color: var(--faint); }
+.zoom b { color: var(--ink); font-weight: 500; }
+.zoom i { font-style: normal; }
+.memory { margin-top: 14px; display: grid; grid-template-columns: 120px 1fr; gap: 20px; align-items: center; max-width: 620px; padding: 14px; border-radius: 22px; background: var(--card); box-shadow: 0 1px 2px rgb(0 0 0 / .04), 0 12px 32px rgb(0 0 0 / .07); transition: opacity .35s ease; }
+.memory.fade { opacity: 0; }
+.memory .photo { aspect-ratio: 4 / 5; border-radius: 12px; }
+.memory .when { font: 500 13px var(--mono); color: var(--soft); }
+.memory .words { font-size: 19px; line-height: 1.45; margin: 6px 0 8px; letter-spacing: -0.005em; }
+.memory .who { font-size: 13px; color: var(--faint); }
+@media (max-width: 640px) {
+  .tick.decade:nth-of-type(20n+13) span { display: none; }
+  .chip { width: 22px; height: 28px; border-radius: 6px; }
+  .ruler-track { height: 100px; }
+  .memory { grid-template-columns: 84px 1fr; gap: 14px; }
+  .memory .words { font-size: 17px; }
+}
+
+/* Sections */
+section.block { padding: 96px 0 0; }
+h2 { font-family: var(--display); font-weight: 700; font-size: clamp(32px, 4.4vw, 52px); line-height: 1.02; letter-spacing: -0.035em; margin: 0; max-width: 18ch; }
+.intro { color: var(--soft); max-width: 52ch; margin: 14px 0 0; font-size: 18px; }
+
+/* Years → months → days */
+.levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 40px; }
+.level { background: var(--card); border-radius: 24px; padding: 18px; box-shadow: inset 0 0 0 1px var(--line); display: flex; flex-direction: column; }
+.level h3 { font-family: var(--display); font-weight: 700; font-size: 24px; letter-spacing: -0.03em; margin: 16px 0 4px; }
+.level p { margin: 0; color: var(--soft); font-size: 15px; }
+.mini { display: grid; gap: 6px; aspect-ratio: 5 / 4; }
+.mini.years { grid-template-columns: repeat(3, 1fr); }
+.mini.months { grid-template-columns: repeat(4, 1fr); }
+.mini div { border-radius: 9px; position: relative; overflow: hidden; }
+.mini.years div span, .mini.months div span { position: absolute; left: 7px; bottom: 5px; color: #fff; font: 700 13px var(--display); letter-spacing: -0.02em; text-shadow: 0 1px 6px rgb(0 0 0 / .35); }
+[dir="rtl"] .mini.years div span, [dir="rtl"] .mini.months div span { left: auto; right: 7px; }
+.mini.days { grid-template-columns: 1fr; align-content: start; gap: 10px; }
+.mini.days .row { display: grid; grid-template-columns: 46px 1fr; gap: 10px; align-items: center; border-radius: 0; overflow: visible; }
+.mini.days .row .pic { aspect-ratio: 1; border-radius: 9px; }
+.mini.days .row small { display: block; font: 500 11px var(--mono); color: var(--faint); }
+.mini.days .row span { font-size: 13px; line-height: 1.3; }
+@media (max-width: 860px) { .levels { grid-template-columns: 1fr; } .mini { aspect-ratio: auto; } .mini.years div, .mini.months div { aspect-ratio: 1; } }
+
+/* What's inside */
+.features { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 56px; margin-top: 36px; }
+.feature { padding: 22px 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 28px 1fr; gap: 14px; }
+.feature svg { color: var(--light); margin-top: 3px; }
+.feature h3 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+.feature p { margin: 4px 0 0; color: var(--soft); font-size: 16px; }
+@media (max-width: 760px) { .features { grid-template-columns: 1fr; } }
+
+/* Free and yours */
+.free { margin-top: 96px; border-radius: 32px; background: var(--ink); color: var(--paper); padding: clamp(32px, 6vw, 64px); display: grid; grid-template-columns: 1.1fr 1fr; gap: 40px; align-items: start; }
+.free h2 { color: var(--paper); }
+.free ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; }
+.free li { padding-inline-start: 28px; position: relative; color: #d6d6d2; }
+.free li b { color: var(--paper); font-weight: 500; display: block; }
+.free li::before { content: ""; position: absolute; inset-inline-start: 2px; top: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--light); box-shadow: 0 0 12px var(--light); }
+@media (max-width: 860px) { .free { grid-template-columns: 1fr; } }
+
+/* Make your own: a real sequence, so its steps are numbered */
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 40px; counter-reset: step; }
+.step { background: var(--card); border-radius: 24px; padding: 24px; box-shadow: inset 0 0 0 1px var(--line); counter-increment: step; }
+.step::before { content: counter(step); display: inline-flex; width: 34px; height: 34px; border-radius: 50%; align-items: center; justify-content: center; background: var(--light-soft); color: #9a5c00; font: 500 15px var(--mono); }
+.step h3 { margin: 16px 0 6px; font-size: 19px; letter-spacing: -0.01em; }
+.step p { margin: 0; color: var(--soft); font-size: 15.5px; }
+.deploy { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 28px; }
+.deploy small { color: var(--faint); font-size: 14px; }
+.local { margin-top: 28px; padding: 18px 20px; border-radius: 18px; background: #ececea; font-size: 15px; color: var(--soft); }
+.local code { display: block; margin-top: 8px; font: 400 13.5px/1.6 var(--mono); color: var(--ink); white-space: pre-wrap; direction: ltr; text-align: left; }
+@media (max-width: 860px) { .steps { grid-template-columns: 1fr; } }
+
+/* Questions */
+.faq { margin-top: 32px; max-width: 760px; }
+.faq details { border-top: 1px solid var(--line); padding: 18px 0; }
+.faq details:last-child { border-bottom: 1px solid var(--line); }
+.faq summary { cursor: pointer; font-weight: 500; font-size: 18px; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; font: 400 22px/1 var(--mono); color: var(--faint); transition: transform .2s ease; }
+.faq details[open] summary::after { transform: rotate(45deg); }
+.faq p { margin: 10px 0 0; color: var(--soft); max-width: 62ch; }
+
+footer { margin-top: 110px; padding: 32px 0 48px; border-top: 1px solid var(--line); color: var(--faint); font-size: 14px; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; }
+
+/* Hebrew has no monospace in these fonts: small labels use the body face. */
+[lang="he"] .eyebrow, [lang="he"] .zoom, [lang="he"] .memory .when, [lang="he"] .mini.days .row small { font-family: var(--body); letter-spacing: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .light, .chip, .memory { transition: none; }
+}
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="mark" href="#top" aria-label="Erinnerungen">
+      <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#14110d"/><circle cx="14" cy="14" r="5" fill="#f0b44a"/><circle cx="14" cy="14" r="8" fill="#f0b44a" opacity=".22"/><circle cx="20.5" cy="7.5" r="1.8" fill="#f0b44a"/><circle cx="7.5" cy="20" r="1.3" fill="#f0b44a"/></svg>
+      <span data-t="name">Erinnerungen</span>
+    </a>
+    <nav aria-label="Seite">
+      <a href="#how" data-t="nav.how">So funktioniert es</a>
+      <a href="#start" data-t="nav.start">Einrichten</a>
+      <a href="#" data-repo data-t="nav.code">Quellcode</a>
+    </nav>
+    <div class="langs" role="group" aria-label="Sprache · Language · שפה">
+      <button type="button" data-lang="de" aria-pressed="true">DE</button>
+      <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      <button type="button" data-lang="he" aria-pressed="false">עב</button>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero wrap">
+    <p class="eyebrow" data-t="eyebrow">Kostenlos · quelloffen · privat</p>
+    <h1 data-t="h1" data-html>Ein Ort für die Erinnerungen an einen Menschen, den ihr <em>liebt</em>.</h1>
+    <p class="lede" data-t="lede">Fotos mit ein paar Worten, Geschichten und Videos – auf einer Zeitleiste von Jahren, Monaten und Tagen. Familie und Freunde schreiben mit.</p>
+    <div class="cta">
+      <a class="btn btn-ink" href="#start" data-t="cta.own">Eigenen Ort einrichten</a>
+      <a class="btn btn-line" href="#how" data-t="cta.how">So funktioniert es</a>
+    </div>
+
+    <div class="ruler" aria-label="Zeitleiste" data-t-aria="ruler">
+      <div class="ruler-track">
+        <div class="chips" id="chips"></div>
+        <div class="ticks" id="ticks" aria-hidden="true"></div>
+        <span class="light" id="light" aria-hidden="true"></span>
+      </div>
+      <p class="zoom" id="zoom" aria-live="polite"></p>
+      <article class="memory" id="memory">
+        <div class="photo" id="memory-photo"></div>
+        <div>
+          <p class="when" id="memory-when"></p>
+          <p class="words" id="memory-words"></p>
+          <p class="who" id="memory-who"></p>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="block wrap" id="how">
+    <h2 data-t="how.title">Ein ganzes Leben, in drei Blicken.</h2>
+    <p class="intro" data-t="how.intro">Jedes Foto bekommt sein eigenes Datum, aus der Kamera oder so genau, wie ihr es wisst. Die Zeitleiste ordnet alles von selbst.</p>
+    <div class="levels">
+      <div class="level">
+        <div class="mini years" aria-hidden="true">
+          <div style="background:var(--dusk)"><span>1978</span></div>
+          <div style="background:var(--kitchen)"><span>1985</span></div>
+          <div style="background:var(--garden)"><span>1991</span></div>
+          <div style="background:var(--winter)"><span>1999</span></div>
+          <div style="background:var(--sea)"><span>2014</span></div>
+          <div style="background:var(--dusk)"><span>2019</span></div>
+        </div>
+        <h3 data-t="how.years">Jahre</h3>
+        <p data-t="how.yearsText">Jedes Jahr als großes Foto. Ein Blick über das ganze Leben, mit dem Alter an jedem Jahr.</p>
+      </div>
+      <div class="level">
+        <div class="mini months" aria-hidden="true">
+          <div style="background:var(--winter)"><span data-month="1"></span></div>
+          <div style="background:var(--kitchen)"><span data-month="3"></span></div>
+          <div style="background:var(--garden)"><span data-month="5"></span></div>
+          <div style="background:var(--sea)"><span data-month="7"></span></div>
+          <div style="background:var(--dusk)"><span data-month="8"></span></div>
+          <div style="background:var(--garden)"><span data-month="9"></span></div>
+          <div style="background:var(--kitchen)"><span data-month="11"></span></div>
+          <div style="background:var(--winter)"><span data-month="12"></span></div>
+        </div>
+        <h3 data-t="how.months">Monate</h3>
+        <p data-t="how.monthsText">Ein Jahr öffnet seine Monate. „Irgendwann 1985“ hat auch seinen Platz.</p>
+      </div>
+      <div class="level">
+        <div class="mini days" aria-hidden="true">
+          <div class="row"><div class="pic" style="background:var(--sea)"></div><div><small data-t="how.day1when">19 · Samstag</small><span data-t="how.day1">Morgens am Meer.</span></div></div>
+          <div class="row"><div class="pic" style="background:var(--dusk)"></div><div><small data-t="how.day2when">19 · Samstag</small><span data-t="how.day2">Der lange Sonnenuntergang an dem Abend.</span></div></div>
+          <div class="row"><div class="pic" style="background:var(--garden)"></div><div><small data-t="how.day3when">21 · Montag</small><span data-t="how.day3">Im Garten der Großmutter.</span></div></div>
+        </div>
+        <h3 data-t="how.days">Tage</h3>
+        <p data-t="how.daysText">Ein Monat zeigt seine Tage, jedes Foto mit den Worten, die jemand dazu geschrieben hat.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="block wrap" id="inside">
+    <h2 data-t="in.title">Was drin ist.</h2>
+    <div class="features">
+      <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M7 15l3.5-3.5 3 3 2-2L18 15"/></svg><div><h3 data-t="in.photos">Jedes Foto mit eigenen Worten</h3><p data-t="in.photosText">Viele Fotos auf einmal, unter jedes ein paar Worte. Das Datum liest die App aus dem Foto selbst.</p></div></div>
+      <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2"/><path d="M3 19c.8-3.2 3.2-5 6-5s5.2 1.8 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.2c2.2.3 3.8 1.9 4.5 4.3"/></svg><div><h3 data-t="in.people">Menschen und Orte</h3><p data-t="in.peopleText">Wer dabei war und wo. Jede Person hat eine Seite mit ihren gemeinsamen Erinnerungen. Ohne Gesichtserkennung.</p></div></div>
+      <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="7" height="8" rx="1.5"/><rect x="13" y="4" width="7" height="5" rx="1.5"/><rect x="13" y="11" width="7" height="9" rx="1.5"/><rect x="4" y="14" width="7" height="6" rx="1.5"/></svg><div><h3 data-t="in.wall">Die Pinnwand</h3><p data-t="in.wallText">Worte ohne Foto: was man noch sagen möchte. Getrennt von der Zeitleiste.</p></div></div>
+      <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h9M8.5 4v2M6 6c.5 3 2.5 5.5 6 7M11 6c-.6 3-2.6 5.8-6 7.5"/><path d="M13 20l4-9 4 9M14.5 17h5"/></svg><div><h3 data-t="in.langs">Deutsch, Englisch, Hebräisch</h3><p data-t="in.langsText">Jede Person wählt ihre Sprache. Was jemand schreibt, lässt sich mit einem Klick übersetzen.</p></div></div>
+      <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg><div><h3 data-t="in.private">Nur für Eingeladene</h3><p data-t="in.privateText">Persönlicher Link, Link per E-Mail oder Google. Keine Passwörter. Wer keinen Link hat, kann darum bitten.</p></div></div>
+      <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3.5 13.6 8a2 2 0 0 0 1.3 1.3L19.5 11l-4.6 1.6a2 2 0 0 0-1.3 1.3L12 18.5l-1.6-4.6a2 2 0 0 0-1.3-1.3L4.5 11l4.6-1.6A2 2 0 0 0 10.4 8Z"/></svg><div><h3 data-t="in.ask">Fragen an die Erinnerungen</h3><p data-t="in.askText">„Wann waren wir zusammen am Meer?“ Die KI antwortet nur aus dem, was ihr geschrieben habt. Freiwillig, mit Claude oder GPT.</p></div></div>
+      <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><div><h3 data-t="in.google">Aus Google Fotos</h3><p data-t="in.googleText">Den Link zu einem geteilten Album einfügen: die Fotos kommen mit ihrem Datum in die Zeitleiste.</p></div></div>
+      <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="13" rx="2.5"/><path d="M10.5 9.2v5.6l4.6-2.8z" fill="currentColor"/></svg><div><h3 data-t="in.shows">Präsentationen</h3><p data-t="in.showsText">Fotos auswählen, ordnen, die Worte anpassen und im Vollbild zeigen – zum Beispiel bei einem Treffen.</p></div></div>
+      <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg><div><h3 data-t="in.phone">Wie eine App auf dem Handy</h3><p data-t="in.phoneText">Zum Startbildschirm hinzufügen, und es öffnet sich wie eine App. Ohne App Store.</p></div></div>
+    </div>
+  </section>
+
+  <section class="wrap">
+    <div class="free">
+      <h2 data-t="free.title">Kostenlos. Offen. Eure Erinnerungen.</h2>
+      <ul>
+        <li><b data-t="free.a">Keine Werbung, kein Abo.</b><span data-t="free.aText">Es gibt nichts zu kaufen. Die App läuft auf den kostenlosen Angeboten von Vercel.</span></li>
+        <li><b data-t="free.b">Quelloffen, unter MIT-Lizenz.</b><span data-t="free.bText">Herunterladen, anpassen, weitergeben. Der Code ist für alle da.</span></li>
+        <li><b data-t="free.c">Die Erinnerungen gehören euch.</b><span data-t="free.cText">Fotos und Worte liegen in euren eigenen Konten, privat. Niemand sonst sieht sie.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="block wrap" id="start">
+    <h2 data-t="start.title">Einen eigenen Ort einrichten.</h2>
+    <p class="intro" data-t="start.intro">Etwa zehn Minuten, ohne Programmieren. Ihr braucht nur ein kostenloses Konto bei GitHub und bei Vercel.</p>
+    <div class="steps">
+      <div class="step"><h3 data-t="start.s1">Auf „Mit Vercel einrichten“ drücken</h3><p data-t="start.s1Text">Vercel kopiert den Code in euer GitHub und legt die Datenbank und den privaten Fotospeicher an. Ihr wählt einen geheimen Einrichtungscode.</p></div>
+      <div class="step"><h3 data-t="start.s2">Die neue Adresse öffnen</h3><p data-t="start.s2Text">Den Einrichtungscode eingeben, den Namen des Menschen und die Hauptsprache. Fertig.</p></div>
+      <div class="step"><h3 data-t="start.s3">Familie und Freunde einladen</h3><p data-t="start.s3Text">Unter „Verwalten“ einen persönlichen Link schicken, per WhatsApp oder E-Mail. Dann schreiben alle mit.</p></div>
+    </div>
+    <div class="deploy">
+      <a class="btn btn-ink" href="#" data-deploy>
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z" fill="currentColor"/></svg>
+        <span data-t="start.deploy">Mit Vercel einrichten</span>
+      </a>
+      <a class="btn btn-line" href="#" data-repo data-t="start.code">Code auf GitHub</a>
+      <small data-t="start.note">Kostenlos. Ihr könnt alles später ändern.</small>
+    </div>
+    <div class="local">
+      <span data-t="start.local">Erst einmal ansehen? Auf dem eigenen Rechner, mit Node.js 20 und einem Beispiel-Ort:</span>
+      <code><span data-clone>git clone https://github.com/reloways-admin/memory-app</span>
+cd memory-app && npm install && npm run demo</code>
+    </div>
+  </section>
+
+  <section class="block wrap" id="faq">
+    <h2 data-t="faq.title">Fragen.</h2>
+    <div class="faq">
+      <details><summary data-t="faq.q1">Kostet das etwas?</summary><p data-t="faq.a1">Nein. Die App ist kostenlos, und sie läuft auf den kostenlosen Angeboten von Vercel. Nur wer die freiwillige KI einschaltet, zahlt bei Anthropic ein paar Cent pro Frage.</p></details>
+      <details><summary data-t="faq.q2">Wie viele Fotos passen hinein?</summary><p data-t="faq.a2">Im kostenlosen Speicher etwa 2.500 bis 3.000 Fotos. Die App verkleinert sie vor dem Hochladen; die Originale bleiben bei euch. Videos bleiben auf YouTube oder Google Drive und laufen in der App.</p></details>
+      <details><summary data-t="faq.q3">Wer kann die Erinnerungen sehen?</summary><p data-t="faq.a3">Nur Menschen, die ihr einladet oder deren Anfrage ihr bestätigt. Nichts ist öffentlich, und Suchmaschinen bleiben draußen.</p></details>
+      <details><summary data-t="faq.q4">Kann ich mehrere Menschen erinnern?</summary><p data-t="faq.a4">Ja: für jeden Menschen einen eigenen Ort. Jeder Ort hat seine eigene Adresse, seine eigenen Einladungen und seine eigenen Daten.</p></details>
+      <details><summary data-t="faq.q5">Und wenn ich die App verändern möchte?</summary><p data-t="faq.a5">Gern. Der Code steht unter MIT-Lizenz: kopieren, ändern, weitergeben.</p></details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span data-t="foot.a">Quelloffen unter MIT-Lizenz.</span>
+    <a href="#" data-repo data-t="foot.b">GitHub</a>
+  </div>
+</footer>
+
+<script>
+// Where the code lives, once it is public. One place to change.
+const REPO = "https://github.com/reloways-admin/memory-app";
+const DEPLOY =
+  "https://vercel.com/new/clone?repository-url=" + encodeURIComponent(REPO) +
+  "&env=SETUP_SECRET&envDescription=" + encodeURIComponent("A long random text that opens /setup once") +
+  "&stores=" + encodeURIComponent(JSON.stringify([{ type: "blob" }, { type: "integration", integrationSlug: "neon", productSlug: "neon" }]));
+document.querySelectorAll("[data-repo]").forEach((a) => (a.href = REPO));
+document.querySelectorAll("[data-deploy]").forEach((a) => (a.href = DEPLOY));
+document.querySelectorAll("[data-clone]").forEach((el) => (el.textContent = "git clone " + REPO));
+
+const T = {
+  en: {
+    "title": "Memories · a place for the memories of someone you love",
+    "name": "Memories", "nav.how": "How it works", "nav.start": "Set up", "nav.code": "Source code",
+    "eyebrow": "Free · open source · private",
+    "h1": "A place for the memories of someone you <em>love</em>.",
+    "lede": "Photos with a few words, stories and videos – on a timeline of years, months and days. Family and friends write along.",
+    "cta.own": "Make one of your own", "cta.how": "How it works", "ruler": "Timeline",
+    "how.title": "A whole life, in three looks.",
+    "how.intro": "Every photo gets its own date, from the camera or as exact as you know it. The timeline puts everything in order by itself.",
+    "how.years": "Years", "how.yearsText": "Every year as a big photo. One look across a whole life, with the age at each year.",
+    "how.months": "Months", "how.monthsText": "A year opens into its months. “Sometime in 1985” has its place too.",
+    "how.days": "Days", "how.daysText": "A month shows its days, each photo with the words someone wrote for it.",
+    "how.day1when": "19 · Saturday", "how.day1": "Morning at the sea.", "how.day2when": "19 · Saturday", "how.day2": "The long sunset that evening.", "how.day3when": "21 · Monday", "how.day3": "In grandmother's garden.",
+    "in.title": "What's inside.",
+    "in.photos": "Every photo with its own words", "in.photosText": "Many photos at once, a few words under each. The app reads the date from the photo itself.",
+    "in.people": "People and places", "in.peopleText": "Who was there and where. Every person has a page with the memories you share. No face recognition.",
+    "in.wall": "The wall", "in.wallText": "Words without a photo: what you still want to say. Kept apart from the timeline.",
+    "in.langs": "German, English, Hebrew", "in.langsText": "Everyone picks their language. Whatever someone writes can be translated with one click.",
+    "in.private": "Only for invited people", "in.privateText": "A personal link, a link by email, or Google. No passwords. Someone without a link can ask to come in.",
+    "in.ask": "Ask the memories", "in.askText": "“When were we at the sea together?” The AI answers only from what you wrote. Optional, with Claude or GPT.",
+    "in.shows": "Slideshows", "in.showsText": "Choose photos, put them in order, adjust the words and play them full screen – at a gathering, for example.",
+    "in.google": "From Google Photos", "in.googleText": "Paste the link to a shared album: the photos come into the timeline with their dates.",
+    "in.phone": "Like an app on your phone", "in.phoneText": "Add it to your home screen and it opens like an app. No app store.",
+    "free.title": "Free. Open. Your memories.",
+    "free.a": "No ads, no subscription.", "free.aText": "There is nothing to buy. The app runs on Vercel's free plans.",
+    "free.b": "Open source, MIT license.", "free.bText": "Download it, change it, pass it on. The code is there for everyone.",
+    "free.c": "The memories are yours.", "free.cText": "Photos and words stay in your own accounts, private. Nobody else sees them.",
+    "start.title": "Make a place of your own.",
+    "start.intro": "About ten minutes, no programming. All you need is a free GitHub account and a free Vercel account.",
+    "start.s1": "Press “Set up with Vercel”", "start.s1Text": "Vercel copies the code to your GitHub and creates the database and the private photo storage. You choose a secret setup code.",
+    "start.s2": "Open your new address", "start.s2Text": "Enter the setup code, the person's name and the main language. Done.",
+    "start.s3": "Invite family and friends", "start.s3Text": "Under “Manage”, send a personal link by WhatsApp or email. Then everyone writes along.",
+    "start.deploy": "Set up with Vercel", "start.code": "Code on GitHub", "start.note": "Free. You can change everything later.",
+    "start.local": "Want to look first? On your own computer, with Node.js 20 and a sample place:",
+    "faq.title": "Questions.",
+    "faq.q1": "Does it cost anything?", "faq.a1": "No. The app is free and runs on Vercel's free plans. Only if you turn on the optional AI does Anthropic charge a few cents per question.",
+    "faq.q2": "How many photos fit?", "faq.a2": "About 2,500 to 3,000 photos in the free storage. The app shrinks them before uploading; the originals stay with you. Videos stay on YouTube or Google Drive and play in the app.",
+    "faq.q3": "Who can see the memories?", "faq.a3": "Only people you invite or whose request you approve. Nothing is public, and search engines stay out.",
+    "faq.q4": "Can I remember more than one person?", "faq.a4": "Yes: a place of its own for each person. Each place has its own address, its own invitations and its own data.",
+    "faq.q5": "What if I want to change the app?", "faq.a5": "Please do. The code is under the MIT license: copy it, change it, pass it on.",
+    "foot.a": "Open source under the MIT license.", "foot.b": "GitHub",
+  },
+  he: {
+    "title": "זיכרונות · מקום לזיכרונות של אדם שאוהבים",
+    "name": "זיכרונות", "nav.how": "איך זה עובד", "nav.start": "להקים", "nav.code": "קוד המקור",
+    "eyebrow": "חינם · קוד פתוח · פרטי",
+    "h1": "מקום לזיכרונות של אדם <em>שאוהבים</em>.",
+    "lede": "תמונות עם כמה מילים, סיפורים וסרטונים – על ציר זמן של שנים, חודשים וימים. המשפחה והחברים כותבים יחד.",
+    "cta.own": "להקים מקום משלכם", "cta.how": "איך זה עובד", "ruler": "ציר הזמן",
+    "how.title": "חיים שלמים, בשלושה מבטים.",
+    "how.intro": "כל תמונה מקבלת תאריך משלה, מהמצלמה או מדויק כמה שיודעים. ציר הזמן מסדר הכול לבד.",
+    "how.years": "שנים", "how.yearsText": "כל שנה כתמונה גדולה. מבט אחד על חיים שלמים, עם הגיל בכל שנה.",
+    "how.months": "חודשים", "how.monthsText": "שנה נפתחת לחודשים שלה. גם ל„מתישהו ב־1985” יש מקום.",
+    "how.days": "ימים", "how.daysText": "חודש מראה את הימים שלו, כל תמונה עם המילים שמישהו כתב עליה.",
+    "how.day1when": "19 · שבת", "how.day1": "בוקר בים.", "how.day2when": "19 · שבת", "how.day2": "השקיעה הארוכה של אותו ערב.", "how.day3when": "21 · יום שני", "how.day3": "בגינה של סבתא.",
+    "in.title": "מה יש בפנים.",
+    "in.photos": "לכל תמונה המילים שלה", "in.photosText": "הרבה תמונות בבת אחת, וכמה מילים מתחת לכל אחת. את התאריך האפליקציה קוראת מהתמונה עצמה.",
+    "in.people": "אנשים ומקומות", "in.peopleText": "מי היה שם ואיפה. לכל אדם עמוד עם הזיכרונות המשותפים. בלי זיהוי פנים.",
+    "in.wall": "קיר הפתקים", "in.wallText": "מילים בלי תמונה: מה שעוד רוצים להגיד. בנפרד מציר הזמן.",
+    "in.langs": "גרמנית, אנגלית, עברית", "in.langsText": "כל אחד בוחר את השפה שלו. מה שמישהו כותב אפשר לתרגם בלחיצה.",
+    "in.private": "רק למוזמנים", "in.privateText": "קישור אישי, קישור במייל או Google. בלי סיסמאות. מי שאין לו קישור יכול לבקש.",
+    "in.ask": "לשאול את הזיכרונות", "in.askText": "„מתי היינו יחד בים?” ה־AI עונה רק ממה שכתבתם. לא חובה, עם Claude או GPT.",
+    "in.shows": "מצגות", "in.showsText": "לבחור תמונות, לסדר אותן, לשנות את המילים ולהציג במסך מלא – למשל במפגש.",
+    "in.google": "מ־Google Photos", "in.googleText": "מדביקים קישור לאלבום משותף, והתמונות נכנסות לציר הזמן עם התאריכים שלהן.",
+    "in.phone": "כמו אפליקציה בטלפון", "in.phoneText": "מוסיפים למסך הבית, וזה נפתח כמו אפליקציה. בלי חנות אפליקציות.",
+    "free.title": "חינם. פתוח. הזיכרונות שלכם.",
+    "free.a": "בלי פרסומות, בלי מנוי.", "free.aText": "אין מה לקנות. האפליקציה רצה על החבילות החינמיות של Vercel.",
+    "free.b": "קוד פתוח, ברישיון MIT.", "free.bText": "להוריד, לשנות, להעביר הלאה. הקוד שייך לכולם.",
+    "free.c": "הזיכרונות שלכם.", "free.cText": "התמונות והמילים נשמרות בחשבונות שלכם, באופן פרטי. אף אחד אחר לא רואה אותן.",
+    "start.title": "להקים מקום משלכם.",
+    "start.intro": "בערך עשר דקות, בלי לתכנת. צריך רק חשבון חינמי ב־GitHub וב־Vercel.",
+    "start.s1": "ללחוץ על „להקים עם Vercel”", "start.s1Text": "Vercel מעתיק את הקוד ל־GitHub שלכם ויוצר את מסד הנתונים ואת האחסון הפרטי לתמונות. בוחרים קוד הקמה סודי.",
+    "start.s2": "לפתוח את הכתובת החדשה", "start.s2Text": "להזין את קוד ההקמה, את שם האדם ואת השפה הראשית. זהו.",
+    "start.s3": "להזמין משפחה וחברים", "start.s3Text": "ב„ניהול” שולחים קישור אישי בווטסאפ או במייל. ואז כולם כותבים יחד.",
+    "start.deploy": "להקים עם Vercel", "start.code": "הקוד ב־GitHub", "start.note": "חינם. אפשר לשנות הכול אחר כך.",
+    "start.local": "רוצים קודם להציץ? על המחשב שלכם, עם Node.js 20 ומקום לדוגמה:",
+    "faq.title": "שאלות.",
+    "faq.q1": "זה עולה משהו?", "faq.a1": "לא. האפליקציה חינמית ורצה על החבילות החינמיות של Vercel. רק מי שמפעיל את ה־AI (לא חובה) משלם ל־Anthropic כמה סנטים לשאלה.",
+    "faq.q2": "כמה תמונות נכנסות?", "faq.a2": "באחסון החינמי בערך 2,500 עד 3,000 תמונות. האפליקציה מקטינה אותן לפני ההעלאה; המקור נשאר אצלכם. סרטונים נשארים ב־YouTube או ב־Google Drive ומתנגנים באפליקציה.",
+    "faq.q3": "מי יכול לראות את הזיכרונות?", "faq.a3": "רק מי שהזמנתם, או שאישרתם את הבקשה שלו. שום דבר לא ציבורי, ומנועי חיפוש נשארים בחוץ.",
+    "faq.q4": "אפשר לזכור יותר מאדם אחד?", "faq.a4": "כן: מקום נפרד לכל אדם. לכל מקום כתובת משלו, הזמנות משלו ונתונים משלו.",
+    "faq.q5": "ואם אני רוצה לשנות את האפליקציה?", "faq.a5": "בבקשה. הקוד ברישיון MIT: להעתיק, לשנות, להעביר הלאה.",
+    "foot.a": "קוד פתוח ברישיון MIT.", "foot.b": "GitHub",
+  },
+};
+// German is the page's first language: it is written in the HTML itself.
+T.de = {};
+document.querySelectorAll("[data-t]").forEach((el) => (T.de[el.dataset.t] = el.hasAttribute("data-html") ? el.innerHTML : el.textContent));
+T.de.title = document.title;
+T.de.ruler = "Zeitleiste";
+
+const LOCALE = { de: "de-DE", en: "en-GB", he: "he-IL" };
+
+// The life ruler: a few made-up memories, from a year down to a day.
+const STOPS = [
+  { year: 1985, approx: true, bg: "--kitchen",
+    words: { de: "Das Foto aus der Schachtel im Keller. Wir wissen nur: Sommer, irgendwann Mitte der Achtziger.", en: "The photo from the box in the cellar. All we know: summer, sometime in the mid-eighties.", he: "התמונה מהקופסה במרתף. מה שאנחנו יודעים: קיץ, אי־שם באמצע שנות השמונים." },
+    who: { de: "Lena", en: "Lena", he: "לנה" } },
+  { year: 1999, month: 3, bg: "--winter",
+    words: { de: "Der Umzug. Alle haben Kisten getragen, er hat Kaffee gekocht.", en: "The move. Everyone carried boxes, he made the coffee.", he: "המעבר. כולם סחבו ארגזים, והוא הכין קפה." },
+    who: { de: "Daniel · Hamburg", en: "Daniel · Hamburg", he: "דניאל · המבורג" } },
+  { year: 2014, month: 7, day: 19, bg: "--sea",
+    words: { de: "Morgens am Meer. Er war als Erster im Wasser, wie immer.", en: "Morning at the sea. He was first in the water, as always.", he: "בוקר בים. הוא היה הראשון במים, כמו תמיד." },
+    who: { de: "Anna · Sylt", en: "Anna · Sylt", he: "אנה · זילט" } },
+  { year: 2019, month: 12, day: 24, bg: "--dusk",
+    words: { de: "Heiligabend. Das letzte Lied hat er gesungen, ganz falsch und sehr laut.", en: "Christmas Eve. He sang the last song, all wrong and very loud.", he: "ערב חג המולד. את השיר האחרון הוא שר, לגמרי לא נכון ובקול רם." },
+    who: { de: "Miriam", en: "Miriam", he: "מרים" } },
+];
+const FIRST = 1958, LAST = 2026;
+const EXTRA_CHIPS = [{ year: 1963, bg: "--winter" }, { year: 1971, bg: "--garden" }, { year: 1978, bg: "--dusk" }, { year: 1991, bg: "--garden" }, { year: 2006, bg: "--kitchen" }, { year: 2022, bg: "--sea" }];
+
+const ticks = document.getElementById("ticks");
+for (let y = FIRST; y <= LAST; y++) {
+  const tick = document.createElement("span");
+  tick.className = "tick" + (y % 10 === 0 ? " decade" : "");
+  if (y % 10 === 0) tick.innerHTML = "<span>" + y + "</span>";
+  ticks.appendChild(tick);
+}
+const pos = (year) => ((year - FIRST) / (LAST - FIRST)) * 100;
+const chipsEl = document.getElementById("chips");
+const chipFor = {};
+[...EXTRA_CHIPS, ...STOPS].forEach((c) => {
+  const chip = document.createElement("span");
+  chip.className = "chip";
+  chip.style.left = pos(c.year) + "%";
+  chip.style.background = "var(" + c.bg + ")";
+  chipsEl.appendChild(chip);
+  if (c.words) chipFor[c.year] = chip;
+});
+
+let lang = "de";
+let stop = 2;
+const light = document.getElementById("light");
+const memory = document.getElementById("memory");
+
+function whenText(s) {
+  const locale = LOCALE[lang];
+  if (s.day) {
+    const d = new Date(Date.UTC(s.year, s.month - 1, s.day));
+    const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(d);
+    const weekday = new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" }).format(d);
+    return day + " · " + weekday;
+  }
+  if (s.month) return new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(s.year, s.month - 1, 1)));
+  return ({ de: "um ", en: "around ", he: "בערך " })[lang] + s.year;
+}
+function zoomText(s) {
+  const locale = LOCALE[lang];
+  const parts = ["<b>" + s.year + "</b>"];
+  if (s.month) parts.push("<b>" + new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2000, s.month - 1, 1))) + "</b>");
+  if (s.day) parts.push("<b>" + s.day + "</b>");
+  return parts.join(lang === "he" ? " <i>←</i> " : " <i>→</i> ");
+}
+function show(i, animate = true) {
+  const s = STOPS[i];
+  light.style.left = pos(s.year) + "%";
+  Object.values(chipFor).forEach((c) => c.classList.remove("on"));
+  chipFor[s.year].classList.add("on");
+  const fill = () => {
+    document.getElementById("zoom").innerHTML = zoomText(s);
+    document.getElementById("memory-photo").style.background = "var(" + s.bg + ")";
+    document.getElementById("memory-when").textContent = whenText(s);
+    document.getElementById("memory-words").textContent = s.words[lang];
+    document.getElementById("memory-who").textContent = s.who[lang];
+    memory.classList.remove("fade");
+  };
+  if (!animate) return fill();
+  memory.classList.add("fade");
+  setTimeout(fill, 350);
+}
+
+function setLang(next) {
+  lang = next;
+  const t = T[next];
+  document.documentElement.lang = next;
+  document.documentElement.dir = next === "he" ? "rtl" : "ltr";
+  document.title = t.title;
+  document.querySelectorAll("[data-t]").forEach((el) => {
+    const value = t[el.dataset.t];
+    if (value === undefined) return;
+    if (el.hasAttribute("data-html")) el.innerHTML = value; else el.textContent = value;
+  });
+  document.querySelectorAll("[data-t-aria]").forEach((el) => el.setAttribute("aria-label", t[el.dataset.tAria] ?? ""));
+  document.querySelectorAll("[data-month]").forEach((el) => {
+    el.textContent = new Intl.DateTimeFormat(LOCALE[next], { month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(2000, Number(el.dataset.month) - 1, 1)));
+  });
+  document.querySelectorAll(".langs button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === next)));
+  try { localStorage.setItem("memories-lang", next); } catch {}
+  show(stop, false);
+}
+document.querySelectorAll(".langs button").forEach((b) => b.addEventListener("click", () => setLang(b.dataset.lang)));
+
+let saved = null;
+try { saved = localStorage.getItem("memories-lang"); } catch {}
+setLang(saved && T[saved] ? saved : "de");
+
+// The light walks the ruler, unless the reader prefers stillness.
+if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  setInterval(() => { stop = (stop + 1) % STOPS.length; show(stop); }, 4800);
+}
+</script>
+</body>
+</html>

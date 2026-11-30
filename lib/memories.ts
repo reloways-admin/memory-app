@@ -1,0 +1,340 @@
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import type { Db } from "@/lib/db/client";
+import { comments, hearts, memories, memoryPeople, members, people, places, settings } from "@/lib/db/schema";
+
+/** Everything a card or a memory page shows, read in a few queries. */
+export type MemoryCard = {
+  id: string;
+  kind: "photo" | "video" | "story";
+  title: string | null;
+  text: string;
+  precision: "day" | "month" | "year" | "none";
+  approx: boolean;
+  year: number | null;
+  month: number | null;
+  day: number | null;
+  takenAt: Date | null;
+  thumbPath: string | null;
+  fullPath: string | null;
+  width: number | null;
+  height: number | null;
+  videoUrl: string | null;
+  tags: string[];
+  aiNote: string | null;
+  lat: number | null;
+  lng: number | null;
+  placeId: string | null;
+  placeName: string | null;
+  authorId: string | null;
+  authorName: string | null;
+  createdAt: Date;
+  people: { id: string; name: string }[];
+  hearts: number;
+  comments: number;
+};
+
+/** In time: year, then month and day (unknown first: "sometime in…"), then the camera's clock. */
+export const TIME_ORDER = [
+  sql`${memories.year} asc nulls first`,
+  sql`${memories.month} asc nulls first`,
+  sql`${memories.day} asc nulls first`,
+  sql`${memories.takenAt} asc nulls last`,
+  asc(memories.createdAt),
+  asc(memories.id),
+];
+
+export async function loadCards(
+  db: Db,
+  where: SQL | undefined,
+  order: SQL[] = TIME_ORDER,
+  limit?: number,
+): Promise<MemoryCard[]> {
+  const query = db
+    .select({
+      id: memories.id,
+      kind: memories.kind,
+      title: memories.title,
+      text: memories.text,
+      precision: memories.precision,
+      approx: memories.approx,
+      year: memories.year,
+      month: memories.month,
+      day: memories.day,
+      takenAt: memories.takenAt,
+      thumbPath: memories.thumbPath,
+      fullPath: memories.fullPath,
+      width: memories.width,
+      height: memories.height,
+      videoUrl: memories.videoUrl,
+      tags: memories.tags,
+      aiNote: memories.aiNote,
+      lat: memories.lat,
+      lng: memories.lng,
+      placeId: memories.placeId,
+      placeName: places.name,
+      authorId: memories.authorId,
+      authorName: members.name,
+      createdAt: memories.createdAt,
+    })
+    .from(memories)
+    .leftJoin(places, eq(places.id, memories.placeId))
+    .leftJoin(members, eq(members.id, memories.authorId))
+    .where(where)
+    .orderBy(...order);
+  const rows = limit ? await query.limit(limit) : await query;
+  if (rows.length === 0) return [];
+  const ids = rows.map((row) => row.id);
+
+  const [tagged, heartCounts, commentCounts] = await Promise.all([
+    db
+      .select({ memoryId: memoryPeople.memoryId, id: people.id, name: people.name })
+      .from(memoryPeople)
+      .innerJoin(people, eq(people.id, memoryPeople.personId))
+      .where(inArray(memoryPeople.memoryId, ids))
+      .orderBy(asc(people.name)),
+    db
+      .select({ memoryId: hearts.memoryId, n: count() })
+      .from(hearts)
+      .where(inArray(hearts.memoryId, ids))
+      .groupBy(hearts.memoryId),
+    db
+      .select({ memoryId: comments.memoryId, n: count() })
+      .from(comments)
+      .where(inArray(comments.memoryId, ids))
+      .groupBy(comments.memoryId),
+  ]);
+  const peopleOf = new Map<string, { id: string; name: string }[]>();
+  for (const row of tagged) {
+    const list = peopleOf.get(row.memoryId) ?? [];
+    list.push({ id: row.id, name: row.name });
+    peopleOf.set(row.memoryId, list);
+  }
+  const heartsOf = new Map(heartCounts.map((row) => [row.memoryId, Number(row.n)]));
+  const commentsOf = new Map(commentCounts.map((row) => [row.memoryId, Number(row.n)]));
+  return rows.map((row) => ({
+    ...row,
+    tags: row.tags ?? [],
+    people: peopleOf.get(row.id) ?? [],
+    hearts: heartsOf.get(row.id) ?? 0,
+    comments: commentsOf.get(row.id) ?? 0,
+  }));
+}
+
+export async function getMemory(db: Db, id: string): Promise<MemoryCard | null> {
+  const rows = await loadCards(db, eq(memories.id, id));
+  return rows[0] ?? null;
+}
+
+export type Bucket = { key: number; count: number; thumbs: string[] };
+
+const THUMBS = sql<string[] | null>`(array_agg(${memories.thumbPath} order by ${memories.takenAt} asc nulls last, ${memories.createdAt} asc) filter (where ${memories.thumbPath} is not null))[1:4]`;
+
+/** Each year with memories: how many, and its first few photos. */
+export async function yearBuckets(db: Db): Promise<Bucket[]> {
+  const rows = await db
+    .select({ key: memories.year, count: count(), thumbs: THUMBS })
+    .from(memories)
+    .where(isNotNull(memories.year))
+    .groupBy(memories.year)
+    .orderBy(asc(memories.year));
+  return rows.map((row) => ({ key: row.key!, count: Number(row.count), thumbs: row.thumbs ?? [] }));
+}
+
+/** Each month of a year with memories. Key 0 holds those known only by the year. */
+export async function monthBuckets(db: Db, year: number): Promise<Bucket[]> {
+  const rows = await db
+    .select({ key: sql<number>`coalesce(${memories.month}, 0)`, count: count(), thumbs: THUMBS })
+    .from(memories)
+    .where(eq(memories.year, year))
+    .groupBy(sql`coalesce(${memories.month}, 0)`)
+    .orderBy(sql`coalesce(${memories.month}, 0)`);
+  return rows.map((row) => ({ key: Number(row.key), count: Number(row.count), thumbs: row.thumbs ?? [] }));
+}
+
+export async function undatedCount(db: Db): Promise<number> {
+  const rows = await db.select({ n: count() }).from(memories).where(isNull(memories.year));
+  return Number(rows[0]?.n ?? 0);
+}
+
+export async function totalCount(db: Db): Promise<number> {
+  const rows = await db.select({ n: count() }).from(memories);
+  return Number(rows[0]?.n ?? 0);
+}
+
+export function monthMemories(db: Db, year: number, month: number) {
+  return loadCards(db, and(eq(memories.year, year), eq(memories.month, month)));
+}
+
+export function yearOnlyMemories(db: Db, year: number) {
+  return loadCards(db, and(eq(memories.year, year), isNull(memories.month)));
+}
+
+export function undatedMemories(db: Db) {
+  return loadCards(db, isNull(memories.year), [desc(memories.createdAt)]);
+}
+
+export function recentMemories(db: Db, limit = 12) {
+  return loadCards(db, undefined, [desc(memories.createdAt), desc(memories.id)], limit);
+}
+
+/** Memories from this day and month in earlier years. */
+export function onThisDay(db: Db, today = new Date(), limit = 12) {
+  return loadCards(
+    db,
+    and(
+      eq(memories.precision, "day"),
+      eq(memories.month, today.getMonth() + 1),
+      eq(memories.day, today.getDate()),
+      ne(memories.year, today.getFullYear()),
+    ),
+    [desc(memories.year), ...TIME_ORDER.slice(3)],
+    limit,
+  );
+}
+
+/** The memories just before and after one, in time (undated ones by when they were added). */
+export async function neighbours(db: Db, id: string): Promise<{ prev: string | null; next: string | null }> {
+  const target = await db
+    .select({ year: memories.year })
+    .from(memories)
+    .where(eq(memories.id, id))
+    .limit(1);
+  if (!target[0]) return { prev: null, next: null };
+  const dated = target[0].year !== null;
+  const rows = await db
+    .select({ id: memories.id })
+    .from(memories)
+    .where(dated ? isNotNull(memories.year) : isNull(memories.year))
+    .orderBy(...(dated ? TIME_ORDER : [desc(memories.createdAt), desc(memories.id)]));
+  const index = rows.findIndex((row) => row.id === id);
+  return { prev: rows[index - 1]?.id ?? null, next: rows[index + 1]?.id ?? null };
+}
+
+export type PersonRow = {
+  id: string;
+  name: string;
+  relation: string | null;
+  about: string | null;
+  count: number;
+  firstYear: number | null;
+  lastYear: number | null;
+  thumb: string | null;
+};
+
+export async function listPeople(db: Db): Promise<PersonRow[]> {
+  const rows = await db
+    .select({
+      id: people.id,
+      name: people.name,
+      relation: people.relation,
+      about: people.about,
+      count: sql<number>`count(${memoryPeople.memoryId})::int`,
+      firstYear: sql<number | null>`min(${memories.year})`,
+      lastYear: sql<number | null>`max(${memories.year})`,
+      thumb: sql<string | null>`(array_agg(${memories.thumbPath} order by ${memories.takenAt} desc nulls last) filter (where ${memories.thumbPath} is not null))[1]`,
+    })
+    .from(people)
+    .leftJoin(memoryPeople, eq(memoryPeople.personId, people.id))
+    .leftJoin(memories, eq(memories.id, memoryPeople.memoryId))
+    .groupBy(people.id)
+    .orderBy(sql`count(${memoryPeople.memoryId}) desc`, asc(people.name));
+  return rows.map((row) => ({ ...row, count: Number(row.count) }));
+}
+
+export async function getPerson(db: Db, id: string) {
+  const rows = await db.select().from(people).where(eq(people.id, id)).limit(1);
+  return rows[0] ?? null;
+}
+
+export function personMemories(db: Db, personId: string) {
+  return loadCards(
+    db,
+    inArray(
+      memories.id,
+      db.select({ id: memoryPeople.memoryId }).from(memoryPeople).where(eq(memoryPeople.personId, personId)),
+    ),
+  );
+}
+
+/** The people who appear most often in the same memories as this one. */
+export async function oftenTogether(db: Db, personId: string, limit = 8) {
+  const other = alias(memoryPeople, "other");
+  const rows = await db
+    .select({ id: people.id, name: people.name, count: count() })
+    .from(memoryPeople)
+    .innerJoin(other, and(eq(other.memoryId, memoryPeople.memoryId), ne(other.personId, memoryPeople.personId)))
+    .innerJoin(people, eq(people.id, other.personId))
+    .where(eq(memoryPeople.personId, personId))
+    .groupBy(people.id, people.name)
+    .orderBy(desc(count()), asc(people.name))
+    .limit(limit);
+  return rows.map((row) => ({ ...row, count: Number(row.count) }));
+}
+
+export async function listPlaces(db: Db) {
+  const rows = await db
+    .select({
+      id: places.id,
+      name: places.name,
+      about: places.about,
+      lat: places.lat,
+      lng: places.lng,
+      count: sql<number>`count(${memories.id})::int`,
+      firstYear: sql<number | null>`min(${memories.year})`,
+      lastYear: sql<number | null>`max(${memories.year})`,
+      thumb: sql<string | null>`(array_agg(${memories.thumbPath} order by ${memories.takenAt} desc nulls last) filter (where ${memories.thumbPath} is not null))[1]`,
+    })
+    .from(places)
+    .leftJoin(memories, eq(memories.placeId, places.id))
+    .groupBy(places.id)
+    .orderBy(sql`count(${memories.id}) desc`, asc(places.name));
+  return rows.map((row) => ({ ...row, count: Number(row.count) }));
+}
+
+export async function getPlace(db: Db, id: string) {
+  const rows = await db.select().from(places).where(eq(places.id, id)).limit(1);
+  return rows[0] ?? null;
+}
+
+export function placeMemories(db: Db, placeId: string) {
+  return loadCards(db, eq(memories.placeId, placeId));
+}
+
+export async function allPeopleAndPlaces(db: Db) {
+  const [ppl, plc] = await Promise.all([
+    db.select({ id: people.id, name: people.name, relation: people.relation }).from(people).orderBy(asc(people.name)),
+    db.select({ id: places.id, name: places.name }).from(places).orderBy(asc(places.name)),
+  ]);
+  return { people: ppl, places: plc };
+}
+
+export async function getSettings(db: Db) {
+  const rows = await db.select().from(settings).where(eq(settings.id, 1)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function memoryComments(db: Db, memoryId: string) {
+  return db
+    .select({
+      id: comments.id,
+      text: comments.text,
+      createdAt: comments.createdAt,
+      memberId: comments.memberId,
+      memberName: members.name,
+    })
+    .from(comments)
+    .leftJoin(members, eq(members.id, comments.memberId))
+    .where(eq(comments.memoryId, memoryId))
+    .orderBy(asc(comments.createdAt));
+}
+
+/** Who left a heart on a memory: names, never a count. */
+export async function heartNames(db: Db, memoryId: string): Promise<{ id: string; name: string }[]> {
+  return db
+    .select({ id: members.id, name: members.name })
+    .from(hearts)
+    .innerJoin(members, eq(members.id, hearts.memberId))
+    .where(eq(hearts.memoryId, memoryId))
+    .orderBy(asc(hearts.createdAt));
+}
