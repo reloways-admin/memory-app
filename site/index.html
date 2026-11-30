@@ -164,6 +164,10 @@ h2 { font-family: var(--display); font-weight: 700; font-size: clamp(32px, 4.4vw
 
 footer { margin-top: 110px; padding: 32px 0 48px; border-top: 1px solid var(--line); color: var(--faint); font-size: 14px; }
 footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; }
+footer .love-row { justify-content: center; margin-top: 22px; }
+footer .love { margin: 0; text-align: center; color: var(--soft); }
+footer .love .brand { color: var(--ink); font-weight: 600; text-decoration: none; }
+footer .love .brand:hover { text-decoration: underline; text-underline-offset: 4px; }
 
 /* Hebrew has no monospace in these fonts: small labels use the body face. */
 [lang="he"] .eyebrow, [lang="he"] .zoom, [lang="he"] .memory .when, [lang="he"] .mini.days .row small { font-family: var(--body); letter-spacing: 0; }
@@ -331,6 +335,9 @@ cd memory-app && npm install && npm run demo</code>
     <span data-t="foot.a">Quelloffen unter MIT-Lizenz.</span>
     <a href="#" data-repo data-t="foot.b">GitHub</a>
   </div>
+  <div class="wrap love-row">
+    <p class="love" data-t="foot.love" data-html>Mit Liebe gestaltet und entwickelt <span role="img" aria-label="♥">❤️</span> von <a href="https://redigma.com" target="_blank" rel="noopener noreferrer" dir="ltr" class="brand">Redigma</a></p>
+  </div>
 </footer>
 
 <script>
@@ -386,6 +393,7 @@ const T = {
     "faq.q4": "Can I remember more than one person?", "faq.a4": "Yes: a place of its own for each person. Each place has its own address, its own invitations and its own data.",
     "faq.q5": "What if I want to change the app?", "faq.a5": "Please do. The code is under the MIT license: copy it, change it, pass it on.",
     "foot.a": "Open source under the MIT license.", "foot.b": "GitHub",
+    "foot.love": 'Designed and developed with love <span role="img" aria-label="♥">❤️</span> by <a href="https://redigma.com" target="_blank" rel="noopener noreferrer" dir="ltr" class="brand">Redigma</a>',
   },
   he: {
     "title": "זיכרונות · מקום לזיכרונות של אדם שאוהבים",
@@ -428,6 +436,7 @@ const T = {
     "faq.q4": "אפשר לזכור יותר מאדם אחד?", "faq.a4": "כן: מקום נפרד לכל אדם. לכל מקום כתובת משלו, הזמנות משלו ונתונים משלו.",
     "faq.q5": "ואם אני רוצה לשנות את האפליקציה?", "faq.a5": "בבקשה. הקוד ברישיון MIT: להעתיק, לשנות, להעביר הלאה.",
     "foot.a": "קוד פתוח ברישיון MIT.", "foot.b": "GitHub",
+    "foot.love": 'עוצב ופותח באהבה <span role="img" aria-label="♥">❤️</span> על ידי <a href="https://redigma.com" target="_blank" rel="noopener noreferrer" dir="ltr" class="brand">Redigma</a>',
   },
 };
 // German is the page's first language: it is written in the HTML itself.

@@ -2,15 +2,17 @@ import { decodeIdToken } from "arctic";
 import { and, eq, isNull } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { REQUEST_COOKIE, startSession } from "@/lib/auth";
+import { currentMember, memberForInvite, REQUEST_COOKIE, startSession } from "@/lib/auth";
 import { getDb } from "@/lib/db/client";
 import { accessRequests, members } from "@/lib/db/schema";
-import { GOOGLE_STATE, GOOGLE_VERIFIER, googleClient, googleEnabled } from "@/lib/google";
+import { GOOGLE_INTENT, GOOGLE_STATE, GOOGLE_VERIFIER, googleClient, googleEnabled } from "@/lib/google";
 import { hashToken, newId, newToken } from "@/lib/ids";
 
 /**
- * Back from Google. A verified address that belongs to a member signs this device in. Any other
- * address becomes a request to come in (with the name Google gives), for an admin to approve.
+ * Back from Google. From an invitation, the verified address becomes the invited member's own and
+ * this device comes in. From My settings, it becomes the signed-in member's own. Otherwise an
+ * address that belongs to a member signs this device in, and any other address becomes a request
+ * to come in (with the name Google gives), for an admin to approve.
  */
 export async function GET(request: Request) {
   if (!googleEnabled()) redirect("/signin");
@@ -20,8 +22,10 @@ export async function GET(request: Request) {
   const jar = await cookies();
   const savedState = jar.get(GOOGLE_STATE)?.value;
   const verifier = jar.get(GOOGLE_VERIFIER)?.value;
+  const intent = jar.get(GOOGLE_INTENT)?.value ?? null;
   jar.delete(GOOGLE_STATE);
   jar.delete(GOOGLE_VERIFIER);
+  jar.delete(GOOGLE_INTENT);
   if (!code || !state || !savedState || !verifier || state !== savedState) redirect("/signin?google=failed");
 
   let email: string | null = null;
@@ -40,6 +44,28 @@ export async function GET(request: Request) {
   if (!email) redirect("/signin?google=failed");
 
   const db = await getDb();
+  const owner = (await db.select({ id: members.id }).from(members).where(eq(members.email, email)).limit(1))[0];
+
+  // From an invitation: the Google address joins it, unless someone else here already has it.
+  if (intent?.startsWith("invite:")) {
+    const token = intent.slice("invite:".length);
+    const invited = await memberForInvite(db, token);
+    if (!invited) redirect(`/join/${encodeURIComponent(token)}?invalid=1`);
+    if (owner && owner.id !== invited.id) redirect(`/join/${encodeURIComponent(token)}?google=taken`);
+    await db.update(members).set({ email }).where(eq(members.id, invited.id));
+    await startSession(db, invited.id, (await headers()).get("user-agent"));
+    redirect("/");
+  }
+
+  // From My settings: the Google address becomes mine.
+  if (intent === "link") {
+    const viewer = await currentMember();
+    if (!viewer) redirect("/signin");
+    if (owner && owner.id !== viewer.id) redirect("/me?google=taken");
+    await db.update(members).set({ email }).where(eq(members.id, viewer.id));
+    redirect("/me?google=linked");
+  }
+
   const member = (await db.select({ id: members.id }).from(members).where(and(eq(members.email, email), isNull(members.revokedAt))).limit(1))[0];
   if (member) {
     await startSession(db, member.id, (await headers()).get("user-agent"));

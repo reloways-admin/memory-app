@@ -104,13 +104,16 @@ export default async function SigninPage({ searchParams }: PageProps<"/signin">)
         )}
       </div>
 
-      {productUrl() && (
-        <p className="mt-16 text-center">
-          <a href={productUrl()!} className="text-xs font-medium text-faint hover:text-ink">
+      <p className="mt-16 flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs font-medium text-faint">
+        <a href="/privacy" className="hover:text-ink">
+          {t.privacy.link}
+        </a>
+        {productUrl() && (
+          <a href={productUrl()!} className="hover:text-ink">
             {t.signin.makeOwn}
           </a>
-        </p>
-      )}
+        )}
+      </p>
     </div>
   );
 }

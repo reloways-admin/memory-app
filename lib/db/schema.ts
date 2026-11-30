@@ -66,6 +66,8 @@ export const loginTokens = pgTable("login_tokens", {
     .references(() => members.id, { onDelete: "cascade" }),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   usedAt: timestamp("used_at", { withTimezone: true }),
+  /** From an invitation: the address this link confirms, saved on the member when it is used. */
+  email: text("email"),
   createdAt: createdAt(),
 });
 

@@ -874,12 +874,41 @@ export async function sendLoginLink(_: LinkState, formData: FormData): Promise<L
   return { status: "sent" };
 }
 
+/**
+ * From an invitation: a link to the address the invited person gives (any address, Google or
+ * not). Using the link confirms the address, makes it theirs, and brings this device in. At most
+ * five links an hour per invitation.
+ */
+export type InviteEmailState = { status: "sent" | "invalid" | "taken" | "off" | "tooMany" | "expired" } | undefined;
+
+export async function sendInviteEmailLink(_: InviteEmailState, formData: FormData): Promise<InviteEmailState> {
+  if (!emailSignInAvailable()) return { status: "off" };
+  const parsed = emailSchema.safeParse(formData.get("email"));
+  if (!parsed.success) return { status: "invalid" };
+  const db = await getDb();
+  const invited = await memberForInvite(db, String(formData.get("token") ?? ""));
+  if (!invited) return { status: "expired" };
+  const owner = (await db.select({ id: members.id }).from(members).where(eq(members.email, parsed.data)).limit(1))[0];
+  if (owner && owner.id !== invited.id) return { status: "taken" };
+  const recent = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(loginTokens)
+    .where(and(eq(loginTokens.memberId, invited.id), gt(loginTokens.createdAt, new Date(Date.now() - 60 * 60 * 1000))));
+  if ((recent[0]?.n ?? 0) >= 5) return { status: "tooMany" };
+  const token = newToken();
+  await db.insert(loginTokens).values({ id: hashToken(token), memberId: invited.id, email: parsed.data, expiresAt: new Date(Date.now() + 60 * 60 * 1000) });
+  const settingsRow = await getSettings(db);
+  const lang = isLang(invited.lang) ? invited.lang : isLang(settingsRow?.defaultLang) ? settingsRow.defaultLang : DEFAULT_LANG;
+  const sent = await sendSignInLink(parsed.data, lang, nameFor(settingsRow, lang), `${await appUrl()}/login/${token}`).catch(() => false);
+  return sent === false ? { status: "off" } : { status: "sent" };
+}
+
 export async function enterWithEmailLink(formData: FormData): Promise<void> {
   const token = String(formData.get("token") ?? "");
   const db = await getDb();
   const row = (
     await db
-      .select({ memberId: loginTokens.memberId })
+      .select({ memberId: loginTokens.memberId, email: loginTokens.email })
       .from(loginTokens)
       .innerJoin(members, eq(members.id, loginTokens.memberId))
       .where(and(eq(loginTokens.id, hashToken(token)), isNull(loginTokens.usedAt), gt(loginTokens.expiresAt, new Date()), isNull(members.revokedAt)))
@@ -887,6 +916,12 @@ export async function enterWithEmailLink(formData: FormData): Promise<void> {
   )[0];
   if (!row) redirect(`/login/${encodeURIComponent(token)}`);
   await db.update(loginTokens).set({ usedAt: new Date() }).where(eq(loginTokens.id, hashToken(token)));
+  // A link from an invitation confirms its address: it becomes the member's own, unless someone
+  // else took it in the meantime.
+  if (row.email) {
+    const owner = (await db.select({ id: members.id }).from(members).where(eq(members.email, row.email)).limit(1))[0];
+    if (!owner || owner.id === row.memberId) await db.update(members).set({ email: row.email }).where(eq(members.id, row.memberId));
+  }
   await startSession(db, row.memberId, (await headers()).get("user-agent"));
   redirect("/");
 }

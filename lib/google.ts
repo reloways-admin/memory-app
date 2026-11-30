@@ -27,3 +27,10 @@ export async function googleClient(): Promise<Google> {
 
 export const GOOGLE_STATE = "memory_google_state";
 export const GOOGLE_VERIFIER = "memory_google_verifier";
+/** What the trip to Google is for: "invite:<token>" (an invitation) or "link" (My settings). */
+export const GOOGLE_INTENT = "memory_google_intent";
+
+/** An invitation token as it appears in a link (checked before it goes into a cookie). */
+export function isInviteToken(value: string | null | undefined): value is string {
+  return !!value && /^[A-Za-z0-9_-]{20,100}$/.test(value);
+}
