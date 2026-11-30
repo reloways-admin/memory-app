@@ -101,7 +101,8 @@ export async function setupPlace(
   if (existing.length > 0) return { error: "already" };
   const secret = process.env.SETUP_SECRET;
   if (secret || process.env.VERCEL) {
-    if (!secret || String(formData.get("secret") ?? "") !== secret) return { error: "secret" };
+    // Spaces around a pasted code don't count.
+    if (!secret || String(formData.get("secret") ?? "").trim() !== secret.trim()) return { error: "secret" };
   }
   const parsed = z
     .object({
@@ -138,6 +139,15 @@ export async function setupPlace(
   await db.insert(settings).values({ id: 1, ...place }).onConflictDoUpdate({ target: settings.id, set: place });
   await startSession(db, ownerId, (await headers()).get("user-agent"));
   redirect("/?welcome=1");
+}
+
+/** The owner shows or hides "Set up by <owner>" on the entry page (also chosen on setup). */
+export async function setFounderPublic(on: boolean): Promise<void> {
+  const viewer = await requireMember();
+  if (viewer.role !== "owner") return;
+  const db = await getDb();
+  await db.update(settings).set({ founderPublic: !!on, updatedAt: new Date() }).where(eq(settings.id, 1));
+  refresh();
 }
 
 /** The owner or an admin hides the First steps list on the home page. */

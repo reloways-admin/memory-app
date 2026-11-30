@@ -325,6 +325,8 @@ const en = {
     delete: "Whoever looks after this place can delete what you added, and your access. You can delete your own comments and notes yourself.",
   },
   family: {
+    founderTitle: "Your name on the entry page",
+    founderHelp: (name: string) => `When this is on, the entry page shows “Set up by ${name}”. Anyone with the address can see it.`,
     title: "Manage",
     members: "Who can come in",
     membersHelp: "Everyone gets a personal link. Open it once and the device remembers.",
@@ -754,6 +756,8 @@ const de: Messages = {
     delete: "Wer sich um diesen Ort kümmert, kann löschen, was du hinzugefügt hast, und deinen Zugang. Eigene Kommentare und Notizen kannst du selbst löschen.",
   },
   family: {
+    founderTitle: "Dein Name auf der Eingangsseite",
+    founderHelp: (name) => `Wenn eingeschaltet, zeigt die Eingangsseite „Eingerichtet von ${name}“. Das sieht jeder, der die Adresse kennt.`,
     title: "Verwalten",
     members: "Wer in die App kommt",
     membersHelp: "Jeder bekommt einen persönlichen Link. Einmal öffnen, das Gerät merkt es sich.",
@@ -1181,6 +1185,8 @@ const he: Messages = {
     delete: "מי ששומר על המקום יכול למחוק את מה שהוספת ואת הגישה שלך. את התגובות והפתקים שלך אפשר למחוק לבד.",
   },
   family: {
+    founderTitle: "השם שלך בדף הכניסה",
+    founderHelp: (name: string) => `כשהמתג דלוק, דף הכניסה מציג „הוקם על ידי ${name}”. כל מי שיש לו את הכתובת רואה את זה.`,
     title: "ניהול",
     members: "מי נכנס לאפליקציה",
     membersHelp: "כל אחד מקבל קישור אישי. פותחים אותו פעם אחת, והמכשיר זוכר.",

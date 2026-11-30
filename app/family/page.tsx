@@ -5,6 +5,7 @@ import { pageContext } from "@/lib/page";
 import { activeProvider, aiEnabled, availableProviders } from "@/lib/ai";
 import { AiProviderChoice } from "@/components/AiProviderChoice";
 import { FamilyAdmin } from "@/components/FamilyAdmin";
+import { FounderSwitch } from "@/components/FounderSwitch";
 import { RequestList } from "@/components/RequestList";
 import { pendingRequests } from "@/lib/wall";
 
@@ -48,6 +49,7 @@ export default async function FamilyPage() {
           defaultLang: settings.defaultLang,
         }}
       />
+      {viewer.role === "owner" && <FounderSwitch lang={lang} name={viewer.name} on={settings.founderPublic} />}
       <section className="mt-12 space-y-2 border-t border-line pt-6 text-sm text-soft">
         <h2 className="font-medium text-ink">{t.family.ai}</h2>
         {aiEnabled() && provider ? (
