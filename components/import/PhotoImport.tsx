@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
-import { addToInbox, knownFingerprints, sortNextInbox } from "@/app/import-actions";
+import { useEffect, useRef, useState } from "react";
+import { addToInbox, knownFingerprints } from "@/app/import-actions";
 import { prepareUploads, uploadMode } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
@@ -12,25 +12,38 @@ import { fileFingerprint, filesFromDrop, filesFromInput, fingerprints, isPhotoFi
 import { exportPath, readTelegramExport, type ChatPhoto } from "@/lib/import/telegram";
 import { clipTarget, isClipFile, pairClips, VIDEO_MAX_BYTES, videoTarget } from "@/lib/import/live-pairs";
 import { preparePhoto, prepareVideo, uploadFile, type PreparedVideo } from "@/components/add/photo-files";
+import { importSteps, StepsCard } from "./Steps";
 
 type Stage = "choose" | "working" | "done";
-type Stats = { found: number; duplicates: number; unreadable: number; heic: number; fromChat: number; clips: number; videos: number; uploaded: number; toUpload: number; sorted: number; toSort: number };
-const EMPTY: Stats = { found: 0, duplicates: 0, unreadable: 0, heic: 0, fromChat: 0, clips: 0, videos: 0, uploaded: 0, toUpload: 0, sorted: 0, toSort: 0 };
+type Stats = { found: number; duplicates: number; unreadable: number; heic: number; fromChat: number; clips: number; videos: number; uploaded: number; toUpload: number };
+const EMPTY: Stats = { found: 0, duplicates: 0, unreadable: 0, heic: 0, fromChat: 0, clips: 0, videos: 0, uploaded: 0, toUpload: 0 };
 const CHUNK = 6;
 
 /**
  * Many photos at once: picked on a phone, a folder on a computer, or a Telegram export. Each
  * photo is read and made small here, skipped when it is already in the place, uploaded, and put
- * in the bringer's "To review" list; then the AI sorts them a few at a time.
+ * in the bringer's "To review" list. That is step 1 (components/import/Steps.tsx); the rest (the
+ * AI's look, the addresses, the places, then the person) all happen on "To review", one at a time.
  */
-export function PhotoImport({ lang, aiOn, waiting }: { lang: Lang; aiOn: boolean; waiting: number }) {
+export function PhotoImport({ lang, aiOn, geoOn, waiting }: { lang: Lang; aiOn: boolean; geoOn: boolean; waiting: number }) {
   const t = MESSAGES[lang];
   const m = t.import;
   const [stage, setStage] = useState<Stage>("choose");
   const [stats, setStats] = useState<Stats>(EMPTY);
-  const [phase, setPhase] = useState<"reading" | "uploading" | "sorting">("reading");
-  const [aiStopped, setAiStopped] = useState(false);
+  const [phase, setPhase] = useState<"reading" | "uploading">("reading");
   const [over, setOver] = useState(false);
+  const steps = importSteps(aiOn, geoOn);
+
+  // Leaving or reloading the page stops the upload: the browser asks first.
+  useEffect(() => {
+    if (stage !== "working") return;
+    const ask = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [stage]);
   const photosInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
 
@@ -38,7 +51,6 @@ export function PhotoImport({ lang, aiOn, waiting }: { lang: Lang; aiOn: boolean
     if (picked.length === 0) return;
     setStage("working");
     setPhase("reading");
-    setAiStopped(false);
     const counts: Stats = { ...EMPTY };
     const show = () => setStats({ ...counts });
 
@@ -178,34 +190,11 @@ export function PhotoImport({ lang, aiOn, waiting }: { lang: Lang; aiOn: boolean
       if (batch.length >= CHUNK) await send();
     }
     await send();
-
-    // The AI sorts what is waiting, a few photos per call, while this page stays open.
-    if (aiOn && counts.uploaded > 0) {
-      setPhase("sorting");
-      counts.toSort = counts.uploaded;
-      show();
-      for (;;) {
-        const result = await sortNextInbox(lang).catch(() => ({ ok: false as const, error: "failed" }));
-        if (!result.ok) {
-          setAiStopped(true);
-          break;
-        }
-        counts.sorted = Math.min(counts.toSort, counts.sorted + result.sorted);
-        show();
-        if (result.left === 0 || result.sorted === 0) break;
-      }
-    }
     setStage("done");
   }
 
-  const total = stats.toUpload || 1;
-  const bar = (value: number, all: number) => (
-    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line">
-      <div className="h-full rounded-full bg-glow transition-[width] duration-500" style={{ width: `${Math.round((Math.min(value, all) / Math.max(1, all)) * 100)}%` }} />
-    </div>
-  );
   const chips = (
-    <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm text-soft">
+    <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-soft">
       <span>{m.found(stats.found)}</span>
       {stats.duplicates > 0 && <span>{m.duplicates(stats.duplicates)}</span>}
       {stats.unreadable > 0 && <span>{m.unreadable(stats.unreadable)}</span>}
@@ -273,61 +262,70 @@ export function PhotoImport({ lang, aiOn, waiting }: { lang: Lang; aiOn: boolean
       )}
 
       {stage === "working" && (
-        <section className="rounded-[28px] bg-card p-6 shadow-[var(--shadow)] ring-1 ring-line md:p-8" aria-live="polite">
-          <div className="space-y-5">
-            <div>
-              <p className={`flex justify-between text-sm font-medium ${phase === "sorting" ? "text-soft" : ""}`}>
-                <span>{phase === "reading" && stats.uploaded === 0 ? m.reading : m.uploading}</span>
-                <span className="tabular-nums">
-                  {stats.uploaded} / {stats.toUpload}
-                </span>
-              </p>
-              {bar(stats.uploaded, total)}
-            </div>
-            {aiOn && (
-              <div className={phase === "sorting" ? "" : "opacity-40"}>
-                <p className="flex justify-between text-sm font-medium">
-                  <span>{m.sorting}</span>
-                  <span className="tabular-nums">
-                    {stats.sorted} / {stats.toSort || stats.toUpload}
-                  </span>
-                </p>
-                {bar(stats.sorted, stats.toSort || stats.toUpload)}
-              </div>
-            )}
-          </div>
-          {chips}
-          <p className="mt-5 flex items-center gap-2 text-sm text-faint">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-glow" />
-            {m.keepOpen}
-          </p>
-        </section>
+        <StepsCard
+          lang={lang}
+          steps={steps}
+          current="upload"
+          progress={{ done: stats.uploaded, all: stats.toUpload }}
+          working
+          what={
+            <>
+              {phase === "reading" && stats.uploaded === 0 ? <p className="font-medium text-ink">{m.reading}…</p> : null}
+              <p>{m.steps.what.upload}</p>
+              {chips}
+            </>
+          }
+        >
+          <p className="font-medium">{m.steps.keepOpenUpload}</p>
+        </StepsCard>
       )}
 
-      {stage === "done" && (
-        <section className="rounded-[28px] bg-card p-8 text-center shadow-[var(--shadow)] ring-1 ring-line">
-          <p className="text-2xl font-semibold tracking-tight">{stats.uploaded > 0 ? m.done(stats.uploaded) : m.doneNone}</p>
-          <div className="flex justify-center">{chips}</div>
-          {aiStopped && <p className="mx-auto mt-4 max-w-md text-sm text-soft">{m.aiStopped}</p>}
-          <div className="mt-7 flex flex-wrap justify-center gap-3">
-            {stats.uploaded > 0 && (
+      {stage === "done" &&
+        (stats.uploaded > 0 ? (
+          <StepsCard lang={lang} steps={steps} current="upload" progress={{ done: stats.uploaded, all: stats.uploaded }} working={false} title={m.done(stats.uploaded)} what={chips}>
+            <div className="flex flex-wrap items-center gap-3">
               <Link href="/inbox" className="btn-primary rounded-full px-7 py-3 font-medium">
-                {m.review}
+                {m.steps.next(2)}{" "}
+                <span aria-hidden="true" className="inline-block rtl:-scale-x-100">
+                  →
+                </span>
               </Link>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setStage("choose");
-                setStats(EMPTY);
-              }}
-              className="rounded-full px-6 py-3 font-medium ring-1 ring-line hover:ring-ink/30"
-            >
-              {m.more}
-            </button>
-          </div>
-        </section>
-      )}
+              <button
+                type="button"
+                onClick={() => {
+                  setStage("choose");
+                  setStats(EMPTY);
+                }}
+                className="rounded-full px-6 py-3 font-medium ring-1 ring-line hover:ring-ink/30"
+              >
+                {m.more}
+              </button>
+            </div>
+            <p className="mt-3 text-soft">{m.steps.nextHelp(m.reviewTitle)}</p>
+          </StepsCard>
+        ) : (
+          <section className="rounded-[28px] bg-card p-8 text-center shadow-[var(--shadow)] ring-1 ring-line">
+            <p className="text-2xl font-semibold tracking-tight">{m.doneNone}</p>
+            <div className="flex justify-center">{chips}</div>
+            <div className="mt-7 flex flex-wrap justify-center gap-3">
+              {waiting > 0 && (
+                <Link href="/inbox" className="btn-primary rounded-full px-7 py-3 font-medium">
+                  {m.review}
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setStage("choose");
+                  setStats(EMPTY);
+                }}
+                className="rounded-full px-6 py-3 font-medium ring-1 ring-line hover:ring-ink/30"
+              >
+                {m.more}
+              </button>
+            </div>
+          </section>
+        ))}
 
       <section className="mt-12">
         <h2 className="text-xl font-semibold tracking-tight">{m.howTitle}</h2>

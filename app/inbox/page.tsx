@@ -1,5 +1,6 @@
 import { pageContext, mediaUrl } from "@/lib/page";
 import { aiEnabled } from "@/lib/ai";
+import { geoProvider } from "@/lib/geo";
 import { inboxCounts, myInbox } from "@/app/import-actions";
 import { InboxReview, type InboxItem } from "@/components/import/InboxReview";
 import { similarGroups } from "@/lib/import/similar";
@@ -66,7 +67,7 @@ export default async function InboxPage() {
     <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
       <TitleRow title={t.import.reviewTitle} back={{ href: "/import", label: t.common.back }} />
       <p className="mt-3 max-w-2xl text-soft">{t.import.reviewIntro}</p>
-      <InboxReview lang={lang} items={items} unsorted={counts.unsorted} unplaced={counts.unplaced} unspotted={counts.unspotted} placeOptions={placeOptions} aiOn={aiEnabled()} />
+      <InboxReview lang={lang} items={items} unsorted={counts.unsorted} unplaced={counts.unplaced} unspotted={counts.unspotted} placeOptions={placeOptions} aiOn={aiEnabled()} geoOn={geoProvider() !== null} />
     </div>
   );
 }

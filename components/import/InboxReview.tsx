@@ -22,6 +22,8 @@ import { formatDate, parseDate, type Lang } from "@/lib/dates";
 import { DateField, type DateState } from "@/components/DateField";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { ReviewViewer } from "./ReviewViewer";
+import { decide } from "@/lib/import/decide";
+import { importSteps, StepsCard, type StepKey } from "./Steps";
 
 type View = "days" | "similar" | "chosen" | "left" | "videos";
 
@@ -89,6 +91,7 @@ export function InboxReview({
   unspotted,
   placeOptions,
   aiOn,
+  geoOn,
 }: {
   lang: Lang;
   items: InboxItem[];
@@ -97,6 +100,8 @@ export function InboxReview({
   unspotted: number;
   placeOptions: string[];
   aiOn: boolean;
+  /** A map service is on (exact addresses). */
+  geoOn: boolean;
 }) {
   const t = MESSAGES[lang];
   const m = t.import;
@@ -104,15 +109,20 @@ export function InboxReview({
   const [pending, start] = useTransition();
   // What the person chose, per photo; otherwise the default: ordinary photos the AI has looked at.
   const [choice, setChoice] = useState<Record<string, boolean>>({});
-  const selected = useMemo(
-    () =>
-      new Set(
-        items
-          .filter((item) => choice[item.id] ?? item.chosen ?? (!item.flag && !item.care && !item.held && (!aiOn || item.checked) && !(item.group && !item.best)))
-          .map((item) => item.id),
-      ),
-    [items, choice, aiOn],
-  );
+  // Each photo is ✓ (goes in), ✗ (left out), or not decided yet: the person's own choice, else as
+  // the AI left it; a photo the AI hasn't looked at yet is neither, so it is never deleted unseen.
+  const decisions = useMemo(() => {
+    const keep = new Set<string>();
+    const out = new Set<string>();
+    for (const item of items) {
+      const decided = decide(item, choice[item.id] ?? item.chosen, aiOn);
+      if (decided === true) keep.add(item.id);
+      else if (decided === false) out.add(item.id);
+    }
+    return { keep, out };
+  }, [items, choice, aiOn]);
+  const selected = decisions.keep;
+  const leftSet = decisions.out;
   // Every ✓ / ✗ is saved at once, so a reload (or another device) keeps it until publishing.
   const choose = (ids: string[], on: boolean | null) => {
     setChoice((current) => {
@@ -168,15 +178,15 @@ export function InboxReview({
         : view === "chosen"
           ? items.filter((item) => selected.has(item.id))
           : view === "left"
-            ? items.filter((item) => !selected.has(item.id))
+            ? items.filter((item) => leftSet.has(item.id))
             : view === "videos"
               ? items.filter((item) => item.video !== null)
               : items,
-    [view, similar, items, selected],
+    [view, similar, items, selected, leftSet],
   );
   // About to delete every photo left out (✗), after one more yes.
   const [confirming, setConfirming] = useState<null | "left">(null);
-  const leftOut = useMemo(() => items.filter((item) => !selected.has(item.id)), [items, selected]);
+  const leftOut = useMemo(() => items.filter((item) => leftSet.has(item.id)), [items, leftSet]);
   const [note, setNote] = useState<string | null>(null);
   const [sorting, setSorting] = useState(false);
   // The date being set: for one photo (its id) or for all those chosen ("all"), and its draft.
@@ -255,14 +265,15 @@ export function InboxReview({
   const hold = (ids: string[], held: boolean) =>
     start(async () => {
       for (let i = 0; i < ids.length; i += 100) await holdInbox(ids.slice(i, i + 100), held);
-      // Kept aside: unselected. Brought back: as the AI left them (marked ones unselected).
-      choose(ids, held ? false : null);
+      // Kept aside or brought back: no choice of its own yet (kept aside: neither in nor out until
+      // the person decides; brought back: as the AI left it).
+      choose(ids, null);
       router.refresh();
     });
 
   const discard = () =>
     start(async () => {
-      const ids = items.filter((item) => !selected.has(item.id)).map((item) => item.id);
+      const ids = leftOut.map((item) => item.id);
       for (let i = 0; i < ids.length; i += 100) await discardInbox(ids.slice(i, i + 100));
       setConfirming(null);
       forget(ids);
@@ -315,6 +326,23 @@ export function InboxReview({
 
   // The AI's look starts by itself when the list opens with photos it hasn't seen (an album, a folder).
   const started = useRef(false);
+  const [began, setBegan] = useState(false);
+
+  // Which step this is (components/import/Steps.tsx), how far it is, and whether it is still running.
+  // While it runs, publishing and deleting wait (looking, words, dates, places and ✓ / ✗ don't: the AI
+  // never overwrites what the person did). If it stopped before the end, they open, with "Continue".
+  const steps = importSteps(aiOn, geoOn);
+  const current: StepKey = aiOn && unsorted > 0 ? "look" : geoOn && unspotted > 0 ? "addresses" : aiOn && unplaced > 0 ? "places" : "you";
+  const busy = sorting || spottingNow || placingNow;
+  const working = current !== "you" && (busy || !began);
+  const stopped = current !== "you" && began && !busy;
+  const locked = working;
+  const left = current === "look" ? unsorted : current === "addresses" ? unspotted : current === "places" ? unplaced : 0;
+  const stepProgress = current === "you" ? null : { done: Math.max(0, items.length - left), all: items.length };
+  const resume = () => {
+    if (aiOn && unsorted > 0) void sortRest();
+    else void spotRest().then(() => (aiOn ? placeRest() : undefined));
+  };
   useEffect(() => {
     // Addresses need no AI; sorting and places do.
     const work = aiOn ? unsorted + unspotted + unplaced : unspotted;
@@ -322,6 +350,7 @@ export function InboxReview({
     const timer = window.setTimeout(() => {
       if (started.current) return;
       started.current = true;
+      setBegan(true);
       if (aiOn && unsorted > 0) void sortRest();
       else void spotRest().then(() => (aiOn ? placeRest() : undefined));
     }, 200);
@@ -330,6 +359,7 @@ export function InboxReview({
 
   const card = (item: InboxItem) => {
     const on = selected.has(item.id);
+    const out = leftSet.has(item.id);
     return (
       <article key={item.id} className={`rounded-[18px] bg-card p-2 ring-1 transition ${on ? "ring-ink/70" : "ring-line"}`}>
         <div className={`relative transition-opacity ${on ? "" : "opacity-60"}`}>
@@ -392,9 +422,9 @@ export function InboxReview({
           <button
             type="button"
             onClick={() => toggle([item.id], false)}
-            aria-pressed={!on}
+            aria-pressed={out}
             aria-label={m.leave}
-            className={`rounded-lg py-1.5 text-sm font-bold ${!on ? "bg-red-600 text-white" : "bg-raised text-soft hover:text-ink"}`}
+            className={`rounded-lg py-1.5 text-sm font-bold ${out ? "bg-red-600 text-white" : "bg-raised text-soft hover:text-ink"}`}
           >
             ✗
           </button>
@@ -562,23 +592,37 @@ export function InboxReview({
 
   return (
     <div className="pb-24">
-      {aiOn && unsorted > 0 && (
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-[18px] bg-glow-soft px-5 py-4">
-          <span className="text-sm font-medium">{m.sortingLeft(unsorted)}</span>
-          <button type="button" disabled={sorting} onClick={() => void sortRest()} className="btn-primary rounded-full px-5 py-2 text-sm font-medium disabled:opacity-50">
-            {sorting ? m.sorting + "…" : m.sortNow}
-          </button>
-        </div>
-      )}
-      {(spottingNow || (aiOn && placingNow)) && (!aiOn || unsorted === 0) && (
-        <p className="mt-6 inline-flex items-center gap-2 rounded-full bg-glow-soft px-4 py-2 text-sm font-medium">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-glow" aria-hidden="true" />
-          {spottingNow ? t.spot.finding : m.placing}
-        </p>
-      )}
+      <div className="mt-6">
+        <StepsCard lang={lang} steps={steps} current={current} progress={stepProgress} working={working}>
+          {current === "you" ? (
+            <ol className="space-y-2.5">
+              {[
+                ...(careful.length ? [m.steps.youCare(careful.length, m.careTitle)] : []),
+                m.steps.youDays,
+                m.steps.youPublish(m.publish(selected.size)),
+                m.steps.youDelete,
+              ].map((line, i) => (
+                <li key={i} className="flex gap-3">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-raised text-xs font-semibold tabular-nums ring-1 ring-line">{i + 1}</span>
+                  <span>{line}</span>
+                </li>
+              ))}
+            </ol>
+          ) : stopped ? (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+              <p className="min-w-0 flex-1">
+                <span className="font-medium">{m.steps.stopped}</span> <span className="text-soft">{m.steps.stoppedHelp}</span>
+              </p>
+              <button type="button" onClick={resume} className="btn-primary rounded-full px-5 py-2 text-sm font-medium">
+                {m.steps.resume}
+              </button>
+            </div>
+          ) : (
+            <p className="font-medium">{m.steps.keepOpen}</p>
+          )}
+        </StepsCard>
+      </div>
       {note && <p className="mt-6 font-medium">{note}</p>}
-
-      <p className="mt-4 text-sm text-soft">{m.keepNote}</p>
       {!aiOn && <p className="mt-2 rounded-[14px] bg-raised px-4 py-3 text-sm font-medium">{m.noCareCheck}</p>}
 
       <div className="mt-6 flex flex-wrap items-center gap-2" role="group" aria-label={m.reviewTitle}>
@@ -589,7 +633,7 @@ export function InboxReview({
               : key === "chosen"
                 ? selected.size
                 : key === "left"
-                  ? items.length - selected.size
+                  ? leftSet.size
                   : key === "videos"
                     ? items.filter((item) => item.video !== null).length
                     : items.length;
@@ -704,6 +748,7 @@ export function InboxReview({
           list={viewer.ids.flatMap((id) => byId.get(id) ?? [])}
           index={viewer.index}
           selected={selected}
+          leftOut={leftSet}
           onChoose={(id, keep) => toggle([id], keep)}
           onMove={(index) => setViewer({ ...viewer, index })}
           onClose={() => setViewer(null)}
@@ -825,16 +870,17 @@ export function InboxReview({
               >
                 {m.hold}
               </button>
+              {locked && <span className="text-xs text-soft">{m.steps.locked}</span>}
               {/* ✓ goes in ("publish"), ✗ is left out: "delete" takes exactly the ones left out. */}
               <button
                 type="button"
-                disabled={pending || items.length - selected.size === 0}
+                disabled={pending || locked || leftSet.size === 0}
                 onClick={() => setConfirming("left")}
                 className="rounded-full px-4 py-2 text-sm font-medium text-red-700 ring-1 ring-red-600/40 hover:bg-red-50 disabled:text-soft disabled:ring-line disabled:opacity-40"
               >
-                {m.discardLeftShort(items.length - selected.size)}
+                {m.discardLeftShort(leftSet.size)}
               </button>
-              <button type="button" disabled={pending || selected.size === 0} onClick={publish} className="btn-primary rounded-full px-6 py-2.5 font-medium disabled:opacity-40">
+              <button type="button" disabled={pending || locked || selected.size === 0} onClick={publish} className="btn-primary rounded-full px-6 py-2.5 font-medium disabled:opacity-40">
                 {pending ? m.publishing : m.publish(selected.size)}
               </button>
             </>

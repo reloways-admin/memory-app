@@ -22,6 +22,7 @@ export function ReviewViewer({
   list,
   index,
   selected,
+  leftOut,
   onChoose,
   onMove,
   onClose,
@@ -35,6 +36,8 @@ export function ReviewViewer({
   list: InboxItem[];
   index: number;
   selected: Set<string>;
+  /** The ones marked ✗ (a photo neither in this nor in `selected` isn't decided yet). */
+  leftOut: Set<string>;
   onChoose: (id: string, keep: boolean) => void;
   onMove: (index: number) => void;
   onClose: () => void;
@@ -90,6 +93,7 @@ export function ReviewViewer({
 
   if (!item || typeof document === "undefined") return null;
   const keep = selected.has(item.id);
+  const out = leftOut.has(item.id);
   const date = item.date ? formatDate(parseDate(item.date, item.approx), lang) : m.noDate;
   const note = item.care ? (item.careReason ?? m.care[item.care]) : item.flag ? m.flags[item.flag] : item.reprint ? m.reprint : null;
   const similar = item.groupSize > 1 && !item.best ? m.similarTitle(item.groupSize, 0).split(" · ")[0] : null;
@@ -260,8 +264,8 @@ export function ReviewViewer({
         <button
           type="button"
           onClick={() => decide(false)}
-          aria-pressed={!keep}
-          className={`rounded-full px-6 py-3 text-base font-bold ${!keep ? "bg-red-600 text-white" : "bg-white/12 text-white hover:bg-white/20"}`}
+          aria-pressed={out}
+          className={`rounded-full px-6 py-3 text-base font-bold ${out ? "bg-red-600 text-white" : "bg-white/12 text-white hover:bg-white/20"}`}
         >
           ✗ {m.leave}
         </button>

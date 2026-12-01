@@ -2,6 +2,27 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.4.3",
+      "date": "2026-12-01",
+      "notes": {
+        "he": [
+          "תמונה שה-AI עוד לא עבר עליה לא מסומנת ✓ או ✗, ולא נכנסת למחיקה עד שמחליטים עליה.",
+          "גם התמונות ב„כדאי להסתכל עליהן קודם” ותמונות ששמת בצד לא מסומנות ✗ ולא נמחקות עם אלה שבחוץ: ההחלטה שלך.",
+          "ייבוא גדול מראה עכשיו „שלב X מתוך 5” (העלאה, ה־AI עובר, כתובות, מקומות, תורך) ומה אפשר לעשות בכל שלב. אישור ומחיקה נפתחים רק כשהכול מסתיים."
+        ],
+        "de": [
+          "Ein Foto, das die KI noch nicht angesehen hat, ist weder ✓ noch ✗ und wird nicht gelöscht, bis jemand entscheidet.",
+          "Auch Fotos unter „Diese zuerst ansehen“ und zur Seite gelegte sind nicht ✗ und werden nicht mit den weggelassenen gelöscht: Du entscheidest.",
+          "Ein großer Import zeigt jetzt „Schritt X von 5“ (Hochladen, die KI schaut, Adressen, Orte, du entscheidest) und was du in jedem Schritt tun kannst. Freigeben und Löschen gehen erst, wenn alles fertig ist."
+        ],
+        "en": [
+          "A photo the AI hasn't looked at yet is neither ✓ nor ✗, and is never deleted until someone decides.",
+          "Photos to see first and photos set aside aren't ✗ either, and aren't deleted with those left out: you decide.",
+          "A big import now shows “Step X of 5” (upload, the AI looks, addresses, places, your turn) and what you can do in each. Publishing and deleting open only once everything is done."
+        ]
+      }
+    },
+    {
       "version": "0.4.2",
       "date": "2026-12-01",
       "notes": {
