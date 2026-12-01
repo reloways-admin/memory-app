@@ -117,6 +117,7 @@ For each photo you get its index, the words the family already wrote (maybe none
 Write suggested words in ${LANG_NAME[lang]} only for photos without words: a few simple words about the moment (what is happening, where it seems to be), never names of people.
 Estimate a year only for photos without a date, and only when the photo gives a real basis.
 A photo of a photo (a print on a table, in a hand or in a frame, an album page, a screen) carries the date it was photographed again, not the date of the picture inside: say so, and estimate the year of the picture inside it the same careful way.
+Rate each photo's quality from 1 to 5, so the family can keep the best of several near-identical shots of one moment.
 Also say whether the family may want to look at a photo before everyone sees it (illness, the last days, nudity, private papers, distress). You only point it out; the family decides, and nothing is hidden or deleted because of you.
 ${RULES}`;
   const parts: GenerateInput<unknown>["parts"] = [];
@@ -253,8 +254,14 @@ const sortSchema = z.object({
       index: z.number().int(),
       kind: z
         .enum(["memory", "screenshot", "document", "blurry", "other"])
-        .describe("memory: a real photo of people, places or moments. screenshot: a phone or computer screen. document: a receipt, ticket, form, page of text. blurry: too blurred or dark to keep. other: memes, stock images, random objects."),
+        .describe("memory: a real photo of people, places or moments. screenshot: a phone or computer screen. document: a receipt, ticket, form, page of text. blurry: too blurred or dark to keep. other: memes, stock images, random objects, and coffee, food, drinks or things with no person in the picture and no clear meaning."),
       words: z.string().describe("For a memory: a few simple words a family member might write under it, in the requested language, drawing on the chat message when there is one. Empty when nothing sensible can be said, and for anything that isn't a memory."),
+      quality: z
+        .number()
+        .int()
+        .min(1)
+        .max(5)
+        .describe("How good it is as a photo to keep, among several of the same moment: 5 sharp, well lit, eyes open, faces seen, a good moment; 3 fine; 1 blurred, very dark, eyes closed, cut off."),
       photo_of_photo: z
         .boolean()
         .describe("True when the picture mainly shows another picture: a printed photo held or lying somewhere, a framed photo, an album page, a slide, or a photo on a screen. Its date is then only the day it was photographed again."),
@@ -280,6 +287,8 @@ export type SortedPhoto = {
   estimatedYear: number | null;
   /** A photo of a photo (a print, a frame, a screen): its date is not the memory's. */
   reprint: boolean;
+  /** 1–5: how good it is to keep, to pick the best of near-identical photos. */
+  quality: number;
   keywords: string[];
   description: string;
   /** The AI's guess that the family may want to look first, with its few words why; null for an ordinary photo. */
@@ -331,6 +340,7 @@ ${RULES}`;
     words: photo.kind === "memory" ? photo.words.trim().slice(0, 1000) : "",
     estimatedYear: photo.estimated_year && photo.estimated_year >= 1850 && photo.estimated_year <= thisYear ? photo.estimated_year : null,
     reprint: photo.photo_of_photo === true,
+    quality: Math.min(5, Math.max(1, Math.round(photo.quality || 3))),
     keywords: photo.keywords.map((keyword) => keyword.trim()).filter(Boolean).slice(0, 8),
     description: photo.description.trim().slice(0, 1000),
     care: photo.care === "none" ? null : photo.care,

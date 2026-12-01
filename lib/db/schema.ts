@@ -241,6 +241,8 @@ export const inbox = pgTable(
     reprint: boolean("reprint").notNull().default(false),
     /** The few moving seconds an iPhone keeps with a Live Photo (m/<id>/live.mov), when brought in with it. */
     clipPath: text("clip_path"),
+    /** The AI's 1–5 for how good the picture is to keep: the best of near-identical photos is suggested. */
+    quality: integer("quality"),
     /** "photo", or "video": a video file brought in (m/<id>/video.mov), its frame as the photo. */
     kind: text("kind").notNull().default("photo"),
     videoPath: text("video_path"),

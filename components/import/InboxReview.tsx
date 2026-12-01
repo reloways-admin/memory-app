@@ -7,6 +7,9 @@ import { dateInbox, discardInbox, holdInbox, notReprint, publishInbox, sortNextI
 import { formatDate, parseDate, type Lang } from "@/lib/dates";
 import { DateField, type DateState } from "@/components/DateField";
 import { MESSAGES } from "@/lib/i18n/messages";
+import { ReviewViewer } from "./ReviewViewer";
+
+type View = "days" | "similar" | "chosen" | "left" | "videos";
 
 export type InboxItem = {
   id: string;
@@ -21,6 +24,14 @@ export type InboxItem = {
   clip: boolean;
   /** A video of its own: its length in seconds (its frame is the picture shown). */
   video: number | null;
+  /** For the large view: the photo itself, a Live Photo's clip, a video. */
+  full: string;
+  clipUrl: string | null;
+  videoUrl: string | null;
+  /** Near-identical photos (lib/import/similar.ts): the group (its best one's id), whether this is the best, how many. */
+  group: string | null;
+  best: boolean;
+  groupSize: number;
   words: string;
   chatText: string | null;
   chatFrom: string | null;
@@ -43,6 +54,11 @@ export type InboxItem = {
  * selected (so nothing slips through unchecked); without the AI, the list says nothing was checked.
  * Every photo's date can be changed here, one at a time or for all those chosen at once; a photo
  * of a photo says that the camera's day is only when it was photographed again.
+ *
+ * Sorting quickly: each card has ✓ and ✗, and a tap on the picture opens it large (ReviewViewer),
+ * where Y/N or a swipe decide and move on. Near-identical photos form groups with the best one
+ * suggested (⭐, the AI's quality); the rest of a group start unselected, and "Only this one" picks
+ * another. Views: by day, similar groups, going in, left out, videos, each with its count.
  */
 export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items: InboxItem[]; unsorted: number; aiOn: boolean }) {
   const t = MESSAGES[lang];
@@ -55,7 +71,7 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
     () =>
       new Set(
         items
-          .filter((item) => choice[item.id] ?? (!item.flag && !item.care && !item.held && (!aiOn || item.checked)))
+          .filter((item) => choice[item.id] ?? (!item.flag && !item.care && !item.held && (!aiOn || item.checked) && !(item.group && !item.best)))
           .map((item) => item.id),
       ),
     [items, choice, aiOn],
@@ -70,6 +86,26 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
       return next;
     });
   const [words, setWords] = useState<Record<string, string>>({});
+  const [view, setView] = useState<View>("days");
+  const [viewer, setViewer] = useState<{ list: InboxItem[]; index: number } | null>(null);
+  const similar = useMemo(() => {
+    const by = new Map<string, InboxItem[]>();
+    for (const item of items) if (item.group) by.set(item.group, [...(by.get(item.group) ?? []), item]);
+    return [...by.values()].map((list) => [...list].sort((a, b) => Number(b.best) - Number(a.best)));
+  }, [items]);
+  const listed = useMemo(
+    () =>
+      view === "similar"
+        ? similar.flat()
+        : view === "chosen"
+          ? items.filter((item) => selected.has(item.id))
+          : view === "left"
+            ? items.filter((item) => !selected.has(item.id))
+            : view === "videos"
+              ? items.filter((item) => item.video !== null)
+              : items,
+    [view, similar, items, selected],
+  );
   const [confirming, setConfirming] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [sorting, setSorting] = useState(false);
@@ -173,7 +209,15 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
     const on = selected.has(item.id);
     return (
       <article key={item.id} className={`rounded-[18px] bg-card p-2 ring-1 transition ${on ? "ring-ink/70" : "opacity-60 ring-line"}`}>
-        <button type="button" onClick={() => toggle([item.id], !on)} className="print relative block w-full" aria-pressed={on}>
+        <button
+          type="button"
+          onClick={() => {
+            const list = view === "days" ? items : listed;
+            setViewer({ list, index: Math.max(0, list.findIndex((other) => other.id === item.id)) });
+          }}
+          aria-label={m.viewLarge}
+          className="print relative block w-full cursor-zoom-in"
+        >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={item.thumb} alt="" loading="lazy" className="aspect-square w-full object-cover" />
           <span
@@ -204,10 +248,46 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
               LIVE
             </span>
           )}
+          {item.best && (
+            <span className="absolute bottom-2 end-2 rounded-full bg-[#f2c94c] px-2 py-0.5 text-[11px] font-bold text-[#1c1c1a]">⭐ {m.best}</span>
+          )}
           {aiOn && !item.checked && !item.care && !item.flag && !item.reprint && (
             <span className="absolute start-2 top-2 rounded-full bg-paper/90 px-2 py-0.5 text-[11px] font-semibold text-soft">{m.checking}</span>
           )}
         </button>
+        <div className="grid grid-cols-2 gap-1.5 px-0.5 pt-2">
+          <button
+            type="button"
+            onClick={() => toggle([item.id], false)}
+            aria-pressed={!on}
+            aria-label={m.leave}
+            className={`rounded-lg py-1.5 text-sm font-bold ${!on ? "bg-red-600 text-white" : "bg-raised text-soft hover:text-ink"}`}
+          >
+            ✗
+          </button>
+          <button
+            type="button"
+            onClick={() => toggle([item.id], true)}
+            aria-pressed={on}
+            aria-label={m.keep}
+            className={`rounded-lg py-1.5 text-sm font-bold ${on ? "bg-emerald-600 text-white" : "bg-raised text-soft hover:text-ink"}`}
+          >
+            ✓
+          </button>
+        </div>
+        {view === "similar" && item.group && (
+          <button
+            type="button"
+            onClick={() => {
+              const others = items.filter((other) => other.group === item.group && other.id !== item.id).map((other) => other.id);
+              choose(others, false);
+              choose([item.id], true);
+            }}
+            className="mt-1.5 w-full rounded-lg py-1.5 text-xs font-semibold text-ink ring-1 ring-line hover:bg-raised"
+          >
+            {m.onlyThis}
+          </button>
+        )}
         <div className="px-1 pt-2">
           {item.care && item.careReason && (
             <p dir="auto" className="mb-1 text-[12px] font-medium leading-snug text-ink/80">
@@ -312,6 +392,37 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
       <p className="mt-4 text-sm text-soft">{m.keepNote}</p>
       {!aiOn && <p className="mt-2 rounded-[14px] bg-raised px-4 py-3 text-sm font-medium">{m.noCareCheck}</p>}
 
+      <div className="mt-6 flex flex-wrap items-center gap-2" role="group" aria-label={m.reviewTitle}>
+        {(["days", "similar", "chosen", "left", "videos"] as View[]).map((key) => {
+          const count =
+            key === "similar"
+              ? similar.length
+              : key === "chosen"
+                ? selected.size
+                : key === "left"
+                  ? items.length - selected.size
+                  : key === "videos"
+                    ? items.filter((item) => item.video !== null).length
+                    : items.length;
+          if ((key === "similar" || key === "videos") && count === 0) return null;
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={view === key}
+              onClick={() => setView(key)}
+              className={`rounded-full px-4 py-2 text-sm font-medium ring-1 transition-colors ${
+                view === key ? "bg-ink text-paper ring-ink" : "bg-card text-ink ring-line hover:ring-ink/40"
+              }`}
+            >
+              {m.views[key]} <span className="tabular-nums opacity-70">{count}</span>
+            </button>
+          );
+        })}
+      </div>
+      {view === "similar" && <p className="mt-3 max-w-2xl text-sm text-soft">{m.similarHelp}</p>}
+
+      {view === "days" ? (
       <div className="mt-8 space-y-12">
         {careful.length > 0 && (
           <section className="rounded-[24px] bg-glow-soft/60 p-4 ring-1 ring-glow/30 md:p-5">
@@ -370,6 +481,30 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
           </section>
         )}
       </div>
+      ) : view === "similar" ? (
+        <div className="mt-6 space-y-6">
+          {similar.map((list) => (
+            <section key={list[0].group} className="rounded-[24px] bg-card/60 p-4 ring-1 ring-line">
+              <h2 className="mb-3 text-sm font-semibold text-soft">{m.similarTitle(list.length, list.filter((item) => selected.has(item.id)).length)}</h2>
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{list.map(card)}</div>
+            </section>
+          ))}
+        </div>
+      ) : (
+        <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{listed.map(card)}</div>
+      )}
+
+      {viewer && (
+        <ReviewViewer
+          lang={lang}
+          list={viewer.list}
+          index={viewer.index}
+          selected={selected}
+          onChoose={(id, keep) => toggle([id], keep)}
+          onMove={(index) => setViewer({ ...viewer, index })}
+          onClose={() => setViewer(null)}
+        />
+      )}
 
       {/* The action bar stays at the bottom of the screen. */}
       <div className="glass fixed inset-x-3 bottom-[5.5rem] z-40 rounded-[20px] border border-line/70 shadow-[var(--shadow-lift)] min-[1120px]:safe-bottom min-[1120px]:inset-x-0 min-[1120px]:bottom-0 min-[1120px]:rounded-none min-[1120px]:border-x-0 min-[1120px]:border-b-0 min-[1120px]:shadow-none">

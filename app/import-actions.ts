@@ -168,6 +168,7 @@ export async function sortNextInbox(lang: Lang): Promise<{ ok: true; sorted: num
           approx: dated.approx,
           dateSource: dated.dateSource,
           reprint: dated.reprint,
+          quality: answer?.quality ?? row.quality,
         })
         .where(eq(inbox.id, row.id));
     }
@@ -183,10 +184,13 @@ export async function sortNextInbox(lang: Lang): Promise<{ ok: true; sorted: num
 }
 
 /** My waiting photos, newest import first, for the "To review" page. */
-export async function myInbox(limit = 300) {
+/** One import of a whole life fits on one screen (sorted, grouped and counted together). */
+const INBOX_SCREEN = 2000;
+
+export async function myInbox(limit = INBOX_SCREEN) {
   const viewer = await requireMember();
   const db = await getDb();
-  return db.select().from(inbox).where(eq(inbox.ownerId, viewer.id)).orderBy(desc(inbox.createdAt)).limit(Math.min(500, limit));
+  return db.select().from(inbox).where(eq(inbox.ownerId, viewer.id)).orderBy(desc(inbox.createdAt)).limit(Math.min(INBOX_SCREEN, limit));
 }
 
 const edits = z.record(z.string().regex(ID), z.object({ words: z.string().max(4000).optional() }));
