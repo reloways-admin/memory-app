@@ -12,6 +12,7 @@ export function UserMenu({
   picture,
   admin,
   pending,
+  waiting = 0,
   labels,
 }: {
   lang: Lang;
@@ -20,6 +21,8 @@ export function UserMenu({
   picture?: string | null;
   admin: boolean;
   pending: number;
+  /** Photos of mine waiting for my review: a number on my picture and in the menu. */
+  waiting?: number;
   labels: { family: string; settings: string; review: string; places: string; shows: string; signOut: string; pending: string };
 }) {
   const [open, setOpen] = useState(false);
@@ -58,7 +61,13 @@ export function UserMenu({
         ) : (
           <MenuIcon size={22} />
         )}
-        {pending > 0 && <span className="absolute end-1 top-1 h-2.5 w-2.5 rounded-full bg-glow ring-2 ring-paper" />}
+        {waiting > 0 ? (
+          <span className="absolute -end-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-glow px-1 text-[11px] font-bold tabular-nums text-glow-ink ring-2 ring-paper">
+            {waiting > 99 ? "99+" : waiting}
+          </span>
+        ) : (
+          pending > 0 && <span className="absolute end-1 top-1 h-2.5 w-2.5 rounded-full bg-glow ring-2 ring-paper" />
+        )}
       </button>
       {open && (
         <div className="absolute end-0 top-11 z-40 w-64 rounded-[20px] bg-card p-2 text-sm shadow-[var(--shadow-lift)] ring-1 ring-line">
@@ -69,7 +78,8 @@ export function UserMenu({
           </Link>
           <Link href="/inbox" onClick={() => setOpen(false)} className={item}>
             <InboxIcon size={19} className={icon} />
-            {labels.review}
+            <span className="flex-1">{labels.review}</span>
+            {waiting > 0 && <span className="rounded-full bg-glow px-2 py-0.5 text-xs font-bold tabular-nums text-glow-ink">{waiting}</span>}
           </Link>
           <Link href="/places" onClick={() => setOpen(false)} className={`${item} min-[1120px]:hidden`}>
             <PlaceIcon size={19} className={icon} />

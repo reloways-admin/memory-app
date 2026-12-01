@@ -7,6 +7,7 @@ import type { Lang } from "@/lib/dates";
 import type { Messages } from "@/lib/i18n/messages";
 import { NavLink } from "./NavLink";
 import { UserMenu } from "./UserMenu";
+import { ReviewBanner } from "./ReviewBanner";
 import { AskIcon, PeopleIcon, PlusIcon, TimelineIcon, WallIcon } from "./Icons";
 import { faceUrl } from "@/lib/face";
 
@@ -17,6 +18,7 @@ export function Shell({
   name,
   viewer,
   pendingRequests = 0,
+  waiting = 0,
   demo = false,
   children,
 }: {
@@ -25,6 +27,8 @@ export function Shell({
   name: string;
   viewer: Viewer;
   pendingRequests?: number;
+  /** Photos this member brought in that wait for their review. */
+  waiting?: number;
   demo?: boolean;
   children: React.ReactNode;
 }) {
@@ -57,6 +61,7 @@ export function Shell({
               picture={faceUrl(viewer)}
               admin={isAdmin(viewer)}
               pending={isAdmin(viewer) ? pendingRequests : 0}
+              waiting={waiting}
               labels={{
                 family: t.nav.family,
                 settings: t.nav.settings,
@@ -70,6 +75,7 @@ export function Shell({
           </div>
         </div>
       </header>
+      <ReviewBanner count={waiting} text={t.import.waiting(waiting)} note={t.import.waitingNote} cta={t.import.review} />
 
       <main className="overflow-x-clip">
         <Suspense fallback={children}>

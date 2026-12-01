@@ -176,6 +176,7 @@ export function InboxReview({
   );
   // About to delete every photo left out (✗), after one more yes.
   const [confirming, setConfirming] = useState<null | "left">(null);
+  const leftOut = useMemo(() => items.filter((item) => !selected.has(item.id)), [items, selected]);
   const [note, setNote] = useState<string | null>(null);
   const [sorting, setSorting] = useState(false);
   // The date being set: for one photo (its id) or for all those chosen ("all"), and its draft.
@@ -762,7 +763,28 @@ export function InboxReview({
             </>
           ) : confirming ? (
             <>
-              <span className="text-sm font-medium">{m.discardLeftConfirm(items.length - selected.size)}</span>
+              {/* Exactly what will be deleted, small; a tap opens one large to look again (✓ there keeps it). */}
+              <div className="basis-full">
+                <span className="text-sm font-medium">{m.discardLeftConfirm(leftOut.length)}</span>
+                <ul className="mt-2 flex gap-2 overflow-x-auto pb-1" aria-label={m.views.left}>
+                  {leftOut.map((item, index) => (
+                    <li key={item.id} className="shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setViewer({ ids: leftOut.map((other) => other.id), index })}
+                        aria-label={m.viewLarge}
+                        className="relative block h-16 w-16 overflow-hidden rounded-lg ring-1 ring-line hover:ring-ink"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={item.thumb} alt="" loading="lazy" className="h-full w-full object-cover" />
+                        {item.video !== null && (
+                          <span className="absolute bottom-0.5 start-0.5 rounded bg-black/55 px-1 text-[9px] font-semibold text-white">▶</span>
+                        )}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
               <button type="button" disabled={pending} onClick={discard} className="ms-auto rounded-full bg-red-600 px-5 py-2 text-sm font-medium text-white disabled:opacity-50">
                 {m.discardYes}
               </button>

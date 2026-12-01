@@ -9,6 +9,8 @@ import { isDemo } from "@/lib/demo";
 import { nameFor } from "@/lib/names";
 import { isAdmin } from "@/lib/auth";
 import { pendingRequestCount } from "@/lib/wall";
+import { count, eq } from "drizzle-orm";
+import { inbox } from "@/lib/db/schema";
 import "./globals.css";
 
 // One family for everything: Google Sans (Hebrew and Latin), from Google Fonts, served by the app.
@@ -25,9 +27,11 @@ async function placeInfo() {
     const db = await getDb();
     const [settings, viewer] = await Promise.all([getSettings(db), currentMember()]);
     const pending = viewer && isAdmin(viewer) ? await pendingRequestCount(db) : 0;
-    return { settings, viewer, pending };
+    // Photos this member brought in that still wait for them (shown on every page until done).
+    const waiting = viewer ? Number((await db.select({ n: count() }).from(inbox).where(eq(inbox.ownerId, viewer.id)))[0]?.n ?? 0) : 0;
+    return { settings, viewer, pending, waiting };
   } catch {
-    return { settings: null, viewer: null, pending: 0 };
+    return { settings: null, viewer: null, pending: 0, waiting: 0 };
   }
 }
 
@@ -55,14 +59,14 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const { settings, viewer, pending } = await placeInfo();
+  const { settings, viewer, pending, waiting } = await placeInfo();
   const lang = await viewerLang(viewer?.lang, settings?.defaultLang);
   const t = messagesFor(lang);
   return (
     <html lang={lang} dir={t.dir} className={googleSans.variable}>
       <body className="bg-paper text-ink antialiased">
         {viewer && settings ? (
-          <Shell t={t} lang={lang} name={nameFor(settings, lang)} viewer={viewer} pendingRequests={pending} demo={isDemo()}>
+          <Shell t={t} lang={lang} name={nameFor(settings, lang)} viewer={viewer} pendingRequests={pending} waiting={waiting} demo={isDemo()}>
             {children}
           </Shell>
         ) : (

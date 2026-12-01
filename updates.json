@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.4.2",
+      "date": "2026-12-01",
+      "notes": {
+        "he": [
+          "לפני מחיקה בבדיקה רואים את התמונות שעומדות להימחק, ואפשר לפתוח כל אחת בגדול.",
+          "כשיש תמונות שמחכות לבדיקה, פס ברור מופיע בכל עמוד, עם כפתור ישר אליהן, והמספר מופיע גם על התמונה שלך בפינה."
+        ],
+        "de": [
+          "Vor dem Löschen in „Zu prüfen“ sieht man die Fotos, die gelöscht werden, und kann jedes groß öffnen.",
+          "Warten Fotos auf dich, zeigt ein deutlicher Streifen auf jeder Seite, wie viele, mit einem Knopf direkt dorthin; die Zahl steht auch auf deinem Bild in der Ecke."
+        ],
+        "en": [
+          "Before deleting in review, you see the photos about to be deleted, and can open each one large.",
+          "When photos wait for your review, a clear strip on every page says how many, with a button straight to them; the number is on your picture in the corner too."
+        ]
+      }
+    },
+    {
       "version": "0.4.1",
       "date": "2026-12-01",
       "notes": {
