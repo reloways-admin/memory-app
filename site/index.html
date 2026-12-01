@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Erinnerungen · ein Ort für die Erinnerungen an einen Menschen</title>
-<meta name="description" content="Kostenlos und quelloffen: Fotos mit ein paar Worten, Geschichten und Videos auf einer Zeitleiste von Jahren, Monaten und Tagen. Familie und Freunde schreiben mit.">
+<meta name="description" content="Fotos mit ein paar Worten, Geschichten und Videos – auf einer Zeitleiste, die man zoomt wie die Galerie im Handy. Familie und Freunde schreiben mit.">
 <meta name="theme-color" content="#f7f7f5">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Google+Sans:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Google+Sans:wght@400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 /*
  * The product's home page: what it is, and how to make one of your own (free).
@@ -36,6 +36,16 @@
   --radius: 16px;
   color-scheme: light;
 }
+/* Hebrew is set in Google Sans throughout (it has Hebrew letters; the display and mono faces do not),
+   with the tight Latin letter spacing of the headings eased. German and English keep their faces. */
+html[lang="he"] {
+  --display: "Google Sans", system-ui, sans-serif;
+  --body: "Google Sans", system-ui, sans-serif;
+  --mono: "Google Sans", system-ui, sans-serif;
+}
+html[lang="he"] h1 { font-weight: 700; letter-spacing: -0.02em; line-height: 1.05; max-width: 16ch; }
+html[lang="he"] h2, html[lang="he"] h3, html[lang="he"] .mark { letter-spacing: -0.01em; }
+html[lang="he"] .eyebrow { letter-spacing: 0.02em; }
 * { box-sizing: border-box; }
 html { background: var(--paper); color: var(--ink); -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
 body { margin: 0; font-family: var(--body); font-size: 17px; line-height: 1.55; }
@@ -65,7 +75,17 @@ a { color: inherit; }
 .btn-line:hover { box-shadow: inset 0 0 0 1px #c9c9c4; }
 
 /* Hero */
-.hero { padding: 72px 0 24px; }
+.hero { padding: 72px 0 40px; }
+/* A soft dawn behind the top of the page, and the illustrations: warm, rounded, nothing else around them. */
+.dawn { background: linear-gradient(180deg, #fdeee4 0%, #f9e6ee 48%, #efe6f6 78%, rgba(247, 247, 245, 0) 100%); }
+.art { margin: 0; border-radius: 28px; overflow: hidden; box-shadow: 0 24px 60px -28px rgb(120 70 90 / 0.45); background: linear-gradient(160deg, #f6d9c8, #e9d3ea); }
+.art img { display: block; width: 100%; height: auto; }
+.art.wide { margin: 36px 0 8px; }
+.hero-art { margin-top: 40px; }
+@media (min-width: 960px) {
+  .hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 56px; align-items: center; }
+  .hero-art { margin-top: 0; }
+}
 .eyebrow { font: 500 13px var(--mono); letter-spacing: .04em; color: var(--soft); text-transform: uppercase; }
 h1 { font-family: var(--display); font-weight: 800; font-size: clamp(42px, 7.2vw, 92px); line-height: .96; letter-spacing: -0.045em; margin: 18px 0 0; max-width: 13ch; font-variation-settings: "opsz" 96; }
 h1 em { font-style: normal; color: var(--light); }
@@ -200,86 +220,62 @@ footer .love .brand:hover { text-decoration: underline; text-underline-offset: 4
 </header>
 
 <main id="top">
+  <div class="dawn">
   <section class="hero wrap">
-    <p class="eyebrow" data-t="eyebrow">Kostenlos · quelloffen · privat</p>
-    <h1 data-t="h1" data-html>Ein Ort für die Erinnerungen an einen Menschen, den ihr <em>liebt</em>.</h1>
-    <p class="lede" data-t="lede">Fotos mit ein paar Worten, Geschichten und Videos – auf einer Zeitleiste von Jahren, Monaten und Tagen. Familie und Freunde schreiben mit.</p>
-    <div class="cta">
-      <a class="btn btn-ink" href="#start" data-t="cta.own">Eigenen Ort einrichten</a>
-      <a class="btn btn-line" href="#how" data-t="cta.how">So funktioniert es</a>
-    </div>
-
-    <div class="ruler" aria-label="Zeitleiste" data-t-aria="ruler">
-      <div class="ruler-track">
-        <div class="chips" id="chips"></div>
-        <div class="ticks" id="ticks" aria-hidden="true"></div>
-        <span class="light" id="light" aria-hidden="true"></span>
+    <div class="hero-text">
+      <p class="eyebrow" data-t="eyebrow">Kostenlos · quelloffen · privat</p>
+      <h1 data-t="h1" data-html>Ein Ort für die Erinnerungen an einen Menschen, den ihr <em>liebt</em>.</h1>
+      <p class="lede" data-t="lede">Fotos mit ein paar Worten, Geschichten und Videos – auf einer Zeitleiste, die man zoomt wie die Galerie im Handy. Familie und Freunde schreiben mit.</p>
+      <div class="cta">
+        <a class="btn btn-ink" href="#start" data-t="cta.own">Eigenen Ort einrichten</a>
+        <a class="btn btn-line" href="#how" data-t="cta.how">So funktioniert es</a>
       </div>
-      <p class="zoom" id="zoom" aria-live="polite"></p>
-      <article class="memory" id="memory">
-        <div class="photo" id="memory-photo"></div>
-        <div>
-          <p class="when" id="memory-when"></p>
-          <p class="words" id="memory-words"></p>
-          <p class="who" id="memory-who"></p>
-        </div>
-      </article>
     </div>
+    <figure class="art hero-art">
+      <img src="img/hero-1600.webp" srcset="img/hero-900.webp 900w, img/hero-1600.webp 1536w" sizes="(min-width: 960px) 46vw, 92vw" width="1536" height="1024" alt="" fetchpriority="high">
+    </figure>
   </section>
+  </div>
 
   <section class="block wrap" id="how">
-    <h2 data-t="how.title">Ein ganzes Leben, in drei Blicken.</h2>
-    <p class="intro" data-t="how.intro">Jedes Foto bekommt sein eigenes Datum, aus der Kamera oder so genau, wie ihr es wisst. Die Zeitleiste ordnet alles von selbst.</p>
+    <h2 data-t="how.title">Ein ganzes Leben, wie die Galerie im Handy.</h2>
+    <p class="intro" data-t="how.intro">Mit zwei Fingern hinein und heraus: vom ganzen Leben zu Jahren, Monaten und einzelnen Momenten. Jedes Foto bekommt sein Datum, aus der Kamera oder so genau, wie ihr es wisst.</p>
+    <figure class="art wide">
+      <img src="img/together-1600.webp" srcset="img/together-900.webp 900w, img/together-1600.webp 1536w" sizes="(min-width: 1100px) 1040px, 92vw" width="1536" height="1024" alt="" loading="lazy">
+    </figure>
     <div class="levels">
       <div class="level">
-        <div class="mini years" aria-hidden="true">
-          <div style="background:var(--dusk)"><span>1978</span></div>
-          <div style="background:var(--kitchen)"><span>1985</span></div>
-          <div style="background:var(--garden)"><span>1991</span></div>
-          <div style="background:var(--winter)"><span>1999</span></div>
-          <div style="background:var(--sea)"><span>2014</span></div>
-          <div style="background:var(--dusk)"><span>2019</span></div>
-        </div>
         <h3 data-t="how.years">Jahre</h3>
         <p data-t="how.yearsText">Jedes Jahr als großes Foto. Ein Blick über das ganze Leben, mit dem Alter an jedem Jahr.</p>
       </div>
       <div class="level">
-        <div class="mini months" aria-hidden="true">
-          <div style="background:var(--winter)"><span data-month="1"></span></div>
-          <div style="background:var(--kitchen)"><span data-month="3"></span></div>
-          <div style="background:var(--garden)"><span data-month="5"></span></div>
-          <div style="background:var(--sea)"><span data-month="7"></span></div>
-          <div style="background:var(--dusk)"><span data-month="8"></span></div>
-          <div style="background:var(--garden)"><span data-month="9"></span></div>
-          <div style="background:var(--kitchen)"><span data-month="11"></span></div>
-          <div style="background:var(--winter)"><span data-month="12"></span></div>
-        </div>
         <h3 data-t="how.months">Monate</h3>
         <p data-t="how.monthsText">Ein Jahr öffnet seine Monate. „Irgendwann 1985“ hat auch seinen Platz.</p>
       </div>
       <div class="level">
-        <div class="mini days" aria-hidden="true">
-          <div class="row"><div class="pic" style="background:var(--sea)"></div><div><small data-t="how.day1when">19 · Samstag</small><span data-t="how.day1">Morgens am Meer.</span></div></div>
-          <div class="row"><div class="pic" style="background:var(--dusk)"></div><div><small data-t="how.day2when">19 · Samstag</small><span data-t="how.day2">Der lange Sonnenuntergang an dem Abend.</span></div></div>
-          <div class="row"><div class="pic" style="background:var(--garden)"></div><div><small data-t="how.day3when">21 · Montag</small><span data-t="how.day3">Im Garten der Großmutter.</span></div></div>
-        </div>
-        <h3 data-t="how.days">Tage</h3>
-        <p data-t="how.daysText">Ein Monat zeigt seine Tage, jedes Foto mit den Worten, die jemand dazu geschrieben hat.</p>
+        <h3 data-t="how.days">Momente</h3>
+        <p data-t="how.daysText">Ganz nah: jedes Foto mit den Worten, die jemand dazu geschrieben hat. Mehrere Tage am Stück, etwa eine Reise, werden zu einer Gruppe mit Namen.</p>
       </div>
     </div>
   </section>
 
   <section class="block wrap" id="inside">
     <h2 data-t="in.title">Was drin ist.</h2>
+    <figure class="art wide">
+      <img src="img/choose-1600.webp" srcset="img/choose-900.webp 900w, img/choose-1600.webp 1536w" sizes="(min-width: 1100px) 1040px, 92vw" width="1536" height="1024" alt="" loading="lazy">
+    </figure>
     <div class="features">
-      <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M7 15l3.5-3.5 3 3 2-2L18 15"/></svg><div><h3 data-t="in.photos">Jedes Foto mit eigenen Worten</h3><p data-t="in.photosText">Viele Fotos auf einmal, unter jedes ein paar Worte. Das Datum liest die App aus dem Foto selbst.</p></div></div>
+      <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M7 15l3.5-3.5 3 3 2-2L18 15"/></svg><div><h3 data-t="in.photos">Ganze Ordner, Live Photos und Videos</h3><p data-t="in.photosText">Hunderte Fotos auf einmal, vom Handy, aus einem Ordner oder aus Google Fotos. Live Photos bewegen sich, Videos spielen direkt in der App. Das Datum kommt aus der Datei selbst.</p></div></div>
+      <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l4.5 4.5L20 6"/><path d="M4 6h7"/></svg><div><h3 data-t="in.review">Erst ansehen, dann teilen</h3><p data-t="in.reviewText">Nichts geht von allein hinein. Die KI markiert heikle Fotos, Bildschirmfotos und fast gleiche Aufnahmen und schlägt die beste vor. Ihr entscheidet mit ✓ und ✗, auch im Großbild.</p></div></div>
+      <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="6.5" width="12" height="13" rx="1.5"/><path d="M8.5 6.5V4.5h12v13h-5"/></svg><div><h3 data-t="in.reprint">Fotos von Fotos</h3><p data-t="in.reprintText">Ein abfotografierter Abzug bekommt nicht den Tag des Abfotografierens, sondern das geschätzte Jahr des Bildes. Das Datum lässt sich für viele Fotos auf einmal ändern.</p></div></div>
+      <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2.6"/><circle cx="12" cy="4.5" r="1.8"/><circle cx="4.5" cy="16" r="1.8"/><circle cx="19.5" cy="16" r="1.8"/><path d="M12 6.3v3.1M10 13.4l-4 1.8M14 13.4l4 1.8"/></svg><div><h3 data-t="in.tree">Familie und Freunde als Baum</h3><p data-t="in.treeText">Der Mensch in der Mitte, rundherum Familie und Freunde – nur nach Rollen, die jemand gewählt hat. Nichts wird geraten, leere Plätze gibt es nicht.</p></div></div>
       <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2"/><path d="M3 19c.8-3.2 3.2-5 6-5s5.2 1.8 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.2c2.2.3 3.8 1.9 4.5 4.3"/></svg><div><h3 data-t="in.people">Menschen und Orte</h3><p data-t="in.peopleText">Wer dabei war und wo. Jede Person hat eine Seite mit ihren gemeinsamen Erinnerungen. Ohne Gesichtserkennung.</p></div></div>
       <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="7" height="8" rx="1.5"/><rect x="13" y="4" width="7" height="5" rx="1.5"/><rect x="13" y="11" width="7" height="9" rx="1.5"/><rect x="4" y="14" width="7" height="6" rx="1.5"/></svg><div><h3 data-t="in.wall">Die Pinnwand</h3><p data-t="in.wallText">Worte ohne Foto: was man noch sagen möchte. Getrennt von der Zeitleiste.</p></div></div>
       <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h9M8.5 4v2M6 6c.5 3 2.5 5.5 6 7M11 6c-.6 3-2.6 5.8-6 7.5"/><path d="M13 20l4-9 4 9M14.5 17h5"/></svg><div><h3 data-t="in.langs">Deutsch, Englisch, Hebräisch</h3><p data-t="in.langsText">Jede Person wählt ihre Sprache. Was jemand schreibt, lässt sich mit einem Klick übersetzen.</p></div></div>
       <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg><div><h3 data-t="in.private">Nur für Eingeladene</h3><p data-t="in.privateText">Persönlicher Link, Link per E-Mail oder Google. Keine Passwörter. Wer keinen Link hat, kann darum bitten.</p></div></div>
       <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3.5 13.6 8a2 2 0 0 0 1.3 1.3L19.5 11l-4.6 1.6a2 2 0 0 0-1.3 1.3L12 18.5l-1.6-4.6a2 2 0 0 0-1.3-1.3L4.5 11l4.6-1.6A2 2 0 0 0 10.4 8Z"/></svg><div><h3 data-t="in.ask">Fragen an die Erinnerungen</h3><p data-t="in.askText">„Wann waren wir zusammen am Meer?“ Die KI antwortet nur aus dem, was ihr geschrieben habt. Freiwillig, mit Claude oder GPT.</p></div></div>
-      <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><div><h3 data-t="in.google">Aus Google Fotos</h3><p data-t="in.googleText">Den Link zu einem geteilten Album einfügen: die Fotos kommen mit ihrem Datum in die Zeitleiste.</p></div></div>
-      <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="13" rx="2.5"/><path d="M10.5 9.2v5.6l4.6-2.8z" fill="currentColor"/></svg><div><h3 data-t="in.shows">Präsentationen</h3><p data-t="in.showsText">Fotos auswählen, ordnen, die Worte anpassen und im Vollbild zeigen – zum Beispiel bei einem Treffen.</p></div></div>
+      <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><div><h3 data-t="in.google">Aus Google Fotos</h3><p data-t="in.googleText">Den Link zu einem geteilten Album einfügen: die Fotos kommen mit ihrem Datum zum Ansehen, bevor jemand sie sieht.</p></div></div>
+      <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="13" rx="2.5"/><path d="M10.5 9.2v5.6l4.6-2.8z" fill="currentColor"/></svg><div><h3 data-t="in.shows">Präsentationen</h3><p data-t="in.showsText">Fotos auswählen, ordnen, die Worte anpassen und im Vollbild zeigen. Erst nur für dich, dann für Menschen, die du wählst, oder für alle.</p></div></div>
       <div class="feature"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg><div><h3 data-t="in.phone">Wie eine App auf dem Handy</h3><p data-t="in.phoneText">Zum Startbildschirm hinzufügen, und es öffnet sich wie eine App. Ohne App Store.</p></div></div>
     </div>
   </section>
@@ -321,8 +317,8 @@ cd memory-app && npm install && npm run demo</code>
   <section class="block wrap" id="faq">
     <h2 data-t="faq.title">Fragen.</h2>
     <div class="faq">
-      <details><summary data-t="faq.q1">Kostet das etwas?</summary><p data-t="faq.a1">Nein. Die App ist kostenlos, und sie läuft auf den kostenlosen Angeboten von Vercel. Nur wer die freiwillige KI einschaltet, zahlt bei Anthropic ein paar Cent pro Frage.</p></details>
-      <details><summary data-t="faq.q2">Wie viele Fotos passen hinein?</summary><p data-t="faq.a2">Im kostenlosen Speicher etwa 2.500 bis 3.000 Fotos. Die App verkleinert sie vor dem Hochladen; die Originale bleiben bei euch. Videos bleiben auf YouTube oder Google Drive und laufen in der App.</p></details>
+      <details><summary data-t="faq.q1">Kostet das etwas?</summary><p data-t="faq.a1">Nein. Die App ist kostenlos und läuft für die meisten Familien auf den kostenlosen Angeboten von Vercel. Nur die freiwillige KI kostet bei Anthropic etwas: ein paar Cent pro Frage, und etwa einen Cent pro Foto, das sie ansieht.</p></details>
+      <details><summary data-t="faq.q2">Wie viele Fotos passen hinein?</summary><p data-t="faq.a2">Im kostenlosen Speicher von Vercel (1 GB) etwa 1.500 Fotos: die App verkleinert sie vor dem Hochladen, die Originale bleiben bei euch. Videos und Live Photos brauchen mehr Platz; wer viele davon hat, nimmt Vercel Pro (20 $ im Monat). Achtung: wird die Grenze überschritten, sperrt Vercel den Speicher für 30 Tage. Videos können auch auf YouTube bleiben.</p></details>
       <details><summary data-t="faq.q3">Wer kann die Erinnerungen sehen?</summary><p data-t="faq.a3">Nur Menschen, die ihr einladet oder deren Anfrage ihr bestätigt. Nichts ist öffentlich, und Suchmaschinen bleiben draußen.</p></details>
       <details><summary data-t="faq.q4">Kann ich mehrere Menschen erinnern?</summary><p data-t="faq.a4">Ja: für jeden Menschen einen eigenen Ort. Jeder Ort hat seine eigene Adresse, seine eigenen Einladungen und seine eigenen Daten.</p></details>
       <details><summary data-t="faq.q5">Und wenn ich die App verändern möchte?</summary><p data-t="faq.a5">Gern. Der Code steht unter MIT-Lizenz: kopieren, ändern, weitergeben.</p></details>
@@ -357,23 +353,26 @@ const T = {
     "name": "Memories", "nav.how": "How it works", "nav.start": "Set up", "nav.code": "Source code",
     "eyebrow": "Free · open source · private",
     "h1": "A place for the memories of someone you <em>love</em>.",
-    "lede": "Photos with a few words, stories and videos – on a timeline of years, months and days. Family and friends write along.",
+    "lede": "Photos with a few words, stories and videos – on a timeline you zoom like the gallery on your phone. Family and friends write along.",
     "cta.own": "Make one of your own", "cta.how": "How it works", "ruler": "Timeline",
-    "how.title": "A whole life, in three looks.",
-    "how.intro": "Every photo gets its own date, from the camera or as exact as you know it. The timeline puts everything in order by itself.",
+    "how.title": "A whole life, like the gallery on your phone.",
+    "how.intro": "Pinch in and out: from the whole life to years, months and single moments. Every photo gets its date, from the camera or as exact as you know it.",
     "how.years": "Years", "how.yearsText": "Every year as a big photo. One look across a whole life, with the age at each year.",
     "how.months": "Months", "how.monthsText": "A year opens into its months. “Sometime in 1985” has its place too.",
-    "how.days": "Days", "how.daysText": "A month shows its days, each photo with the words someone wrote for it.",
+    "how.days": "Moments", "how.daysText": "Up close: each photo with the words someone wrote for it. Several days in a row, like a trip, become a group with a name.",
     "how.day1when": "19 · Saturday", "how.day1": "Morning at the sea.", "how.day2when": "19 · Saturday", "how.day2": "The long sunset that evening.", "how.day3when": "21 · Monday", "how.day3": "In grandmother's garden.",
     "in.title": "What's inside.",
-    "in.photos": "Every photo with its own words", "in.photosText": "Many photos at once, a few words under each. The app reads the date from the photo itself.",
+    "in.photos": "Whole folders, Live Photos and videos", "in.photosText": "Hundreds of photos at once, from a phone, a folder or Google Photos. Live Photos move, videos play right in the app. The date comes from the file itself.",
+    "in.review": "Look first, then share", "in.reviewText": "Nothing goes in by itself. The AI marks sensitive photos, screenshots and near-identical shots and suggests the best one. You decide with ✓ and ✗, also in a large view.",
+    "in.reprint": "Photos of photos", "in.reprintText": "A photographed print doesn't get the day it was photographed, but the estimated year of the picture. Dates can be changed for many photos at once.",
+    "in.tree": "Family and friends as a tree", "in.treeText": "The person in the middle, family and friends around them – only by roles someone chose. Nothing is guessed, and there are no empty places.",
     "in.people": "People and places", "in.peopleText": "Who was there and where. Every person has a page with the memories you share. No face recognition.",
     "in.wall": "The wall", "in.wallText": "Words without a photo: what you still want to say. Kept apart from the timeline.",
     "in.langs": "German, English, Hebrew", "in.langsText": "Everyone picks their language. Whatever someone writes can be translated with one click.",
     "in.private": "Only for invited people", "in.privateText": "A personal link, a link by email, or Google. No passwords. Someone without a link can ask to come in.",
     "in.ask": "Ask the memories", "in.askText": "“When were we at the sea together?” The AI answers only from what you wrote. Optional, with Claude or GPT.",
-    "in.shows": "Slideshows", "in.showsText": "Choose photos, put them in order, adjust the words and play them full screen – at a gathering, for example.",
-    "in.google": "From Google Photos", "in.googleText": "Paste the link to a shared album: the photos come into the timeline with their dates.",
+    "in.shows": "Slideshows", "in.showsText": "Choose photos, put them in order, adjust the words and play them full screen. First only for you, then for people you choose, or for everyone.",
+    "in.google": "From Google Photos", "in.googleText": "Paste the link to a shared album: the photos come with their dates, to look at before anyone sees them.",
     "in.phone": "Like an app on your phone", "in.phoneText": "Add it to your home screen and it opens like an app. No app store.",
     "free.title": "Free. Open. Your memories.",
     "free.a": "No ads, no subscription.", "free.aText": "There is nothing to buy. The app runs on Vercel's free plans.",
@@ -387,8 +386,8 @@ const T = {
     "start.deploy": "Set up with Vercel", "start.code": "Code on GitHub", "start.note": "Free. You can change everything later.",
     "start.local": "Want to look first? On your own computer, with Node.js 20 and a sample place:",
     "faq.title": "Questions.",
-    "faq.q1": "Does it cost anything?", "faq.a1": "No. The app is free and runs on Vercel's free plans. Only if you turn on the optional AI does Anthropic charge a few cents per question.",
-    "faq.q2": "How many photos fit?", "faq.a2": "About 2,500 to 3,000 photos in the free storage. The app shrinks them before uploading; the originals stay with you. Videos stay on YouTube or Google Drive and play in the app.",
+    "faq.q1": "Does it cost anything?", "faq.a1": "No. The app is free and, for most families, runs on Vercel's free plans. Only the optional AI costs something at Anthropic: a few cents per question, and about a cent per photo it looks at.",
+    "faq.q2": "How many photos fit?", "faq.a2": "About 1,500 photos in Vercel's free storage (1 GB): the app shrinks them before uploading; the originals stay with you. Videos and Live Photos take more room; for many of them, use Vercel Pro ($20 a month). Note: past the limit, Vercel blocks the storage for 30 days. Videos can also stay on YouTube.",
     "faq.q3": "Who can see the memories?", "faq.a3": "Only people you invite or whose request you approve. Nothing is public, and search engines stay out.",
     "faq.q4": "Can I remember more than one person?", "faq.a4": "Yes: a place of its own for each person. Each place has its own address, its own invitations and its own data.",
     "faq.q5": "What if I want to change the app?", "faq.a5": "Please do. The code is under the MIT license: copy it, change it, pass it on.",
@@ -400,23 +399,26 @@ const T = {
     "name": "זיכרונות", "nav.how": "איך זה עובד", "nav.start": "להקים", "nav.code": "קוד המקור",
     "eyebrow": "חינם · קוד פתוח · פרטי",
     "h1": "מקום לזיכרונות של אדם <em>שאוהבים</em>.",
-    "lede": "תמונות עם כמה מילים, סיפורים וסרטונים – על ציר זמן של שנים, חודשים וימים. המשפחה והחברים כותבים יחד.",
+    "lede": "תמונות עם כמה מילים, סיפורים וסרטונים – על ציר זמן שעושים בו זום כמו בגלריה בטלפון. המשפחה והחברים כותבים יחד.",
     "cta.own": "להקים מקום משלכם", "cta.how": "איך זה עובד", "ruler": "ציר הזמן",
-    "how.title": "חיים שלמים, בשלושה מבטים.",
-    "how.intro": "כל תמונה מקבלת תאריך משלה, מהמצלמה או מדויק כמה שיודעים. ציר הזמן מסדר הכול לבד.",
+    "how.title": "חיים שלמים, כמו הגלריה בטלפון.",
+    "how.intro": "צובטים פנימה והחוצה: מהחיים כולם לשנים, לחודשים ולרגעים בודדים. כל תמונה מקבלת את התאריך שלה, מהמצלמה או מדויק כמה שיודעים.",
     "how.years": "שנים", "how.yearsText": "כל שנה כתמונה גדולה. מבט אחד על חיים שלמים, עם הגיל בכל שנה.",
     "how.months": "חודשים", "how.monthsText": "שנה נפתחת לחודשים שלה. גם ל„מתישהו ב־1985” יש מקום.",
-    "how.days": "ימים", "how.daysText": "חודש מראה את הימים שלו, כל תמונה עם המילים שמישהו כתב עליה.",
+    "how.days": "רגעים", "how.daysText": "מקרוב: כל תמונה עם המילים שמישהו כתב עליה. כמה ימים ברצף, כמו טיול, הופכים לקבוצה עם שם.",
     "how.day1when": "19 · שבת", "how.day1": "בוקר בים.", "how.day2when": "19 · שבת", "how.day2": "השקיעה הארוכה של אותו ערב.", "how.day3when": "21 · יום שני", "how.day3": "בגינה של סבתא.",
     "in.title": "מה יש בפנים.",
-    "in.photos": "לכל תמונה המילים שלה", "in.photosText": "הרבה תמונות בבת אחת, וכמה מילים מתחת לכל אחת. את התאריך האפליקציה קוראת מהתמונה עצמה.",
+    "in.photos": "תיקיות שלמות, תמונות Live וסרטונים", "in.photosText": "מאות תמונות בבת אחת, מהטלפון, מתיקייה או מ־Google Photos. תמונות Live זזות, וסרטונים מתנגנים בתוך האפליקציה. התאריך נלקח מהקובץ עצמו.",
+    "in.review": "קודם מסתכלים, אחר כך משתפים", "in.reviewText": "שום דבר לא נכנס לבד. ה־AI מסמן תמונות רגישות, צילומי מסך ותמונות כמעט זהות, ומציע את הטובה ביותר. אתם מחליטים עם ✓ ו־✗, גם בתצוגה גדולה.",
+    "in.reprint": "צילומים של תמונות", "in.reprintText": "תמונה מודפסת שצולמה מחדש לא מקבלת את יום הצילום, אלא את השנה המשוערת של התמונה. אפשר לשנות תאריך להרבה תמונות בבת אחת.",
+    "in.tree": "משפחה וחברים כעץ", "in.treeText": "האדם במרכז, ומסביב משפחה וחברים – רק לפי תפקידים שמישהו בחר. שום דבר לא מנוחש, ואין מקומות ריקים.",
     "in.people": "אנשים ומקומות", "in.peopleText": "מי היה שם ואיפה. לכל אדם עמוד עם הזיכרונות המשותפים. בלי זיהוי פנים.",
     "in.wall": "קיר הפתקים", "in.wallText": "מילים בלי תמונה: מה שעוד רוצים להגיד. בנפרד מציר הזמן.",
     "in.langs": "גרמנית, אנגלית, עברית", "in.langsText": "כל אחד בוחר את השפה שלו. מה שמישהו כותב אפשר לתרגם בלחיצה.",
     "in.private": "רק למוזמנים", "in.privateText": "קישור אישי, קישור במייל או Google. בלי סיסמאות. מי שאין לו קישור יכול לבקש.",
     "in.ask": "לשאול את הזיכרונות", "in.askText": "„מתי היינו יחד בים?” ה־AI עונה רק ממה שכתבתם. לא חובה, עם Claude או GPT.",
-    "in.shows": "מצגות", "in.showsText": "לבחור תמונות, לסדר אותן, לשנות את המילים ולהציג במסך מלא – למשל במפגש.",
-    "in.google": "מ־Google Photos", "in.googleText": "מדביקים קישור לאלבום משותף, והתמונות נכנסות לציר הזמן עם התאריכים שלהן.",
+    "in.shows": "מצגות", "in.showsText": "לבחור תמונות, לסדר, לשנות את המילים ולהציג במסך מלא. קודם רק לך, אחר כך למי שבוחרים, או לכולם.",
+    "in.google": "מ־Google Photos", "in.googleText": "מדביקים קישור לאלבום משותף, והתמונות מגיעות עם התאריכים שלהן לבדיקה, לפני שמישהו רואה אותן.",
     "in.phone": "כמו אפליקציה בטלפון", "in.phoneText": "מוסיפים למסך הבית, וזה נפתח כמו אפליקציה. בלי חנות אפליקציות.",
     "free.title": "חינם. פתוח. הזיכרונות שלכם.",
     "free.a": "בלי פרסומות, בלי מנוי.", "free.aText": "אין מה לקנות. האפליקציה רצה על החבילות החינמיות של Vercel.",
@@ -430,8 +432,8 @@ const T = {
     "start.deploy": "להקים עם Vercel", "start.code": "הקוד ב־GitHub", "start.note": "חינם. אפשר לשנות הכול אחר כך.",
     "start.local": "רוצים קודם להציץ? על המחשב שלכם, עם Node.js 20 ומקום לדוגמה:",
     "faq.title": "שאלות.",
-    "faq.q1": "זה עולה משהו?", "faq.a1": "לא. האפליקציה חינמית ורצה על החבילות החינמיות של Vercel. רק מי שמפעיל את ה־AI (לא חובה) משלם ל־Anthropic כמה סנטים לשאלה.",
-    "faq.q2": "כמה תמונות נכנסות?", "faq.a2": "באחסון החינמי בערך 2,500 עד 3,000 תמונות. האפליקציה מקטינה אותן לפני ההעלאה; המקור נשאר אצלכם. סרטונים נשארים ב־YouTube או ב־Google Drive ומתנגנים באפליקציה.",
+    "faq.q1": "זה עולה משהו?", "faq.a1": "לא. האפליקציה חינמית, ורוב המשפחות מסתדרות עם החבילות החינמיות של Vercel. רק ה־AI (לא חובה) עולה משהו ב־Anthropic: כמה סנטים לשאלה, ובערך סנט לכל תמונה שהוא בודק.",
+    "faq.q2": "כמה תמונות נכנסות?", "faq.a2": "באחסון החינמי של Vercel (1GB) בערך 1,500 תמונות: האפליקציה מקטינה אותן לפני ההעלאה, והמקור נשאר אצלכם. סרטונים ותמונות Live תופסים יותר מקום, ולהרבה מהם צריך את Vercel Pro (20$ לחודש). שימו לב: מעבר למגבלה, Vercel חוסם את האחסון ל־30 יום. סרטונים יכולים גם להישאר ביוטיוב.",
     "faq.q3": "מי יכול לראות את הזיכרונות?", "faq.a3": "רק מי שהזמנתם, או שאישרתם את הבקשה שלו. שום דבר לא ציבורי, ומנועי חיפוש נשארים בחוץ.",
     "faq.q4": "אפשר לזכור יותר מאדם אחד?", "faq.a4": "כן: מקום נפרד לכל אדם. לכל מקום כתובת משלו, הזמנות משלו ונתונים משלו.",
     "faq.q5": "ואם אני רוצה לשנות את האפליקציה?", "faq.a5": "בבקשה. הקוד ברישיון MIT: להעתיק, לשנות, להעביר הלאה.",
@@ -466,7 +468,8 @@ const FIRST = 1958, LAST = 2026;
 const EXTRA_CHIPS = [{ year: 1963, bg: "--winter" }, { year: 1971, bg: "--garden" }, { year: 1978, bg: "--dusk" }, { year: 1991, bg: "--garden" }, { year: 2006, bg: "--kitchen" }, { year: 2022, bg: "--sea" }];
 
 const ticks = document.getElementById("ticks");
-for (let y = FIRST; y <= LAST; y++) {
+const hasRuler = !!ticks;
+for (let y = FIRST; hasRuler && y <= LAST; y++) {
   const tick = document.createElement("span");
   tick.className = "tick" + (y % 10 === 0 ? " decade" : "");
   if (y % 10 === 0) tick.innerHTML = "<span>" + y + "</span>";
@@ -475,7 +478,7 @@ for (let y = FIRST; y <= LAST; y++) {
 const pos = (year) => ((year - FIRST) / (LAST - FIRST)) * 100;
 const chipsEl = document.getElementById("chips");
 const chipFor = {};
-[...EXTRA_CHIPS, ...STOPS].forEach((c) => {
+(hasRuler ? [...EXTRA_CHIPS, ...STOPS] : []).forEach((c) => {
   const chip = document.createElement("span");
   chip.className = "chip";
   chip.style.left = pos(c.year) + "%";
@@ -508,6 +511,7 @@ function zoomText(s) {
   return parts.join(lang === "he" ? " <i>←</i> " : " <i>→</i> ");
 }
 function show(i, animate = true) {
+  if (!hasRuler) return;
   const s = STOPS[i];
   light.style.left = pos(s.year) + "%";
   Object.values(chipFor).forEach((c) => c.classList.remove("on"));

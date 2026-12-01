@@ -162,6 +162,13 @@
       "when": 1796124299659,
       "tag": "0022_inbox_quality",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796125615174,
+      "tag": "0023_private_shows",
+      "breakpoints": true
     }
   ]
 }

@@ -5,10 +5,10 @@ import { MakeShowButton } from "@/components/shows/MakeShowButton";
 import { PlayIcon } from "@/components/Icons";
 import { TitleRow } from "@/components/BackButton";
 
-/** All slideshows, with a way to start a new one. */
+/** The slideshows this member may see (a private one only its maker), with a way to start a new one. */
 export default async function ShowsPage() {
-  const { db, t } = await pageContext();
-  const shows = await listShows(db);
+  const { db, viewer, t } = await pageContext();
+  const shows = await listShows(db, viewer);
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
       <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
@@ -45,6 +45,15 @@ export default async function ShowsPage() {
                       {t.shows.slides(show.count)}
                       {show.authorName ? ` · ${t.shows.by(show.authorName)}` : ""}
                     </p>
+                    {show.visibility !== "all" && (
+                      <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-raised px-2 py-0.5 text-[11px] font-medium text-soft">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                          <rect x="5" y="11" width="14" height="9" rx="2" />
+                          <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+                        </svg>
+                        {show.visibility === "private" ? t.shows.access.private : t.shows.access.chosen}
+                      </p>
+                    )}
                   </div>
                   <Link href={`/shows/${show.id}`} className="shrink-0 rounded-full px-3 py-1.5 text-sm font-medium text-soft ring-1 ring-line hover:text-ink">
                     {t.shows.edit}

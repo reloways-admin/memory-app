@@ -1,15 +1,15 @@
 import { notFound } from "next/navigation";
-import { isAdmin } from "@/lib/auth";
 import { formatDate, lifeSpan } from "@/lib/dates";
-import { getShow } from "@/lib/slideshows";
+import { getShow, showAccess } from "@/lib/slideshows";
 import { mediaUrl, pageContext } from "@/lib/page";
 import { nameFor } from "@/lib/names";
 import { ShowPlayer } from "@/components/shows/ShowPlayer";
 
 export async function generateMetadata({ params }: PageProps<"/shows/[id]/play">) {
-  const { db } = await pageContext();
+  const { db, viewer } = await pageContext();
   const found = await getShow(db, (await params).id);
-  return { title: found?.show.title };
+  // A private slideshow's title is not shown to anyone who may not see it.
+  return { title: found && (await showAccess(db, found.show, viewer)).see ? found.show.title : undefined };
 }
 
 /** A slideshow, full screen, over everything else. */
@@ -18,7 +18,9 @@ export default async function PlayPage({ params }: PageProps<"/shows/[id]/play">
   const { db, viewer, settings, lang } = await pageContext();
   const found = await getShow(db, id);
   if (!found) notFound();
-  const canEdit = found.show.createdBy === viewer.id || isAdmin(viewer);
+  const access = await showAccess(db, found.show, viewer);
+  if (!access.see) notFound();
+  const canEdit = access.edit;
   return (
     <ShowPlayer
       lang={lang}

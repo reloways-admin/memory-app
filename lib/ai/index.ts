@@ -389,3 +389,76 @@ No quotes, no dates in numbers, no emoji. Answer for every key.`;
     .filter((item) => wanted.has(item.key) && item.he.trim() && item.de.trim() && item.en.trim())
     .map((item) => ({ key: item.key, names: { he: item.he.trim().slice(0, 80), de: item.de.trim().slice(0, 80), en: item.en.trim().slice(0, 80) } }));
 }
+
+
+// ---------------------------------------------------------------------------------------------
+// Ideas for a slideshow: which memories to add, an order that tells the story, a title.
+
+const showIdeasSchema = z.object({
+  add: z
+    .array(z.object({ id: z.string(), why: z.string() }))
+    .describe("Up to 12 memories worth adding, the strongest first, each with a few words why, in the requested language. Never one already in the slideshow."),
+  order: z.array(z.string()).describe("Every id of the slideshow after adding, in an order that tells its story: mostly by time, with a strong opening and a gentle ending."),
+  title: z.string().describe("A short warm title for the slideshow in the requested language, or empty to keep the current one."),
+  advice: z.string().describe("One or two plain sentences for whoever makes it, in the requested language: what is missing or what would help."),
+});
+
+export type ShowMemory = {
+  id: string;
+  kind: "photo" | "story";
+  date: string | null;
+  words: string;
+  people: string[];
+  place: string | null;
+  /** What is visible in a photo (the AI's own note when it came in), for choosing. */
+  seen: string | null;
+};
+
+export type ShowIdeas = { add: { id: string; why: string }[]; order: string[]; title: string; advice: string };
+
+function showLine(memory: ShowMemory): string {
+  const parts = [
+    memory.date ?? "no date",
+    memory.kind,
+    memory.people.length ? `people: ${memory.people.join(", ")}` : "",
+    memory.place ? `place: ${memory.place}` : "",
+    memory.words ? `words: ${memory.words.replace(/\s+/g, " ").slice(0, 140)}` : "",
+    memory.seen ? `seen: ${memory.seen.replace(/\s+/g, " ").slice(0, 120)}` : "",
+  ].filter(Boolean);
+  return `[${memory.id}] ${parts.join(" | ")}`;
+}
+
+export async function suggestForShow(
+  db: Db,
+  show: { title: string; slides: ShowMemory[]; candidates: ShowMemory[] },
+  context: PlaceContext,
+  lang: Lang,
+  memberId: string | null,
+): Promise<ShowIdeas> {
+  const system = `You help a family make a slideshow in a private memorial album for ${context.name}.
+${about(context)}
+You get the slideshow's title, its slides in order, and other memories it could use (photos and stories).
+Suggest up to 12 memories to add that make the slideshow fuller and truer to its title: different times of life, different people, strong and tender moments, photos with people before photos without. If the title is about one time, person or place, stay with it.
+Then give an order for all its slides, the current ones and the ones you suggest, that tells the story: mostly by time, opening with a moment that draws people in and ending gently.
+Use only the ids given. Never invent facts or guess who someone is. Write the reasons, the title and the advice in ${LANG_NAME[lang]}.
+${RULES}`;
+  const text = [
+    `Title: ${show.title}`,
+    `Slides now (${show.slides.length}):`,
+    ...show.slides.map(showLine),
+    `Memories it could use (${show.candidates.length}):`,
+    ...show.candidates.map(showLine),
+  ].join("\n");
+  const answer = await generate(db, "show_ideas", { name: "show_ideas", system, parts: [{ type: "text", text }], schema: showIdeasSchema, effort: "low" }, memberId);
+  const inShow = new Set(show.slides.map((memory) => memory.id));
+  const known = new Set(show.candidates.map((memory) => memory.id));
+  const add = answer.add.filter((item) => known.has(item.id) && !inShow.has(item.id)).slice(0, 12);
+  const all = new Set([...inShow, ...add.map((item) => item.id)]);
+  const order = [...new Set(answer.order)].filter((id) => all.has(id));
+  return {
+    add: add.map((item) => ({ id: item.id, why: item.why.trim().slice(0, 200) })),
+    order,
+    title: answer.title.trim().slice(0, 120),
+    advice: answer.advice.trim().slice(0, 400),
+  };
+}

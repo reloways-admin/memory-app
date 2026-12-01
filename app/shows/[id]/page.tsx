@@ -1,22 +1,33 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { isAdmin } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
 import { allPeopleAndPlaces } from "@/lib/memories";
-import { getShow, slideCandidates } from "@/lib/slideshows";
+import { getShow, showAccess, showPeople, slideCandidates } from "@/lib/slideshows";
+import { listMembers } from "@/lib/members";
 import { mediaUrl, pageContext } from "@/lib/page";
 import { ShowEditor } from "@/components/shows/ShowEditor";
+import { aiEnabled } from "@/lib/ai";
 import { ChevronIcon } from "@/components/Icons";
 
-/** The slideshow's editor (its maker and admins); others go straight to playing it. */
+/**
+ * The slideshow's editor, for whoever may change it (lib/slideshows.ts, showAccess); others who
+ * may see it go straight to playing it, and for everyone else it does not exist. Its maker also
+ * decides here who sees it.
+ */
 export default async function ShowPage({ params }: PageProps<"/shows/[id]">) {
   const { id } = await params;
   const { db, viewer, lang, t } = await pageContext();
   const found = await getShow(db, id);
   if (!found) notFound();
-  const canEdit = found.show.createdBy === viewer.id || isAdmin(viewer);
-  if (!canEdit) redirect(`/shows/${id}/play`);
-  const [candidates, options] = await Promise.all([slideCandidates(db), allPeopleAndPlaces(db)]);
+  const access = await showAccess(db, found.show, viewer);
+  if (!access.see) notFound();
+  if (!access.edit) redirect(`/shows/${id}/play`);
+  const [candidates, options, chosen, everyone] = await Promise.all([
+    slideCandidates(db),
+    allPeopleAndPlaces(db),
+    showPeople(db, id),
+    access.owner ? listMembers(db) : Promise.resolve([]),
+  ]);
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
@@ -48,7 +59,17 @@ export default async function ShowPage({ params }: PageProps<"/shows/[id]">) {
           personIds: card.people.map((person) => person.id),
         }))}
         people={options.people.map(({ id: personId, name }) => ({ id: personId, name }))}
-        canDelete={canEdit}
+        canDelete={access.owner}
+        aiOn={aiEnabled()}
+        access={
+          access.owner
+            ? {
+                visibility: found.show.visibility as "private" | "chosen" | "all",
+                chosen,
+                members: everyone.filter((member) => member.id !== viewer.id),
+              }
+            : null
+        }
       />
     </div>
   );

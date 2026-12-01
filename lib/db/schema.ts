@@ -384,10 +384,29 @@ export const slideshows = pgTable("slideshows", {
   showDates: boolean("show_dates").notNull().default(true),
   /** A slow zoom on each photo. */
   motion: boolean("motion").notNull().default(true),
+  /**
+   * Who sees it: "private" (only its maker, while it is being prepared), "chosen" (its maker and the
+   * members in slideshow_people, who may also change it), or "all". A new one starts private.
+   */
+  visibility: text("visibility").notNull().default("private"),
   createdBy: text("created_by").references(() => members.id, { onDelete: "set null" }),
   createdAt: createdAt(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+/** The members a slideshow's maker chose to see it and work on it with them ("chosen"). */
+export const slideshowPeople = pgTable(
+  "slideshow_people",
+  {
+    slideshowId: text("slideshow_id")
+      .notNull()
+      .references(() => slideshows.id, { onDelete: "cascade" }),
+    memberId: text("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.slideshowId, t.memberId] })],
+);
 
 export const slideshowItems = pgTable(
   "slideshow_items",

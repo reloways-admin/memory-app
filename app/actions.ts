@@ -35,6 +35,7 @@ import {
   settings,
   slideshowItems,
   slideshows,
+  slideshowPeople,
 } from "@/lib/db/schema";
 import { dateValue, parseDate, type Lang } from "@/lib/dates";
 import { hashToken, newId, newToken } from "@/lib/ids";
@@ -43,9 +44,10 @@ import { DEFAULT_LANG, LANG_COOKIE } from "@/lib/i18n";
 import { deleteMedia, isSafeMediaPath, readMedia, saveMedia, storageMode } from "@/lib/storage";
 import { dayOf, fetchAlbum, isGoogleAlbumUrl, isGoogleImageUrl, sized } from "@/lib/import/google-album";
 import { parseVideoUrl } from "@/lib/video";
-import { getMemory, getSettings, loadCards } from "@/lib/memories";
+import { getShow, showAccess, slideCandidates } from "@/lib/slideshows";
+import { getMemory, getSettings, loadCards, type MemoryCard } from "@/lib/memories";
 import { buildCorpus } from "@/lib/corpus";
-import { AiError, aiEnabled, askMemories, nameEvents, suggestForPhotos, translateBatch, type PhotoSuggestion } from "@/lib/ai";
+import { AiError, aiEnabled, askMemories, nameEvents, suggestForPhotos, suggestForShow, translateBatch, type PhotoSuggestion, type ShowIdeas, type ShowMemory } from "@/lib/ai";
 import { memoryRefs, personRefs, placeRefs, translateMissing, type TextRef } from "@/lib/translate";
 import { namesLater, translateLater } from "@/lib/translate-run";
 import { nameFor } from "@/lib/names";
@@ -1345,11 +1347,84 @@ export async function setAiProvider(provider: string): Promise<void> {
 
 
 // ---------------------------------------------------------------------------------------------
-// Slideshows: any member makes one; its maker or an admin changes it; everyone can play it.
+// Slideshows: any member makes one, private at first; its maker decides who sees it (only them,
+// members they choose, or everyone) and who may change it (lib/slideshows.ts, showAccess).
 
 async function editableShow(db: Db, viewer: Viewer, id: string): Promise<boolean> {
-  const rows = await db.select({ createdBy: slideshows.createdBy }).from(slideshows).where(eq(slideshows.id, id)).limit(1);
-  return !!rows[0] && (rows[0].createdBy === viewer.id || isAdmin(viewer));
+  const rows = await db
+    .select({ id: slideshows.id, createdBy: slideshows.createdBy, visibility: slideshows.visibility })
+    .from(slideshows)
+    .where(eq(slideshows.id, id))
+    .limit(1);
+  return !!rows[0] && (await showAccess(db, rows[0], viewer)).edit;
+}
+
+/**
+ * Ideas from the AI for a slideshow (lib/ai, suggestForShow): memories to add with a few words why,
+ * an order that tells its story, a title. For whoever may change it; nothing changes until they
+ * take an idea in the editor. The memories go to the AI as their dates, names, words and the short
+ * note of what is visible, never the photos themselves; at most 500, those closest to its slides first.
+ */
+export async function suggestShow(showId: string, lang: Lang): Promise<{ ok: true; ideas: ShowIdeas } | { ok: false; error: string }> {
+  const viewer = await requireMember();
+  if (!aiEnabled()) return { ok: false, error: "off" };
+  if (!isLang(lang)) return { ok: false, error: "invalid" };
+  const db = await getDb();
+  const found = await getShow(db, showId);
+  if (!found || !(await showAccess(db, found.show, viewer)).edit) return { ok: false, error: "invalid" };
+  const asMemory = (card: MemoryCard): ShowMemory => ({
+    id: card.id,
+    kind: card.kind === "story" ? "story" : "photo",
+    date: card.year ? [card.year, card.month, card.day].filter(Boolean).join("-") : null,
+    words: [card.title, card.text].filter(Boolean).join(" · "),
+    people: card.people.map((person) => person.name),
+    place: card.placeName,
+    seen: card.aiNote,
+  });
+  const slides = found.slides.map((slide) => asMemory(slide.card));
+  const inShow = new Set(slides.map((slide) => slide.id));
+  const names = new Set(slides.flatMap((slide) => slide.people));
+  const placesIn = new Set(slides.map((slide) => slide.place).filter(Boolean));
+  const candidates = (await slideCandidates(db))
+    .filter((card) => !inShow.has(card.id))
+    .map(asMemory)
+    .map((memory) => ({ memory, score: memory.people.filter((name) => names.has(name)).length * 2 + (memory.place && placesIn.has(memory.place) ? 1 : 0) + (memory.words ? 1 : 0) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 500)
+    .map((entry) => entry.memory);
+  try {
+    const ideas = await suggestForShow(db, { title: found.show.title, slides, candidates }, await placeContext(db), lang, viewer.id);
+    return { ok: true, ideas };
+  } catch (error) {
+    return { ok: false, error: error instanceof AiError ? error.message : "failed" };
+  }
+}
+
+/** Who sees a slideshow: only its maker, the members they choose, or everyone. Only its maker decides. */
+export async function setShowAccess(input: unknown): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  const parsed = z
+    .object({ id: z.string().max(20), visibility: z.enum(["private", "chosen", "all"]), memberIds: z.array(z.string().max(40)).max(200) })
+    .safeParse(input);
+  if (!parsed.success) return { ok: false };
+  const db = await getDb();
+  const rows = await db
+    .select({ id: slideshows.id, createdBy: slideshows.createdBy, visibility: slideshows.visibility })
+    .from(slideshows)
+    .where(eq(slideshows.id, parsed.data.id))
+    .limit(1);
+  if (!rows[0] || !(await showAccess(db, rows[0], viewer)).owner) return { ok: false };
+  const wanted = parsed.data.memberIds.filter((memberId) => memberId !== viewer.id);
+  const known = wanted.length
+    ? (await db.select({ id: members.id }).from(members).where(and(inArray(members.id, wanted), isNull(members.revokedAt)))).map((row) => row.id)
+    : [];
+  await db.update(slideshows).set({ visibility: parsed.data.visibility, updatedAt: new Date() }).where(eq(slideshows.id, parsed.data.id));
+  await db.delete(slideshowPeople).where(eq(slideshowPeople.slideshowId, parsed.data.id));
+  if (parsed.data.visibility === "chosen" && known.length) {
+    await db.insert(slideshowPeople).values(known.map((memberId) => ({ slideshowId: parsed.data.id, memberId })));
+  }
+  refresh();
+  return { ok: true };
 }
 
 /** A new slideshow, empty or with the given memories (a year, a month, a person). Opens its editor. */

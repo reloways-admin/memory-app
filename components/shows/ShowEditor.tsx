@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { deleteShow, saveShow } from "@/app/actions";
+import { deleteShow, saveShow, suggestShow } from "@/app/actions";
+import type { ShowIdeas } from "@/lib/ai";
+import { ShowAccess } from "./ShowAccess";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { PlayIcon, QuoteIcon } from "../Icons";
@@ -32,6 +34,8 @@ export function ShowEditor({
   candidates,
   people,
   canDelete,
+  access = null,
+  aiOn = false,
 }: {
   lang: Lang;
   show: { id: string; title: string; seconds: number; showWords: boolean; showDates: boolean; motion: boolean };
@@ -39,6 +43,10 @@ export function ShowEditor({
   candidates: Candidate[];
   people: { id: string; name: string }[];
   canDelete: boolean;
+  /** For its maker: who sees it (components/shows/ShowAccess.tsx). */
+  access?: { visibility: "private" | "chosen" | "all"; chosen: string[]; members: { id: string; name: string }[] } | null;
+  /** The AI is on: it may suggest photos to add, an order and a title. */
+  aiOn?: boolean;
 }) {
   const t = MESSAGES[lang];
   const router = useRouter();
@@ -53,6 +61,21 @@ export function ShowEditor({
   const [person, setPerson] = useState<string>("");
   const [dragging, setDragging] = useState<number | null>(null);
   const [state, setState] = useState<"idle" | "saved" | "error">("idle");
+  const [ideas, setIdeas] = useState<ShowIdeas | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [askError, setAskError] = useState(false);
+  const ask = async () => {
+    setAsking(true);
+    setAskError(false);
+    const result = await suggestShow(show.id, lang).catch(() => ({ ok: false as const, error: "failed" }));
+    setAsking(false);
+    if (result.ok) setIdeas(result.ideas);
+    else setAskError(true);
+  };
+  const addIdeas = (ids: string[]) => {
+    setSlides((current) => [...current, ...ids.filter((id) => !current.some((slide) => slide.memoryId === id)).map((memoryId) => ({ memoryId, caption: "" }))]);
+    setState("idle");
+  };
   const [pending, start] = useTransition();
 
   const byId = useMemo(() => new Map(candidates.map((candidate) => [candidate.id, candidate])), [candidates]);
@@ -132,6 +155,106 @@ export function ShowEditor({
           {toggle(t.shows.motion, motion, setMotion)}
         </div>
       </section>
+
+      {access && <ShowAccess lang={lang} showId={show.id} initial={access} />}
+
+      {aiOn && (
+        <section className="rounded-[24px] bg-glow-soft/60 p-5 ring-1 ring-glow/30">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold tracking-tight">{t.shows.ai.title}</h2>
+              <p className="mt-1 max-w-xl text-sm text-soft">{t.shows.ai.help}</p>
+            </div>
+            <button type="button" disabled={asking} onClick={() => void ask()} className="btn-primary rounded-full px-5 py-2 text-sm font-medium disabled:opacity-50">
+              {asking ? t.shows.ai.thinking : ideas ? t.shows.ai.again : t.shows.ai.button}
+            </button>
+          </div>
+          {askError && <p className="mt-3 text-sm text-red-600">{t.common.error}</p>}
+          {ideas && (
+            <div className="mt-4 space-y-4">
+              {ideas.advice && (
+                <p dir="auto" className="text-[15px] leading-relaxed">
+                  {ideas.advice}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                {ideas.title && ideas.title !== title && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTitle(ideas.title);
+                      setState("idle");
+                    }}
+                    className="rounded-full bg-card px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink/40"
+                  >
+                    {t.shows.ai.useTitle(ideas.title)}
+                  </button>
+                )}
+                {ideas.order.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      // The AI's order for what is in the show now; anything it left out stays at the end.
+                      const rank = new Map(ideas.order.map((id, index) => [id, index]));
+                      setSlides((current) => [...current].sort((a, b) => (rank.get(a.memoryId) ?? 1e9) - (rank.get(b.memoryId) ?? 1e9)));
+                      setState("idle");
+                    }}
+                    className="rounded-full bg-card px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink/40"
+                  >
+                    {t.shows.ai.order}
+                  </button>
+                )}
+                {ideas.add.some((item) => !inShow.has(item.id)) && (
+                  <button
+                    type="button"
+                    onClick={() => addIdeas(ideas.add.map((item) => item.id))}
+                    className="rounded-full bg-card px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink/40"
+                  >
+                    {t.shows.ai.addAll(ideas.add.filter((item) => !inShow.has(item.id)).length)}
+                  </button>
+                )}
+              </div>
+              {ideas.add.length === 0 ? (
+                <p className="text-sm text-soft">{t.shows.ai.none}</p>
+              ) : (
+                <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                  {ideas.add.map((item) => {
+                    const card = byId.get(item.id);
+                    if (!card) return null;
+                    const added = inShow.has(item.id);
+                    return (
+                      <li key={item.id} className={`overflow-hidden rounded-[16px] bg-card ring-1 ring-line ${added ? "opacity-60" : ""}`}>
+                        {card.thumb ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={card.thumb} alt="" loading="lazy" className="aspect-[4/3] w-full object-cover" />
+                        ) : (
+                          <p dir="auto" className="line-clamp-4 aspect-[4/3] bg-glow-soft p-3 text-sm">
+                            {card.title || card.text}
+                          </p>
+                        )}
+                        <div className="space-y-2 p-2.5">
+                          <p className="text-[11px] text-faint">{card.date}</p>
+                          <p dir="auto" className="text-[13px] leading-snug">
+                            {item.why}
+                          </p>
+                          <button
+                            type="button"
+                            disabled={added}
+                            onClick={() => addIdeas([item.id])}
+                            className="w-full rounded-full bg-ink py-1.5 text-xs font-semibold text-paper disabled:bg-raised disabled:text-soft"
+                          >
+                            {added ? t.shows.inShow : t.shows.ai.add}
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
+        </section>
+      )}
 
       <section>
         <h2 className="mb-4 flex items-baseline gap-3 text-xl font-semibold tracking-tight">

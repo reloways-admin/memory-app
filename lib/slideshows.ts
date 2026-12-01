@@ -1,6 +1,7 @@
-import { asc, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, inArray, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
-import { members, memories, slideshowItems, slideshows } from "@/lib/db/schema";
+import type { Viewer } from "@/lib/auth";
+import { members, memories, slideshowItems, slideshowPeople, slideshows } from "@/lib/db/schema";
 import { loadCards, type MemoryCard } from "@/lib/memories";
 
 export type ShowRow = {
@@ -11,10 +12,59 @@ export type ShowRow = {
   updatedAt: Date;
   count: number;
   cover: string | null;
+  visibility: string;
 };
 
-/** All slideshows, the newest change first, with their first photo. */
-export async function listShows(db: Db): Promise<ShowRow[]> {
+export type Visibility = "private" | "chosen" | "all";
+
+/**
+ * Who may see a slideshow (lib/db/schema.ts, slideshows.visibility): everyone when it is "all";
+ * otherwise only its maker, and with "chosen" also the members its maker chose. No admin sees a
+ * private one: it is the maker's until they open it.
+ */
+function visibleTo(memberId: string): SQL {
+  return or(
+    eq(slideshows.visibility, "all"),
+    eq(slideshows.createdBy, memberId),
+    and(
+      eq(slideshows.visibility, "chosen"),
+      exists(sql`(select 1 from ${slideshowPeople} where ${slideshowPeople.slideshowId} = ${slideshows.id} and ${slideshowPeople.memberId} = ${memberId})`),
+    ),
+  )!;
+}
+
+/** What a member may do with one slideshow: see it, change it, and (its maker) decide who sees it. */
+export async function showAccess(
+  db: Db,
+  show: { id: string; createdBy: string | null; visibility: string },
+  viewer: Pick<Viewer, "id" | "role">,
+): Promise<{ see: boolean; edit: boolean; owner: boolean }> {
+  const owner = show.createdBy === viewer.id;
+  const admin = viewer.role === "owner" || viewer.role === "admin";
+  let chosen = false;
+  if (!owner && show.visibility === "chosen") {
+    const rows = await db
+      .select({ id: slideshowPeople.memberId })
+      .from(slideshowPeople)
+      .where(and(eq(slideshowPeople.slideshowId, show.id), eq(slideshowPeople.memberId, viewer.id)))
+      .limit(1);
+    chosen = rows.length > 0;
+  }
+  return {
+    see: owner || show.visibility === "all" || chosen,
+    edit: owner || chosen || (show.visibility === "all" && admin) || (!show.createdBy && admin),
+    owner: owner || (!show.createdBy && admin),
+  };
+}
+
+/** The members chosen to see and work on a slideshow. */
+export async function showPeople(db: Db, id: string): Promise<string[]> {
+  const rows = await db.select({ id: slideshowPeople.memberId }).from(slideshowPeople).where(eq(slideshowPeople.slideshowId, id));
+  return rows.map((row) => row.id);
+}
+
+/** The slideshows this member may see, the newest change first, with their first photo. */
+export async function listShows(db: Db, viewer: { id: string }): Promise<ShowRow[]> {
   const rows = await db
     .select({
       id: slideshows.id,
@@ -24,11 +74,13 @@ export async function listShows(db: Db): Promise<ShowRow[]> {
       updatedAt: slideshows.updatedAt,
       count: sql<number>`count(${slideshowItems.memoryId})::int`,
       cover: sql<string | null>`(array_agg(${memories.thumbPath} order by ${slideshowItems.position}) filter (where ${memories.thumbPath} is not null))[1]`,
+      visibility: slideshows.visibility,
     })
     .from(slideshows)
     .leftJoin(members, eq(members.id, slideshows.createdBy))
     .leftJoin(slideshowItems, eq(slideshowItems.slideshowId, slideshows.id))
     .leftJoin(memories, eq(memories.id, slideshowItems.memoryId))
+    .where(visibleTo(viewer.id))
     .groupBy(slideshows.id, members.name)
     .orderBy(desc(slideshows.updatedAt));
   return rows.map((row) => ({ ...row, count: Number(row.count) }));
@@ -58,7 +110,7 @@ export function slideCandidates(db: Db) {
   return loadCards(db, inArray(memories.kind, ["photo", "story"]));
 }
 
-export async function showCount(db: Db): Promise<number> {
-  const rows = await db.select({ n: count() }).from(slideshows);
+export async function showCount(db: Db, viewer: { id: string }): Promise<number> {
+  const rows = await db.select({ n: count() }).from(slideshows).where(visibleTo(viewer.id));
   return Number(rows[0]?.n ?? 0);
 }
