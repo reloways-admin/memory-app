@@ -114,6 +114,10 @@ a copy with no link back here, which can't take updates.)
    - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` for Google sign-in: a Google Cloud OAuth client
      with the return address `https://YOUR-ADDRESS/auth/google/callback`;
    - `APP_URL`, the app's address, used in links and for Google's return.
+   - `GOOGLE_MAPS_API_KEY` for real places from Google: addresses at each photo's point and the
+     place search as you type (Google Cloud: enable "Places API (New)" and "Geocoding API", and
+     restrict the key to them). Without it, OpenStreetMap is used (free, no key). Either way each
+     place opens on Google Maps. `GEO_LOOKUP=off` turns addresses and the place search off.
 5. Open the address, go through `/setup`, then invite people from **Manage**.
 
 The build applies the database migrations itself (`scripts/migrate.ts`).
@@ -152,6 +156,9 @@ version at the top of `updates.json`, with a few lines in he, de and en. A test 
   `ANTHROPIC_API_KEY` nothing leaves your hosting.
 - The AI is told never to identify people from their faces and never to invent facts.
 - Video links play from their own sites (YouTube in its privacy-enhanced mode).
+- To show where a photo was taken, only its camera point is sent to Google Maps (with
+  `GOOGLE_MAPS_API_KEY`) or OpenStreetMap to find the address; words typed in the place box go
+  there too, to find real places. Never a photo.
 - Manage reads this repository's public `updates.json` to know about new versions. Nothing about
   your place is sent with it (`UPDATE_CHECK=off` turns it off).
 

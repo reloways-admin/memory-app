@@ -6,7 +6,8 @@ import { bringGoogleItems, previewGoogleAlbum } from "@/app/actions";
 import { formatDate, parseDate, type Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { DateField, type DateState } from "../DateField";
-import { PeoplePicker, PlacePicker, type Option } from "../PeoplePicker";
+import { PeoplePicker, type Option } from "../PeoplePicker";
+import { NO_PLACE, PlaceField, type PlaceValue } from "../PlaceField";
 
 type Item = {
   id: string;
@@ -47,9 +48,10 @@ export function GoogleAlbumImport({
   const [title, setTitle] = useState<string | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [people, setPeople] = useState(initialPeople);
-  const [places, setPlaces] = useState(initialPlaces);
+  const places = initialPlaces;
   const [personIds, setPersonIds] = useState<string[]>([]);
-  const [placeId, setPlaceId] = useState<string | null>(null);
+  // Where it was: an album place and, when chosen in the search, its exact spot (components/PlaceField.tsx).
+  const [where, setWhere] = useState<PlaceValue>(NO_PLACE);
   const [saving, setSaving] = useState<{ done: number; all: number } | null>(null);
 
   const chosen = items.filter((item) => item.chosen);
@@ -107,7 +109,9 @@ export function GoogleAlbumImport({
           approx: item.date.approx,
         })),
         personIds,
-        placeId,
+        placeId: where.placeId,
+        placeName: where.placeName,
+        spot: where.spot,
       });
       if (!result.ok) {
         setError(t.common.error);
@@ -168,13 +172,7 @@ export function GoogleAlbumImport({
               </div>
               <div>
                 <p className="mb-1.5 text-sm text-soft">{t.edit.place}</p>
-                <PlacePicker
-                  all={places}
-                  value={placeId}
-                  onChange={setPlaceId}
-                  onCreated={(place) => setPlaces((list) => [...list, place])}
-                  labels={{ noPlace: t.edit.noPlace, newPlace: t.edit.newPlace, add: t.edit.addPerson }}
-                />
+                <PlaceField lang={lang} places={places} value={where} onChange={setWhere} />
               </div>
             </div>
           </section>

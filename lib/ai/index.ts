@@ -399,9 +399,9 @@ export async function suggestPlaces(
   if (input.ids.length === 0) return [];
   const system = `You say where photos were taken, for a private family memorial album for ${context.name}, so that photos from the same place come together under one place.
 ${about(context)}
-Each photo is one line, in the order they were taken: [id] when | the camera's location (latitude,longitude) or none | what is seen in it that shows where it is | what it looks like | the family's words | a chat message sent with it.
+Each photo is one line, in the order they were taken: [id] when | the camera's location (latitude,longitude) or none | the address a map service found at that point | what is seen in it that shows where it is | what it looks like | the family's words | a chat message sent with it.
 Use everything you are given:
-- The camera's location is the strongest: name the town or city it is in or right beside. Outside towns, the island, national park, mountain, lake or stretch of coast people would name.
+- The camera's location, with the address found there, is the strongest: name the town or city it is in or right beside (the address says which). Outside towns, the island, national park, mountain, lake or stretch of coast people would name.
 - What is seen in the photo and the family's words confirm the place, and without a location they can name it.
 - A photo without a location taken within a few hours of photos with one, with nothing saying otherwise, is in the same place: basis "nearby".
 - Otherwise give it no place. Never decide from people or faces, and never from a look that could be anywhere (a beach, a forest, a room, a street).

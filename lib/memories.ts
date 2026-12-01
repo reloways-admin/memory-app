@@ -1,3 +1,4 @@
+import type { Spot } from "@/lib/geo-shape";
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Db } from "@/lib/db/client";
@@ -29,6 +30,8 @@ export type MemoryCard = {
   videoUrl: string | null;
   tags: string[];
   aiNote: string | null;
+  /** The exact place: venue, address and its page on Google Maps. */
+  spot: Spot | null;
   lat: number | null;
   lng: number | null;
   placeId: string | null;
@@ -83,6 +86,7 @@ export async function loadCards(
       videoUrl: memories.videoUrl,
       tags: memories.tags,
       aiNote: memories.aiNote,
+      spot: memories.spot,
       lat: memories.lat,
       lng: memories.lng,
       placeId: memories.placeId,

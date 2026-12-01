@@ -4,7 +4,7 @@ import type { TimeItem } from "@/lib/time-item";
 
 const lena = { id: "memlena001", name: "Lena", face: null };
 const nina = { id: "memnina001", name: "Nina", face: null };
-const sylt = { name: "Sylt", maps: "https://www.google.com/maps/search/?api=1&query=Sylt" };
+const sylt = { name: "Sylt", maps: "https://www.google.com/maps/search/?api=1&query=Sylt", exact: null };
 
 function photo(id: string, date: string, extra: Partial<TimeItem> = {}): TimeItem {
   const [year, month, day] = date.split("-").map(Number);

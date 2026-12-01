@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useTransition } from "react";
+import { useDraft } from "@/lib/use-draft";
 import { addNote } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
@@ -9,7 +10,7 @@ import { Avatar } from "./Avatar";
 /** Writing on the wall: one card, with my photo and name beside the button, as it will appear. */
 export function WallComposer({ lang, me }: { lang: Lang; me: { name: string; face: string | null } }) {
   const t = MESSAGES[lang];
-  const [text, setText] = useState("");
+  const [text, setText, clearText] = useDraft("wall", "");
   const [pending, start] = useTransition();
   return (
     <form
@@ -19,7 +20,7 @@ export function WallComposer({ lang, me }: { lang: Lang; me: { name: string; fac
         if (!value) return;
         start(async () => {
           const result = await addNote(value);
-          if (result.ok) setText("");
+          if (result.ok) clearText();
         });
       }}
       className="rounded-[20px] bg-card p-3 ring-1 ring-line focus-within:ring-ink/40"

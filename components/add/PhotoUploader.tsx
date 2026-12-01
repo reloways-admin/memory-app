@@ -8,7 +8,8 @@ import { formatDate, parseDate, type Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { DateField, type DateState } from "../DateField";
 import { AskIcon, CameraIcon } from "../Icons";
-import { PeoplePicker, PlacePicker, type Option } from "../PeoplePicker";
+import { PeoplePicker, type Option } from "../PeoplePicker";
+import { NO_PLACE, PlaceField, type PlaceValue } from "../PlaceField";
 import { blobToBase64, preparePhoto, uploadFile, type PreparedPhoto } from "./photo-files";
 
 type Item = {
@@ -48,9 +49,10 @@ export function PhotoUploader({
   const input = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [people, setPeople] = useState(initialPeople);
-  const [places, setPlaces] = useState(initialPlaces);
+  const places = initialPlaces;
   const [personIds, setPersonIds] = useState<string[]>([]);
-  const [placeId, setPlaceId] = useState<string | null>(null);
+  // Where it was: an album place and, when chosen in the search, its exact spot (components/PlaceField.tsx).
+  const [where, setWhere] = useState<PlaceValue>(NO_PLACE);
   const [sharedDate, setSharedDate] = useState<DateState>(NONE);
   const [saving, setSaving] = useState<{ done: number; all: number } | null>(null);
   const [ai, setAi] = useState<"idle" | "working" | "failed">("idle");
@@ -179,7 +181,7 @@ export function PhotoUploader({
       }
       // Saved in groups, so one bad photo doesn't hold up the rest for long.
       for (let start = 0; start < done.length; start += 20) {
-        const result = await createPhotoMemories({ items: done.slice(start, start + 20), personIds, placeId });
+        const result = await createPhotoMemories({ items: done.slice(start, start + 20), personIds, placeId: where.placeId, placeName: where.placeName, spot: where.spot });
         if (!result.ok) throw new Error("save");
       }
       // Off to where they now live: their month, if they share one.
@@ -260,13 +262,7 @@ export function PhotoUploader({
               <div className="space-y-6">
                 <div>
                   <p className="mb-1.5 text-sm text-soft">{t.edit.place}</p>
-                  <PlacePicker
-                    all={places}
-                    value={placeId}
-                    onChange={setPlaceId}
-                    onCreated={(place) => setPlaces((list) => [...list, place])}
-                    labels={{ noPlace: t.edit.noPlace, newPlace: t.edit.newPlace, add: t.edit.addPerson }}
-                  />
+                  <PlaceField lang={lang} places={places} value={where} onChange={setWhere} />
                 </div>
                 {undated.length > 0 && (
                   <div>

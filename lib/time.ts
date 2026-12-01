@@ -9,6 +9,7 @@ import { isLang } from "@/lib/i18n/messages";
 import { getSettings, loadCards } from "@/lib/memories";
 import { maybeTranslated, mediaUrl } from "@/lib/page";
 import { googleMapsUrl } from "@/lib/maps";
+import { spotLabel } from "@/lib/geo-shape";
 import { parseVideoUrl } from "@/lib/video";
 import { findEvents, keptTitle } from "@/lib/events";
 import type { EventTitle, TimeItem, TimeLevel } from "@/lib/time-item";
@@ -61,9 +62,14 @@ export async function timeItems(db: Db, lang: Lang): Promise<{ items: TimeItem[]
       video: card.kind === "video" ? mediaUrl(card.videoPath) : null,
       ratio: card.width && card.height ? card.width / card.height : card.kind === "video" ? 16 / 9 : 1,
       people: card.people,
-      place: card.placeName
-        ? { name: card.placeName, maps: googleMapsUrl({ lat: card.lat, lng: card.lng, name: card.placeOriginal ?? card.placeName }) }
-        : null,
+      place:
+        card.placeName || card.spot
+          ? {
+              name: card.placeName ?? card.spot?.city ?? card.spot?.name ?? spotLabel(card.spot!),
+              maps: card.spot?.url ?? googleMapsUrl({ lat: card.lat, lng: card.lng, name: card.placeOriginal ?? card.placeName ?? "" }),
+              exact: card.spot ? spotLabel(card.spot) : null,
+            }
+          : null,
       author: card.authorId && card.authorName ? { id: card.authorId, name: card.authorName, face: card.authorFace } : null,
       hearts: heartsOf.get(card.id) ?? [],
       comments: card.comments,

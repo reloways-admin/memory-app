@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { formatDate, parseDate, type Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { LivePhoto } from "@/components/LivePhoto";
 import type { InboxItem } from "./InboxReview";
+import { spotLabel } from "@/lib/geo-shape";
+import { DateField, type DateState } from "@/components/DateField";
+import { SpotPicker, type SpotChoice } from "@/components/SpotPicker";
 
 /**
  * One waiting photo or video at full size, to decide quickly: ✓ keep or ✗ leave out, and on to
@@ -24,6 +27,9 @@ export function ReviewViewer({
   onClose,
   wordsOf,
   onWords,
+  places,
+  onPlace,
+  onDate,
 }: {
   lang: Lang;
   list: InboxItem[];
@@ -35,14 +41,30 @@ export function ReviewViewer({
   /** The words as they stand now (the person's edit, else the suggestion), and a change to them. */
   wordsOf: (item: InboxItem) => string;
   onWords: (id: string, words: string) => void;
+  /** The album's places, and changing this photo's place or date (as on its card). */
+  places: string[];
+  onPlace: (id: string, choice: SpotChoice | null) => void;
+  onDate: (id: string, input: { date: string | null; approx: boolean }) => void;
 }) {
   const t = MESSAGES[lang];
   const m = t.import;
   const item = list[index];
   const rtl = lang === "he";
   const swipe = useRef<{ x: number; y: number } | null>(null);
+  // Changing the date or the place here, in a small light panel under the photo.
+  const [editing, setEditing] = useState<null | "date" | "place">(null);
+  const [draft, setDraft] = useState<DateState>({ precision: "year", value: "", approx: false });
+  const dateLabels = { exact: t.edit.exact, month: t.edit.month, year: t.edit.year, around: t.edit.around, noDate: t.edit.noDate };
+  const draftReady =
+    draft.precision === "none" ||
+    (draft.precision === "year" && /^\d{4}$/.test(draft.value)) ||
+    (draft.precision === "month" && /^\d{4}-\d{2}$/.test(draft.value)) ||
+    (draft.precision === "day" && /^\d{4}-\d{2}-\d{2}$/.test(draft.value));
   const closeRef = useRef<HTMLButtonElement>(null);
-  const go = (step: number) => onMove(Math.max(0, Math.min(list.length - 1, index + step)));
+  const go = (step: number) => {
+    setEditing(null);
+    onMove(Math.max(0, Math.min(list.length - 1, index + step)));
+  };
   const decide = (keep: boolean) => {
     if (!item) return;
     onChoose(item.id, keep);
@@ -122,20 +144,97 @@ export function ReviewViewer({
       </div>
       <div className="mx-auto w-full max-w-2xl px-4">
         <p className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-sm text-white/75">
-          <span>{date}</span>
-          {item.place && (
-            <span className="inline-flex items-center gap-1">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" />
-                <circle cx="12" cy="10" r="2.3" />
-              </svg>
-              <bdi>{item.place}</bdi>
-              {item.placeBasis === "seen" || item.placeBasis === "nearby" ? <span className="text-white/50">· {m.placeBy[item.placeBasis]}</span> : null}
-            </span>
+          <button
+            type="button"
+            onClick={() => {
+              const value = item.date ?? "";
+              setDraft({ precision: value.length === 10 ? "day" : value.length === 7 ? "month" : value.length === 4 ? "year" : "none", value, approx: item.approx });
+              setEditing(editing === "date" ? null : "date");
+            }}
+            title={m.changeDate}
+            className="rounded-full px-2 py-0.5 underline decoration-white/30 underline-offset-2 hover:bg-white/10 hover:text-white"
+          >
+            {date} ✎
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditing(editing === "place" ? null : "place")}
+            title={m.changePlace}
+            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 underline decoration-white/30 underline-offset-2 hover:bg-white/10 hover:text-white"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" />
+              <circle cx="12" cy="10" r="2.3" />
+            </svg>
+            <bdi>{item.place ?? m.noPlace}</bdi>
+            {item.place && (item.placeBasis === "seen" || item.placeBasis === "nearby") ? <span className="text-white/50">· {m.placeBy[item.placeBasis]}</span> : null}
+            <span aria-hidden="true">✎</span>
+          </button>
+          {item.spot && (
+            <a href={item.spot.url} target="_blank" rel="noopener noreferrer" title={m.openSpot} className="max-w-full truncate text-white/70 underline decoration-white/30 underline-offset-2 hover:text-white">
+              <bdi>{spotLabel(item.spot)}</bdi> ↗
+            </a>
           )}
           {note && <span className="text-[#f2c94c]">{note}</span>}
           {similar && <span className="text-white/50">{similar}</span>}
         </p>
+        {editing && (
+          <div className="mx-auto mt-2 w-full max-w-md rounded-2xl bg-paper p-3 text-ink shadow-[var(--shadow-lift)]">
+            {editing === "date" ? (
+              <div className="space-y-2">
+                <DateField state={draft} onChange={setDraft} labels={dateLabels} compact />
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={!draftReady}
+                    onClick={() => {
+                      onDate(item.id, { date: draft.precision === "none" ? null : draft.value, approx: draft.approx });
+                      setEditing(null);
+                    }}
+                    className="btn-primary rounded-full px-4 py-1.5 text-xs font-medium disabled:opacity-40"
+                  >
+                    {m.applyDate}
+                  </button>
+                  <button type="button" onClick={() => setEditing(null)} className="text-xs text-soft hover:text-ink">
+                    {m.cancel}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <SpotPicker
+                  lang={lang}
+                  up
+                  known={places}
+                  initial={item.place ?? ""}
+                  autoFocus
+                  onPick={(choice) => {
+                    onPlace(item.id, choice);
+                    setEditing(null);
+                  }}
+                  onCancel={() => setEditing(null)}
+                />
+                <div className="flex items-center gap-3">
+                  {(item.place || item.spot) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onPlace(item.id, null);
+                        setEditing(null);
+                      }}
+                      className="text-xs text-soft hover:text-ink"
+                    >
+                      {m.noPlace}
+                    </button>
+                  )}
+                  <button type="button" onClick={() => setEditing(null)} className="text-xs text-soft hover:text-ink">
+                    {m.cancel}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
         <textarea
           dir="auto"
           rows={2}

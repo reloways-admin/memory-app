@@ -1319,10 +1319,15 @@ function Sheet({
           </div>
         )}
         {item.place && (
-          <a href={item.place.maps} target="_blank" rel="noopener noreferrer" className="mt-4 flex items-center gap-2 text-sm">
-            <PlaceIcon size={16} className="text-soft" />
-            <bdi className="font-medium">{item.place.name}</bdi>
-            <span className="text-soft underline underline-offset-2">{t.time.maps}</span>
+          <a href={item.place.maps} target="_blank" rel="noopener noreferrer" className="mt-4 flex items-start gap-2 text-sm">
+            <PlaceIcon size={16} className="mt-0.5 shrink-0 text-soft" />
+            <span className="min-w-0">
+              <span className="flex flex-wrap items-baseline gap-x-2">
+                <bdi className="font-medium">{item.place.name}</bdi>
+                <span className="text-soft underline underline-offset-2">{t.time.maps}</span>
+              </span>
+              {item.place.exact && <bdi className="block text-xs text-soft">{item.place.exact}</bdi>}
+            </span>
           </a>
         )}
         {item.author && (

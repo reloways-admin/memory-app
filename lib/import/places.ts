@@ -21,6 +21,8 @@ export type PlaceClue = {
   looks: string | null;
   words: string;
   chat: string | null;
+  /** The address at the camera's point, from a map service (lib/geo.ts), when there is one. */
+  address?: string | null;
 };
 
 /** For comparing names: no case, no accents, single spaces. */
@@ -51,6 +53,7 @@ export function clueLine(clue: PlaceClue): string {
   if (clue.reprint) parts.push("a photo of a printed photo: its camera location is not the memory's, use only what is seen");
   else if (clue.lat !== null && clue.lng !== null) parts.push(`location ${clue.lat.toFixed(5)},${clue.lng.toFixed(5)}`);
   else parts.push("no location");
+  if (clue.address && !clue.reprint) parts.push(`address: ${clip(clue.address, 160)}`);
   if (clue.video) parts.push("video");
   if (clue.seen) parts.push(`seen in it: ${clip(clue.seen, 120)}`);
   if (clue.looks) parts.push(`looks like: ${clip(clue.looks, 200)}`);

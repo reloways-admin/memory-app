@@ -2,12 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { useDraft } from "@/lib/use-draft";
 import { createStoryOrVideo } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { parseVideoUrl } from "@/lib/video";
 import { DateField, type DateState } from "../DateField";
-import { PeoplePicker, PlacePicker, type Option } from "../PeoplePicker";
+import { PeoplePicker, type Option } from "../PeoplePicker";
+import { NO_PLACE, PlaceField, type PlaceValue } from "../PlaceField";
 
 /** A story (words only), or a video that stays on YouTube, Vimeo or Drive and plays here. */
 export function StoryForm({
@@ -23,14 +25,16 @@ export function StoryForm({
 }) {
   const t = MESSAGES[lang];
   const router = useRouter();
-  const [title, setTitle] = useState("");
-  const [text, setText] = useState("");
-  const [videoUrl, setVideoUrl] = useState("");
+  // Kept on this device while writing, until it is saved (lib/use-draft.ts).
+  const [title, setTitle, clearTitle] = useDraft(`${kind}:title`, "");
+  const [text, setText, clearText] = useDraft(`${kind}:text`, "");
+  const [videoUrl, setVideoUrl, clearVideo] = useDraft(`${kind}:video`, "");
   const [date, setDate] = useState<DateState>({ precision: "none", value: "", approx: false });
   const [personIds, setPersonIds] = useState<string[]>([]);
-  const [placeId, setPlaceId] = useState<string | null>(null);
+  // Where it was: an album place and, when chosen in the search, its exact spot (components/PlaceField.tsx).
+  const [where, setWhere] = useState<PlaceValue>(NO_PLACE);
   const [people, setPeople] = useState(initialPeople);
-  const [places, setPlaces] = useState(initialPlaces);
+  const places = initialPlaces;
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const video = kind === "video" ? parseVideoUrl(videoUrl) : null;
@@ -49,9 +53,14 @@ export function StoryForm({
             date: date.precision === "none" ? null : date.value,
             approx: date.approx,
             personIds,
-            placeId,
+            placeId: where.placeId,
+            placeName: where.placeName,
+            spot: where.spot,
           });
           if (result.ok) {
+            clearTitle();
+            clearText();
+            clearVideo();
             router.push(`/m/${result.id}`);
             router.refresh();
           } else setError(result.error === "video" ? t.add.videoBad : t.common.error);
@@ -124,13 +133,7 @@ export function StoryForm({
         </fieldset>
         <fieldset>
           <legend className="mb-1.5 text-sm text-soft">{t.edit.place}</legend>
-          <PlacePicker
-            all={places}
-            value={placeId}
-            onChange={setPlaceId}
-            onCreated={(place) => setPlaces((list) => [...list, place])}
-            labels={{ noPlace: t.edit.noPlace, newPlace: t.edit.newPlace, add: t.edit.addPerson }}
-          />
+          <PlaceField lang={lang} places={places} value={where} onChange={setWhere} />
         </fieldset>
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}

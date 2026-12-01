@@ -59,12 +59,14 @@ export default async function InboxPage() {
     cameraDay: row.takenAt ? row.takenAt.toISOString().slice(0, 10) : null,
     place: row.place ? row.placeNames?.[lang] || row.place : null,
     placeBasis: (row.placeBasis as InboxItem["placeBasis"]) ?? null,
+    spot: row.spot ?? null,
+    chosen: row.chosen,
   }));
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
       <TitleRow title={t.import.reviewTitle} back={{ href: "/import", label: t.common.back }} />
       <p className="mt-3 max-w-2xl text-soft">{t.import.reviewIntro}</p>
-      <InboxReview lang={lang} items={items} unsorted={counts.unsorted} unplaced={counts.unplaced} placeOptions={placeOptions} aiOn={aiEnabled()} />
+      <InboxReview lang={lang} items={items} unsorted={counts.unsorted} unplaced={counts.unplaced} unspotted={counts.unspotted} placeOptions={placeOptions} aiOn={aiEnabled()} />
     </div>
   );
 }

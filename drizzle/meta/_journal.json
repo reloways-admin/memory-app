@@ -176,6 +176,20 @@
       "when": 1796138925722,
       "tag": "0024_inbox_places",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796141590840,
+      "tag": "0025_exact_places",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796141712591,
+      "tag": "0026_inbox_chosen",
+      "breakpoints": true
     }
   ]
 }

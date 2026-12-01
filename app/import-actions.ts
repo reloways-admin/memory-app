@@ -15,6 +15,8 @@ import { AiError, aiEnabled, sortImportedPhotos, suggestPlaces } from "@/lib/ai"
 import { byTime, clueLine, findPlace, knownLine, type KnownPlace, type PlaceClue, type PlaceNames } from "@/lib/import/places";
 import { namesLater } from "@/lib/translate-run";
 import { newId } from "@/lib/ids";
+import { geoProvider, spotAt, spotsLater } from "@/lib/geo";
+import { spotLabel, spotSchema } from "@/lib/geo-shape";
 import { memoryRefs } from "@/lib/translate";
 import { translateLater } from "@/lib/translate-run";
 
@@ -102,7 +104,7 @@ export async function addToInbox(items: unknown): Promise<{ ok: boolean }> {
   return { ok: true };
 }
 
-export async function inboxCounts(): Promise<{ waiting: number; unsorted: number; unplaced: number }> {
+export async function inboxCounts(): Promise<{ waiting: number; unsorted: number; unplaced: number; unspotted: number }> {
   const viewer = await requireMember();
   const db = await getDb();
   const rows = await db
@@ -110,10 +112,14 @@ export async function inboxCounts(): Promise<{ waiting: number; unsorted: number
       waiting: sql<number>`count(*)::int`,
       unsorted: sql<number>`count(*) filter (where not ${inbox.aiDone})::int`,
       unplaced: sql<number>`count(*) filter (where ${inbox.aiDone} and not ${inbox.placeDone})::int`,
+      // Addresses wait for the AI's look (to skip photos of photos) only when there is an AI.
+      unspotted: aiEnabled()
+        ? sql<number>`count(*) filter (where ${inbox.aiDone} and not ${inbox.spotDone})::int`
+        : sql<number>`count(*) filter (where not ${inbox.spotDone})::int`,
     })
     .from(inbox)
     .where(eq(inbox.ownerId, viewer.id));
-  return { waiting: rows[0]?.waiting ?? 0, unsorted: rows[0]?.unsorted ?? 0, unplaced: rows[0]?.unplaced ?? 0 };
+  return { waiting: rows[0]?.waiting ?? 0, unsorted: rows[0]?.unsorted ?? 0, unplaced: rows[0]?.unplaced ?? 0, unspotted: rows[0]?.unspotted ?? 0 };
 }
 
 async function base64Of(file: string): Promise<string | null> {
@@ -170,24 +176,28 @@ export async function sortNextInbox(lang: Lang): Promise<{ ok: true; sorted: num
       const answer = sorted.find((item) => item.index === index);
       // A photo of a photo loses the day it was photographed again (lib/import/sorted-date.ts).
       const dated = sortedDate(row, answer);
+      // What the person wrote or set while the AI was looking wins: the AI's words only fill an
+      // empty box, and its date only a date the person hasn't set, as they stand at this moment.
+      const aiWords = answer?.words ?? "";
       await db
         .update(inbox)
         .set({
           aiDone: true,
-          words: row.words || answer?.words || "",
+          words: sql`case when ${inbox.words} = '' then ${aiWords} else ${inbox.words} end`,
           tags: answer?.keywords ?? row.tags,
           aiNote: answer?.description || row.aiNote,
           flag: row.flag ?? (answer && answer.kind !== "memory" ? answer.kind : null),
           care: answer?.care ?? row.care,
           careReason: answer?.care ? answer.careReason || null : row.careReason,
-          date: dated.date,
-          approx: dated.approx,
-          dateSource: dated.dateSource,
           reprint: dated.reprint,
           quality: answer?.quality ?? row.quality,
           seenPlace: answer?.seenPlace ?? row.seenPlace,
         })
         .where(eq(inbox.id, row.id));
+      await db
+        .update(inbox)
+        .set({ date: dated.date, approx: dated.approx, dateSource: dated.dateSource })
+        .where(and(eq(inbox.id, row.id), sql`${inbox.dateSource} is distinct from 'person'`));
     }
   } catch (error) {
     return { ok: false, error: error instanceof AiError ? error.message : "failed" };
@@ -215,6 +225,40 @@ async function knownPlaces(db: Awaited<ReturnType<typeof getDb>>): Promise<(Know
 }
 
 /**
+ * The exact address at each photo's camera point (a venue when there is one, and its page on
+ * Google Maps), once the AI has looked at them all (so a photo of a printed photo is known and
+ * skipped). A map service answers: Google with a key, else OpenStreetMap (one question a second,
+ * so about 20 photos per call); a spot already asked for is not asked again (lib/geo.ts).
+ */
+export async function spotNextInbox(): Promise<{ ok: true; spotted: number; left: number } | { ok: false; error: string }> {
+  const viewer = await requireMember();
+  const db = await getDb();
+  const mine = eq(inbox.ownerId, viewer.id);
+  if (aiEnabled()) {
+    const unsorted = await db.select({ n: sql<number>`count(*)::int` }).from(inbox).where(and(mine, eq(inbox.aiDone, false)));
+    if ((unsorted[0]?.n ?? 0) > 0) return { ok: true, spotted: 0, left: 0 };
+  }
+  // Nothing to ask for: no point, a photo of a photo, or no map service.
+  const nothing = geoProvider()
+    ? sql`(${inbox.lat} is null or ${inbox.lng} is null or ${inbox.reprint})`
+    : sql`true`;
+  await db.update(inbox).set({ spotDone: true }).where(and(mine, eq(inbox.spotDone, false), nothing));
+  const batch = await db
+    .select({ id: inbox.id, lat: inbox.lat, lng: inbox.lng })
+    .from(inbox)
+    .where(and(mine, eq(inbox.spotDone, false)))
+    .orderBy(inbox.createdAt)
+    .limit(geoProvider() === "google" ? 60 : 20);
+  for (const row of batch) {
+    const spot = row.lat !== null && row.lng !== null ? await spotAt(db, row.lat, row.lng) : null;
+    await db.update(inbox).set({ spot, spotDone: true }).where(eq(inbox.id, row.id));
+  }
+  const left = await db.select({ n: sql<number>`count(*)::int` }).from(inbox).where(and(mine, eq(inbox.spotDone, false)));
+  if (batch.length) revalidatePath("/inbox");
+  return { ok: true, spotted: batch.length, left: left[0]?.n ?? 0 };
+}
+
+/**
  * The AI says where the next photos of mine were taken (after it has looked at them all), from
  * everything known about each: the camera's location, what it saw in the photo, its words, and
  * photos taken close in time. Text only. The places it suggests are only names until published.
@@ -224,8 +268,9 @@ export async function placeNextInbox(): Promise<{ ok: true; placed: number; left
   const db = await getDb();
   const mine = eq(inbox.ownerId, viewer.id);
   // Only once the AI has looked at every photo of mine, so photos close in time come in one go.
-  const unsorted = await db.select({ n: sql<number>`count(*)::int` }).from(inbox).where(and(mine, eq(inbox.aiDone, false)));
-  if ((unsorted[0]?.n ?? 0) > 0) return { ok: true, placed: 0, left: 0 };
+  // Only once the AI has looked at every photo, and the addresses are in, so it gets them too.
+  const waiting = await db.select({ n: sql<number>`count(*)::int` }).from(inbox).where(and(mine, sql`(not ${inbox.aiDone} or not ${inbox.spotDone})`));
+  if ((waiting[0]?.n ?? 0) > 0) return { ok: true, placed: 0, left: 0 };
   const batch = await db
     .select()
     .from(inbox)
@@ -259,6 +304,7 @@ export async function placeNextInbox(): Promise<{ ok: true; placed: number; left
       looks: row.aiNote,
       words: row.words,
       chat: row.chatText,
+      address: row.spot ? spotLabel(row.spot) : null,
     })),
   );
   try {
@@ -293,12 +339,15 @@ export async function placeNextInbox(): Promise<{ ok: true; placed: number; left
 }
 
 /** The place for photos of mine, set (or taken away) by me: it replaces the AI's suggestion. */
-export async function placeInbox(ids: unknown, name: unknown): Promise<{ ok: true; count: number } | { ok: false }> {
+export async function placeInbox(ids: unknown, name: unknown, chosen: unknown = undefined): Promise<{ ok: true; count: number } | { ok: false }> {
   const viewer = await requireMember();
   const parsedIds = z.array(z.string().regex(ID)).min(1).max(500).safeParse(ids);
   const parsedName = z.string().max(120).nullable().safeParse(name);
-  if (!parsedIds.success || !parsedName.success) return { ok: false };
-  const clean = parsedName.data?.replace(/\s+/g, " ").trim() || null;
+  // A real place chosen in the search: its exact spot comes along, and its town is the place.
+  const parsedSpot = spotSchema.nullable().optional().safeParse(chosen);
+  if (!parsedIds.success || !parsedName.success || !parsedSpot.success) return { ok: false };
+  const spot = parsedSpot.data;
+  const clean = (parsedName.data?.replace(/\s+/g, " ").trim() || spot?.city || spot?.name || null)?.slice(0, 120) ?? null;
   const db = await getDb();
   // The album's places first, then places already suggested for my photos: one place, one name.
   const suggested = clean
@@ -319,11 +368,34 @@ export async function placeInbox(ids: unknown, name: unknown): Promise<{ ok: tru
       placeNames: same?.names && Object.keys(same.names).length ? same.names : null,
       placeBasis: clean ? "person" : null,
       placeDone: true,
+      // Chosen in the search: that spot. No place at all: no spot either. Typed only: the camera's spot stays.
+      ...(spot ? { spot, spotDone: true } : clean === null ? { spot: null, spotDone: true } : {}),
     })
     .where(and(eq(inbox.ownerId, viewer.id), inArray(inbox.id, parsedIds.data)))
     .returning({ id: inbox.id });
   revalidatePath("/inbox");
   return { ok: true, count: rows.length };
+}
+
+/** The words under one of my waiting photos, saved as they are typed, so nothing is lost before publishing. */
+export async function wordsInbox(id: unknown, words: unknown): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  const parsed = z.object({ id: z.string().regex(ID), words: z.string().max(4000) }).safeParse({ id, words });
+  if (!parsed.success) return { ok: false };
+  const db = await getDb();
+  await db.update(inbox).set({ words: parsed.data.words }).where(and(eq(inbox.ownerId, viewer.id), eq(inbox.id, parsed.data.id)));
+  return { ok: true };
+}
+
+/** My ✓ or ✗ on waiting photos (null: back to as the AI left them), kept until they are published. */
+export async function chooseInbox(ids: unknown, chosen: unknown): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  const parsedIds = z.array(z.string().regex(ID)).min(1).max(500).safeParse(ids);
+  const parsedChoice = z.boolean().nullable().safeParse(chosen);
+  if (!parsedIds.success || !parsedChoice.success) return { ok: false };
+  const db = await getDb();
+  await db.update(inbox).set({ chosen: parsedChoice.data }).where(and(eq(inbox.ownerId, viewer.id), inArray(inbox.id, parsedIds.data)));
+  return { ok: true };
 }
 
 /** My waiting photos, newest import first, for the "To review" page. */
@@ -440,6 +512,7 @@ export async function publishInbox(ids: unknown, changes: unknown = {}): Promise
       aiNote: row.aiNote,
       phash: row.phash,
       placeId,
+      spot: row.spot,
       authorId: viewer.id,
     });
     // People chosen when bringing them in (a shared album), if they are still here.
@@ -450,6 +523,7 @@ export async function publishInbox(ids: unknown, changes: unknown = {}): Promise
     await db.delete(inbox).where(eq(inbox.id, row.id));
   }
   translateLater(rows.flatMap((row) => memoryRefs(row.id)), viewer.id);
+  spotsLater(rows.filter((row) => !row.spot && !row.reprint).map((row) => row.id));
   // A new place without its names in every language gets them in the background.
   if (madePlace) namesLater(viewer.id);
   revalidatePath("/", "layout");

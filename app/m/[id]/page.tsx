@@ -17,6 +17,7 @@ import { BackButton } from "@/components/BackButton";
 import { Avatar } from "@/components/Avatar";
 import { faceUrl } from "@/lib/face";
 import { googleMapsUrl } from "@/lib/maps";
+import { spotLabel } from "@/lib/geo-shape";
 import { keptTranslations } from "@/lib/translate-run";
 import type { TextRef } from "@/lib/translate";
 
@@ -160,12 +161,24 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
                     <bdi>{card.placeName}</bdi>
                   </Link>
                   <a
-                    href={googleMapsUrl({ lat: card.lat, lng: card.lng, name: card.placeOriginal ?? card.placeName })}
+                    href={card.spot?.url ?? googleMapsUrl({ lat: card.lat, lng: card.lng, name: card.placeOriginal ?? card.placeName })}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-xs text-faint underline-offset-2 hover:text-ink hover:underline"
                   >
                     {t.places.map}
+                  </a>
+                </dd>
+              </div>
+            )}
+            {card.spot && (
+              <div>
+                <dt className="sr-only">{t.spot.label}</dt>
+                <dd>
+                  <a href={card.spot.url} target="_blank" rel="noopener noreferrer" title={t.spot.open} className="inline-flex items-start gap-1.5 text-sm text-soft underline decoration-line underline-offset-2 hover:text-ink">
+                    {!(card.placeName && card.placeId) && <PlaceIcon size={16} />}
+                    <bdi>{spotLabel(card.spot)}</bdi>
+                    <span aria-hidden="true">↗</span>
                   </a>
                 </dd>
               </div>

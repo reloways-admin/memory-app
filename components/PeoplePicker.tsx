@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { createPerson, createPlace } from "@/app/actions";
+import { createPerson } from "@/app/actions";
 
 export type Option = { id: string; name: string };
 
@@ -97,66 +97,3 @@ export function PeoplePicker({
   );
 }
 
-/** Where: one known place, or a new one. */
-export function PlacePicker({
-  all,
-  value,
-  onChange,
-  onCreated,
-  labels,
-}: {
-  all: Option[];
-  value: string | null;
-  onChange: (id: string | null) => void;
-  onCreated: (place: Option) => void;
-  labels: { noPlace: string; newPlace: string; add: string };
-}) {
-  const [name, setName] = useState("");
-  const [pending, start] = useTransition();
-  return (
-    <div className="space-y-2">
-      {all.length > 0 && (
-        <select value={value ?? ""} onChange={(event) => onChange(event.target.value || null)} className="field">
-          <option value="">{labels.noPlace}</option>
-          {all.map((place) => (
-            <option key={place.id} value={place.id}>
-              {place.name}
-            </option>
-          ))}
-        </select>
-      )}
-      <div className="flex gap-2">
-        <input
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              (event.currentTarget.nextElementSibling as HTMLButtonElement | null)?.click();
-            }
-          }}
-          placeholder={labels.newPlace}
-          maxLength={120}
-          className="field"
-        />
-        <button
-          type="button"
-          disabled={pending || !name.trim()}
-          onClick={() =>
-            start(async () => {
-              const place = await createPlace(name);
-              if (place) {
-                onCreated(place);
-                onChange(place.id);
-                setName("");
-              }
-            })
-          }
-          className="shrink-0 rounded-full border border-line px-4 text-sm disabled:opacity-40"
-        >
-          {labels.add}
-        </button>
-      </div>
-    </div>
-  );
-}

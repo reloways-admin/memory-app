@@ -24,7 +24,8 @@ export type TimeItem = {
   /** Width over height. */
   ratio: number;
   people: { id: string; name: string }[];
-  place: { name: string; maps: string } | null;
+  /** The album place (or the exact spot's town), its link to Google Maps, and the exact spot's words. */
+  place: { name: string; maps: string; exact: string | null } | null;
   author: { id: string; name: string; face: string | null } | null;
   hearts: { id: string; name: string }[];
   comments: number;

@@ -49,6 +49,9 @@ import { getMemory, getSettings, loadCards, type MemoryCard } from "@/lib/memori
 import { buildCorpus } from "@/lib/corpus";
 import { AiError, aiEnabled, askMemories, nameEvents, suggestForPhotos, suggestForShow, translateBatch, type PhotoSuggestion, type ShowIdeas, type ShowMemory } from "@/lib/ai";
 import { memoryRefs, personRefs, placeRefs, translateMissing, type TextRef } from "@/lib/translate";
+import { spotSchema, type Spot } from "@/lib/geo-shape";
+import { spotsLater } from "@/lib/geo";
+import { findPlace } from "@/lib/import/places";
 import { namesLater, translateLater } from "@/lib/translate-run";
 import { nameFor } from "@/lib/names";
 import { cardForInvitee, isUnclaimed } from "@/lib/my-card";
@@ -207,15 +210,38 @@ const photoItem = dateInput.extend({
 const shared = z.object({
   personIds: z.array(z.string().max(20)).max(50).default([]),
   placeId: z.string().max(20).optional().nullable(),
+  /** A place by name (typed, or a real place's town) when no album place was chosen by id. */
+  placeName: z.string().max(120).optional().nullable(),
+  /** The exact place, chosen in the place search (components/PlaceField.tsx). */
+  spot: spotSchema.nullable().optional(),
 });
 
-async function knownIds(db: Db, personIds: string[], placeId: string | null | undefined) {
+/**
+ * The people that still exist, and the album place: the one chosen, else the place of that name
+ * (in any language), else a new place there. The same everywhere something is added or changed.
+ */
+async function knownIds(
+  db: Db,
+  personIds: string[],
+  placeId: string | null | undefined,
+  more?: { placeName?: string | null; spot?: Spot | null; viewerId: string },
+) {
   const validPeople = personIds.length
     ? (await db.select({ id: people.id }).from(people).where(inArray(people.id, personIds))).map((row) => row.id)
     : [];
-  const validPlace = placeId
+  let validPlace = placeId
     ? ((await db.select({ id: places.id }).from(places).where(eq(places.id, placeId)).limit(1))[0]?.id ?? null)
     : null;
+  const name = (more?.placeName ?? more?.spot?.city ?? more?.spot?.name ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+  if (!validPlace && more && name) {
+    const all = await db.select({ id: places.id, name: places.name, names: places.names }).from(places).limit(1000);
+    validPlace = findPlace(name, all)?.id ?? null;
+    if (!validPlace) {
+      validPlace = newId();
+      await db.insert(places).values({ id: validPlace, name, lat: more.spot?.lat ?? null, lng: more.spot?.lng ?? null, createdBy: more.viewerId });
+      namesLater(more.viewerId);
+    }
+  }
   return { validPeople, validPlace };
 }
 
@@ -229,13 +255,13 @@ export async function createPhotoMemories(input: unknown): Promise<{ ok: true; c
   const viewer = await requireMember();
   const parsed = z.object({ items: z.array(photoItem).min(1).max(50) }).and(shared).safeParse(input);
   if (!parsed.success) return { ok: false };
-  const { items, personIds, placeId } = parsed.data;
+  const { items, personIds, placeId, placeName, spot } = parsed.data;
   for (const item of items) {
     if (!isSafeMediaPath(item.fullPath) || !isSafeMediaPath(item.thumbPath)) return { ok: false };
     if (!item.fullPath.startsWith(`m/${item.id}/`) || !item.thumbPath.startsWith(`m/${item.id}/`)) return { ok: false };
   }
   const db = await getDb();
-  const { validPeople, validPlace } = await knownIds(db, personIds, placeId);
+  const { validPeople, validPlace } = await knownIds(db, personIds, placeId, { placeName, spot, viewerId: viewer.id });
   for (const item of items) {
     const date = parseDate(item.date, item.approx);
     await db.insert(memories).values({
@@ -259,6 +285,7 @@ export async function createPhotoMemories(input: unknown): Promise<{ ok: true; c
       aiNote: item.aiNote,
       phash: item.phash ?? null,
       placeId: validPlace,
+      spot: spot ?? null,
       authorId: viewer.id,
     });
     if (validPeople.length) {
@@ -266,6 +293,8 @@ export async function createPhotoMemories(input: unknown): Promise<{ ok: true; c
     }
   }
   translateLater(items.flatMap((item) => memoryRefs(item.id)), viewer.id);
+  // Photos with the camera's point and no chosen spot get their exact address in the background.
+  spotsLater(items.map((item) => item.id));
   refresh();
   return { ok: true, count: items.length };
 }
@@ -293,7 +322,7 @@ export async function createStoryOrVideo(input: unknown): Promise<{ ok: true; id
     return { ok: false, error: "empty" };
   }
   const db = await getDb();
-  const { validPeople, validPlace } = await knownIds(db, data.personIds, data.placeId);
+  const { validPeople, validPlace } = await knownIds(db, data.personIds, data.placeId, { placeName: data.placeName, spot: data.spot, viewerId: viewer.id });
   const date = parseDate(data.date, data.approx);
   const id = newId();
   await db.insert(memories).values({
@@ -308,6 +337,7 @@ export async function createStoryOrVideo(input: unknown): Promise<{ ok: true; id
     day: date.day,
     videoUrl,
     placeId: validPlace,
+    spot: data.spot ?? null,
     authorId: viewer.id,
   });
   if (validPeople.length) {
@@ -351,7 +381,7 @@ export async function updateMemory(input: unknown): Promise<{ ok: boolean; error
   const db = await getDb();
   if (!(await editableMemory(db, viewer, data.id))) return { ok: false };
   if (data.videoUrl && !parseVideoUrl(data.videoUrl)) return { ok: false, error: "video" };
-  const { validPeople, validPlace } = await knownIds(db, data.personIds, data.placeId);
+  const { validPeople, validPlace } = await knownIds(db, data.personIds, data.placeId, { placeName: data.placeName, spot: data.spot, viewerId: viewer.id });
   const date = parseDate(data.date, data.approx);
   await db
     .update(memories)
@@ -366,6 +396,7 @@ export async function updateMemory(input: unknown): Promise<{ ok: boolean; error
       videoUrl: data.videoUrl,
       tags: data.tags.filter(Boolean),
       placeId: validPlace,
+      ...(data.spot !== undefined ? { spot: data.spot } : {}),
       updatedAt: new Date(),
     })
     .where(eq(memories.id, data.id));
@@ -1233,10 +1264,10 @@ export async function bringGoogleItems(input: unknown): Promise<{ ok: true; ids:
   const viewer = await requireMember();
   const parsed = z.object({ items: z.array(googleItem).min(1).max(4) }).and(shared).safeParse(input);
   if (!parsed.success) return { ok: false };
-  const { items, personIds, placeId } = parsed.data;
+  const { items, personIds, placeId, placeName, spot } = parsed.data;
   if (items.some((item) => !isGoogleImageUrl(item.baseUrl))) return { ok: false };
   const db = await getDb();
-  const { validPeople, validPlace } = await knownIds(db, personIds, placeId);
+  const { validPeople, validPlace } = await knownIds(db, personIds, placeId, { placeName, spot, viewerId: viewer.id });
   const ids: string[] = [];
   try {
     for (const item of items) {
@@ -1264,6 +1295,8 @@ export async function bringGoogleItems(input: unknown): Promise<{ ok: true; ids:
         tags: item.tags,
         aiNote: item.aiNote ?? null,
         placeId: validPlace,
+        spot: spot ?? null,
+        spotDone: !!spot,
         personIds: validPeople,
         aiDone: false,
       });

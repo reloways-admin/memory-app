@@ -8,6 +8,7 @@ import { nameFor } from "@/lib/names";
 import { googleEnabled } from "@/lib/google";
 import { mailConfig } from "@/lib/mail";
 import { aiEnabled, availableProviders, PROVIDER_NAME } from "@/lib/ai/provider";
+import { geoProvider } from "@/lib/geo";
 
 export const metadata = { title: "Privacy" };
 
@@ -34,6 +35,7 @@ export default async function PrivacyPage() {
     ...(googleEnabled() ? ([[p.googleTitle, p.google]] as [string, string][]) : []),
     ...(mailConfig() ? ([[p.mailTitle, p.mail]] as [string, string][]) : []),
     ...(providers ? ([[p.aiTitle, p.ai(providers)]] as [string, string][]) : []),
+    ...(geoProvider() ? ([[p.mapsTitle, p.maps(geoProvider() === "google" ? "Google Maps" : "OpenStreetMap")]] as [string, string][]) : []),
     [p.noneTitle, p.none],
     [p.deleteTitle, p.delete],
   ];

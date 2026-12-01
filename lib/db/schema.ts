@@ -11,6 +11,7 @@ import {
   text,
   timestamp,
 } from "drizzle-orm/pg-core";
+import type { Spot } from "../geo-shape";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).defaultNow().notNull();
 
@@ -159,6 +160,8 @@ export const memories = pgTable(
     /** The exact moment a photo was taken (from the camera), to order a day's photos. */
     takenAt: timestamp("taken_at", { withTimezone: false }),
     placeId: text("place_id").references(() => places.id, { onDelete: "set null" }),
+    /** The exact place (venue, address, its page on Google Maps; lib/geo-shape.ts). */
+    spot: jsonb("spot").$type<Spot>(),
     lat: doublePrecision("lat"),
     lng: doublePrecision("lng"),
     fullPath: text("full_path"),
@@ -265,6 +268,12 @@ export const inbox = pgTable(
     placeBasis: text("place_basis"),
     /** Whether a place has been looked for (by the AI, or set by the person). */
     placeDone: boolean("place_done").notNull().default(false),
+    /** The exact place (venue, address, map link; lib/geo-shape.ts): from the camera's point, or chosen. */
+    spot: jsonb("spot").$type<Spot>(),
+    /** Whether the address at the camera's point has been looked for. */
+    spotDone: boolean("spot_done").notNull().default(false),
+    /** The person's ✓ (true) or ✗ (false), kept until published; null: as the AI left it. */
+    chosen: boolean("chosen"),
     createdAt: createdAt(),
   },
   (t) => [index("inbox_owner").on(t.ownerId)],
@@ -457,3 +466,10 @@ export type Memory = typeof memories.$inferSelect;
 export type Person = typeof people.$inferSelect;
 export type Place = typeof places.$inferSelect;
 export type Settings = typeof settings.$inferSelect;
+
+/** Addresses already found for a point (about 10 m), so a place photographed often is asked for once. */
+export const geoCache = pgTable("geo_cache", {
+  key: text("key").primaryKey(),
+  spot: jsonb("spot").$type<Spot | null>(),
+  createdAt: createdAt(),
+});

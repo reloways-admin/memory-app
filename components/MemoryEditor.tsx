@@ -2,11 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { useDraft } from "@/lib/use-draft";
 import { updateMemory } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { DateField, type DateState } from "./DateField";
-import { PeoplePicker, PlacePicker, type Option } from "./PeoplePicker";
+import { PeoplePicker, type Option } from "./PeoplePicker";
+import { PlaceField, type PlaceValue } from "./PlaceField";
+import type { Spot } from "@/lib/geo-shape";
 
 export type EditableMemory = {
   id: string;
@@ -16,6 +19,8 @@ export type EditableMemory = {
   date: DateState;
   personIds: string[];
   placeId: string | null;
+  /** The exact place: venue, address and its page on Google Maps. */
+  spot?: Spot | null;
   videoUrl: string | null;
   /** A video kept here has no link to change. */
   videoPath?: string | null;
@@ -36,15 +41,17 @@ export function MemoryEditor({
   // Texts are picked here, in the browser: some are functions, which a server page can't pass.
   const t = MESSAGES[lang];
   const router = useRouter();
-  const [title, setTitle] = useState(memory.title ?? "");
-  const [text, setText] = useState(memory.text);
+  // Changes kept on this device until saved (lib/use-draft.ts).
+  const [title, setTitle, clearTitle] = useDraft(`edit:${memory.id}:title`, memory.title ?? "");
+  const [text, setText, clearText] = useDraft(`edit:${memory.id}:text`, memory.text);
   const [date, setDate] = useState<DateState>(memory.date);
   const [personIds, setPersonIds] = useState(memory.personIds);
-  const [placeId, setPlaceId] = useState(memory.placeId);
+  // Where: the album place and its exact spot, in the same box as everywhere else.
+  const [where, setWhere] = useState<PlaceValue>({ placeId: memory.placeId, placeName: null, spot: memory.spot ?? null });
   const [videoUrl, setVideoUrl] = useState(memory.videoUrl ?? "");
   const [tags, setTags] = useState(memory.tags.join(", "));
   const [people, setPeople] = useState(initialPeople);
-  const [places, setPlaces] = useState(initialPlaces);
+  const places = initialPlaces;
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -61,7 +68,9 @@ export function MemoryEditor({
             date: date.precision === "none" ? null : date.value,
             approx: date.approx,
             personIds,
-            placeId,
+            placeId: where.placeId,
+            placeName: where.placeName,
+            spot: where.spot,
             videoUrl: memory.kind === "video" && !memory.videoPath ? videoUrl : null,
             tags: tags
               .split(/[,،]/)
@@ -69,6 +78,8 @@ export function MemoryEditor({
               .filter(Boolean),
           });
           if (result.ok) {
+            clearTitle();
+            clearText();
             router.push(`/m/${memory.id}`);
             router.refresh();
           } else setError(result.error === "video" ? t.add.videoBad : t.common.error);
@@ -118,13 +129,7 @@ export function MemoryEditor({
       </fieldset>
       <fieldset>
         <legend className="mb-1.5 text-sm text-soft">{t.edit.place}</legend>
-        <PlacePicker
-          all={places}
-          value={placeId}
-          onChange={setPlaceId}
-          onCreated={(place) => setPlaces((list) => [...list, place])}
-          labels={{ noPlace: t.edit.noPlace, newPlace: t.edit.newPlace, add: t.edit.addPerson }}
-        />
+        <PlaceField lang={lang} places={places} value={where} onChange={setWhere} />
       </fieldset>
       <label className="block">
         <span className="mb-1.5 block text-sm text-soft">{t.edit.tags}</span>

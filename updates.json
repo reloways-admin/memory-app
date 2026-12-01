@@ -2,6 +2,36 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.4.0",
+      "date": "2026-12-01",
+      "notes": {
+        "he": [
+          "דף \"מה רוצים להוסיף?\" חדש: קארד ברור לכל דרך, עם איור ותווית שאומרת לאן זה הולך.",
+          "כל מה שכותבים ומסמנים בבדיקה נשמר מיד, ונשאר גם אחרי רענון, עד האישור.",
+          "לכל תמונה עם מיקום יש כתובת מדויקת, ושם המקום אם יש, עם קישור למפות Google.",
+          "תיבת מקום שמוצאת מקומות וכתובות אמיתיים בזמן ההקלדה: מ-Google עם מפתח, ומ-OpenStreetMap בלעדיו.",
+          "תיבת \"איפה\" אחת בכל השלבים: כמה תמונות, סיפור, סרטון, אלבום Google, הבדיקה, התצוגה הגדולה ועריכת זיכרון. וגם בציר הזמן רואים את המקום המדויק.",
+          "בתצוגה הגדולה אפשר לשנות גם תאריך ומקום, ומילים שעוד לא נשמרו (סיפור, עריכה, תגובה, פתק) לא הולכות לאיבוד ברענון."
+        ],
+        "de": [
+          "Neue Seite „Was möchtest du hinzufügen?“: eine klare Karte für jeden Weg, mit Bild und einem Hinweis, wohin es geht.",
+          "Alles, was man beim Prüfen schreibt und markiert, wird sofort gespeichert und bleibt auch nach dem Neuladen bis zum Freigeben.",
+          "Jedes Foto mit Standort hat eine genaue Adresse (und den Namen des Ortes, wenn es einen gibt), mit Link zu Google Maps.",
+          "Ein Ortsfeld, das beim Tippen echte Orte und Adressen findet: von Google mit Schlüssel, sonst von OpenStreetMap.",
+          "Ein „Wo“-Feld überall: ein paar Fotos, Geschichte, Video, Google-Album, Prüfen, große Ansicht und Bearbeiten. Auch die Zeitleiste zeigt den genauen Ort.",
+          "In der großen Ansicht lassen sich auch Datum und Ort ändern, und noch nicht gespeicherte Worte (Geschichte, Bearbeiten, Kommentar, Notiz) gehen beim Neuladen nicht verloren."
+        ],
+        "en": [
+          "A new “What would you like to add?” page: a clear card for each way, with a drawing and a label saying where it goes.",
+          "Everything written and marked in review is saved at once, and stays after a reload until publishing.",
+          "Every photo with a location gets its exact address (and the place's name when there is one), with a link to Google Maps.",
+          "A place box that finds real places and addresses as you type: from Google with a key, from OpenStreetMap without.",
+          "One “where” box everywhere: a few photos, story, video, Google album, review, the large view and editing. The timeline shows the exact place too.",
+          "The large view can change the date and place too, and words not yet saved (a story, an edit, a comment, a note) survive a reload."
+        ]
+      }
+    },
+    {
       "version": "0.3.1",
       "date": "2026-12-01",
       "notes": {

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useTransition } from "react";
+import { useDraft } from "@/lib/use-draft";
 import { addComment, deleteComment } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { Translatable } from "./Translate";
@@ -29,7 +30,7 @@ export function Comments({
   comments: Note[];
   labels: { title: string; placeholder: string; send: string; remove: string };
 }) {
-  const [text, setText] = useState("");
+  const [text, setText, clearText] = useDraft(`comment:${memoryId}`, "");
   const [pending, start] = useTransition();
   const when = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "short", year: "numeric" });
 
@@ -74,7 +75,7 @@ export function Comments({
           if (!value) return;
           start(async () => {
             const result = await addComment(memoryId, value);
-            if (result.ok) setText("");
+            if (result.ok) clearText();
           });
         }}
         className="flex items-start gap-3"
