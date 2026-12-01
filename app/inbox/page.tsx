@@ -4,14 +4,22 @@ import { inboxCounts, myInbox } from "@/app/import-actions";
 import { InboxReview, type InboxItem } from "@/components/import/InboxReview";
 import { similarGroups } from "@/lib/import/similar";
 import { TitleRow } from "@/components/BackButton";
+import { places } from "@/lib/db/schema";
 
 export const metadata = { title: "✓" };
 export const maxDuration = 120;
 
 /** My photos waiting to be looked over before the family sees them. */
 export default async function InboxPage() {
-  const { lang, t } = await pageContext();
-  const [rows, counts] = await Promise.all([myInbox(), inboxCounts()]);
+  const { db, lang, t } = await pageContext();
+  const [rows, counts, known] = await Promise.all([myInbox(), inboxCounts(), db.select({ name: places.name, names: places.names }).from(places).limit(500)]);
+  // Names to choose from when setting a place: the album's places and those suggested here, in my language.
+  const placeOptions = [
+    ...new Set([
+      ...known.map((place) => place.names?.[lang] || place.name),
+      ...rows.flatMap((row) => (row.place ? [row.placeNames?.[lang] || row.place] : [])),
+    ]),
+  ].sort((a, b) => a.localeCompare(b, lang));
   // Near-identical photos, and the best of each (lib/import/similar.ts).
   const similar = similarGroups(
     rows.map((row, order) => ({
@@ -49,12 +57,14 @@ export default async function InboxPage() {
     groupSize: similar.get(row.id)?.size ?? 0,
     // The camera's clock is kept as wall time in UTC (app/import-actions.ts).
     cameraDay: row.takenAt ? row.takenAt.toISOString().slice(0, 10) : null,
+    place: row.place ? row.placeNames?.[lang] || row.place : null,
+    placeBasis: (row.placeBasis as InboxItem["placeBasis"]) ?? null,
   }));
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
       <TitleRow title={t.import.reviewTitle} back={{ href: "/import", label: t.common.back }} />
       <p className="mt-3 max-w-2xl text-soft">{t.import.reviewIntro}</p>
-      <InboxReview lang={lang} items={items} unsorted={counts.unsorted} aiOn={aiEnabled()} />
+      <InboxReview lang={lang} items={items} unsorted={counts.unsorted} unplaced={counts.unplaced} placeOptions={placeOptions} aiOn={aiEnabled()} />
     </div>
   );
 }

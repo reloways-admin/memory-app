@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { formatDate, parseDate, type Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { LivePhoto } from "@/components/LivePhoto";
@@ -10,6 +11,8 @@ import type { InboxItem } from "./InboxReview";
  * One waiting photo or video at full size, to decide quickly: ✓ keep or ✗ leave out, and on to
  * the next. A video plays; a Live Photo plays its moving seconds on a long press or from LIVE.
  * Keys: Y / N (also ט / מ on a Hebrew keyboard), the arrows, Escape. On a phone: swipe.
+ * Under the photo: its date, its place and a note, and its words, to write right here.
+ * Drawn straight into <body>, so it always fills the screen, whatever the page around it does.
  */
 export function ReviewViewer({
   lang,
@@ -19,6 +22,8 @@ export function ReviewViewer({
   onChoose,
   onMove,
   onClose,
+  wordsOf,
+  onWords,
 }: {
   lang: Lang;
   list: InboxItem[];
@@ -27,6 +32,9 @@ export function ReviewViewer({
   onChoose: (id: string, keep: boolean) => void;
   onMove: (index: number) => void;
   onClose: () => void;
+  /** The words as they stand now (the person's edit, else the suggestion), and a change to them. */
+  wordsOf: (item: InboxItem) => string;
+  onWords: (id: string, words: string) => void;
 }) {
   const t = MESSAGES[lang];
   const m = t.import;
@@ -58,13 +66,22 @@ export function ReviewViewer({
     return () => window.removeEventListener("keydown", key);
   });
 
-  if (!item) return null;
+  if (!item || typeof document === "undefined") return null;
   const keep = selected.has(item.id);
   const date = item.date ? formatDate(parseDate(item.date, item.approx), lang) : m.noDate;
   const note = item.care ? (item.careReason ?? m.care[item.care]) : item.flag ? m.flags[item.flag] : item.reprint ? m.reprint : null;
+  const similar = item.groupSize > 1 && !item.best ? m.similarTitle(item.groupSize, 0).split(" · ")[0] : null;
+  // Arrows point the way they go: in Hebrew the previous one is on the right and points right.
+  const chevron = (towardEnd: boolean) => (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={towardEnd !== rtl ? "M9 5l7 7-7 7" : "M15 5l-7 7 7 7"} />
+    </svg>
+  );
+  // Room left for the photo: the top row, the date and words under it, and the buttons.
+  const fit = "max-h-[calc(100dvh-18rem)] max-w-[calc(100vw-1.5rem)]";
 
-  return (
-    <div role="dialog" aria-modal="true" aria-label={m.viewLarge} className="fixed inset-0 z-[60] flex flex-col bg-[#0b0b0c] text-white">
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label={m.viewLarge} className="fixed inset-0 z-[60] flex h-[100dvh] flex-col bg-[#0b0b0c] text-white">
       <div className="flex items-center gap-3 px-4 pt-4">
         <button ref={closeRef} type="button" onClick={onClose} aria-label={t.common.close} className="grid h-11 w-11 place-items-center rounded-full bg-white/12 text-2xl leading-none hover:bg-white/20">
           ×
@@ -75,7 +92,7 @@ export function ReviewViewer({
         {item.best && <span className="rounded-full bg-[#f2c94c] px-2.5 py-0.5 text-xs font-bold text-[#1c1c1a]">⭐ {m.best}</span>}
       </div>
       <div
-        className="relative flex min-h-0 flex-1 items-center justify-center p-3"
+        className="flex min-h-0 flex-1 items-center justify-center overflow-hidden px-3 py-2"
         style={{ touchAction: "pan-y" }}
         onPointerDown={(event) => (swipe.current = { x: event.clientX, y: event.clientY })}
         onPointerUp={(event) => {
@@ -86,26 +103,60 @@ export function ReviewViewer({
           if (Math.abs(dx) > 60 && Math.abs(event.clientY - start.y) < 80) go(dx < 0 !== rtl ? 1 : -1);
         }}
       >
-        {item.videoUrl ? (
-          <video key={item.id} src={item.videoUrl} poster={item.full} controls autoPlay playsInline className="max-h-full max-w-full rounded-[14px] bg-black object-contain" />
-        ) : (
-          <LivePhoto
-            key={item.id}
-            src={item.full}
-            clip={item.clipUrl}
-            alt=""
-            label={t.memory.playLive}
-            className="max-h-full max-w-full rounded-[14px] object-contain"
-            badgeClassName="end-4 top-4"
-          />
-        )}
+        {/* Tight around the picture, so LIVE sits on its corner. */}
+        <div className="relative inline-flex">
+          {item.videoUrl ? (
+            <video key={item.id} src={item.videoUrl} poster={item.full} controls autoPlay playsInline className={`${fit} rounded-[14px] bg-black object-contain`} />
+          ) : (
+            <LivePhoto
+              key={item.id}
+              src={item.full}
+              clip={item.clipUrl}
+              alt=""
+              label={t.memory.playLive}
+              className={`${fit} rounded-[14px] object-contain`}
+              badgeClassName="start-3 top-3"
+            />
+          )}
+        </div>
       </div>
-      <p className="px-4 text-center text-sm text-white/70">
-        {[date, note, item.groupSize > 1 && !item.best ? m.similarTitle(item.groupSize, 0).split(" · ")[0] : null].filter(Boolean).join(" · ")}
-      </p>
-      <div className="safe-bottom flex items-center justify-center gap-3 px-4 pb-5 pt-3">
-        <button type="button" onClick={() => go(-1)} disabled={index === 0} aria-label={t.time.prev} className="grid h-12 w-12 place-items-center rounded-full bg-white/10 text-xl hover:bg-white/20 disabled:opacity-30">
-          {rtl ? "›" : "‹"}
+      <div className="mx-auto w-full max-w-2xl px-4">
+        <p className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-sm text-white/75">
+          <span>{date}</span>
+          {item.place && (
+            <span className="inline-flex items-center gap-1">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" />
+                <circle cx="12" cy="10" r="2.3" />
+              </svg>
+              <bdi>{item.place}</bdi>
+              {item.placeBasis === "seen" || item.placeBasis === "nearby" ? <span className="text-white/50">· {m.placeBy[item.placeBasis]}</span> : null}
+            </span>
+          )}
+          {note && <span className="text-[#f2c94c]">{note}</span>}
+          {similar && <span className="text-white/50">{similar}</span>}
+        </p>
+        <textarea
+          dir="auto"
+          rows={2}
+          value={wordsOf(item)}
+          onChange={(event) => onWords(item.id, event.target.value)}
+          placeholder={m.wordsPlaceholder}
+          aria-label={m.wordsPlaceholder}
+          maxLength={4000}
+          className="mt-2 w-full resize-none rounded-xl bg-white/10 px-3 py-2 text-[15px] leading-snug text-white placeholder:text-white/40 focus:bg-white/15 focus:outline-none"
+        />
+      </div>
+      <div className="flex items-center justify-center gap-2 px-4 pt-3 sm:gap-3" style={{ paddingBottom: "max(1.25rem, env(safe-area-inset-bottom))" }}>
+        <button
+          type="button"
+          onClick={() => go(-1)}
+          disabled={index === 0}
+          aria-label={m.prevPhoto}
+          className="inline-flex h-12 items-center gap-1.5 rounded-full bg-white/10 px-3.5 text-sm font-semibold hover:bg-white/20 disabled:opacity-30"
+        >
+          {chevron(false)}
+          <span className="hidden sm:inline">{m.prevPhoto}</span>
         </button>
         <button
           type="button"
@@ -123,10 +174,18 @@ export function ReviewViewer({
         >
           ✓ {m.keep}
         </button>
-        <button type="button" onClick={() => go(1)} disabled={index === list.length - 1} aria-label={t.time.next} className="grid h-12 w-12 place-items-center rounded-full bg-white/10 text-xl hover:bg-white/20 disabled:opacity-30">
-          {rtl ? "‹" : "›"}
+        <button
+          type="button"
+          onClick={() => go(1)}
+          disabled={index === list.length - 1}
+          aria-label={m.nextPhoto}
+          className="inline-flex h-12 items-center gap-1.5 rounded-full bg-white/10 px-3.5 text-sm font-semibold hover:bg-white/20 disabled:opacity-30"
+        >
+          <span className="hidden sm:inline">{m.nextPhoto}</span>
+          {chevron(true)}
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

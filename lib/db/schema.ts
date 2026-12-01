@@ -252,6 +252,19 @@ export const inbox = pgTable(
     placeId: text("place_id").references(() => places.id, { onDelete: "set null" }),
     personIds: jsonb("person_ids").$type<string[]>().notNull().default([]),
     aiDone: boolean("ai_done").notNull().default(false),
+    /** Where the photo itself shows it was taken (a landmark, a skyline, a sign), as the AI saw it. */
+    seenPlace: text("seen_place"),
+    /**
+     * The place this photo will be under (a town, an island…), in the place's main language: the
+     * AI's suggestion from the camera's location, what is seen and photos taken close in time, or
+     * the person's own. Its names in each language come with it. Becomes a place when published.
+     */
+    place: text("place"),
+    placeNames: jsonb("place_names").$type<Partial<Record<"he" | "de" | "en", string>>>(),
+    /** How the place was found: "location", "seen", "nearby" (photos close in time), or "person". */
+    placeBasis: text("place_basis"),
+    /** Whether a place has been looked for (by the AI, or set by the person). */
+    placeDone: boolean("place_done").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [index("inbox_owner").on(t.ownerId)],

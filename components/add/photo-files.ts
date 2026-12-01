@@ -89,7 +89,11 @@ export async function preparePhoto(file: File): Promise<PreparedPhoto> {
   }
 }
 
-export type PreparedVideo = PreparedPhoto & { duration: number };
+export type PreparedVideo = PreparedPhoto & {
+  duration: number;
+  /** The very first frame, small: every browser shows the same one, so it makes the fingerprint. */
+  first: Blob | null;
+};
 
 function waitFor(video: HTMLVideoElement, event: "loadeddata" | "seeked", ms = 20_000): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -123,6 +127,18 @@ export async function prepareVideo(file: File): Promise<PreparedVideo> {
     const loaded = waitFor(video, "loadeddata");
     video.src = url;
     await loaded;
+    // The first frame, before seeking: browsers can land on different frames when they seek.
+    let first: Blob | null = null;
+    if (video.videoWidth && video.videoHeight) {
+      const opening = await createImageBitmap(video).catch(() => null);
+      if (opening) {
+        try {
+          first = await toJpeg(draw(opening, THUMB_SIZE), 0.8);
+        } finally {
+          opening.close();
+        }
+      }
+    }
     const duration = Number.isFinite(video.duration) ? video.duration : 0;
     const at = Math.min(1, duration / 3);
     if (at > 0) {
@@ -138,7 +154,7 @@ export async function prepareVideo(file: File): Promise<PreparedVideo> {
       const thumb = await toJpeg(draw(bitmap, THUMB_SIZE), 0.8);
       const { videoRecordedAt } = await import("@/lib/import/video-date");
       const when = await videoRecordedAt(async (start, length) => new Uint8Array(await file.slice(start, start + length).arrayBuffer()), file.size).catch(() => null);
-      return { full, thumb, width: fullCanvas.width, height: fullCanvas.height, takenAt: when ? cameraClock(when) : null, lat: null, lng: null, duration };
+      return { full, thumb, width: fullCanvas.width, height: fullCanvas.height, takenAt: when ? cameraClock(when) : null, lat: null, lng: null, duration, first };
     } finally {
       bitmap.close();
     }

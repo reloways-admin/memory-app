@@ -8,7 +8,7 @@ import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { dateFromFileName, looksLikeScreenshot } from "@/lib/import/filename-date";
 import { isDuplicate, isMeaningful } from "@/lib/import/phash";
-import { filesFromDrop, filesFromInput, fingerprint, isPhotoFile, type PickedFile } from "@/lib/import/phash-browser";
+import { filesFromDrop, filesFromInput, fingerprints, isPhotoFile, type PickedFile } from "@/lib/import/phash-browser";
 import { exportPath, readTelegramExport, type ChatPhoto } from "@/lib/import/telegram";
 import { clipTarget, isClipFile, pairClips, VIDEO_MAX_BYTES, videoTarget } from "@/lib/import/live-pairs";
 import { preparePhoto, prepareVideo, uploadFile, type PreparedVideo } from "@/components/add/photo-files";
@@ -154,16 +154,19 @@ export function PhotoImport({ lang, aiOn, waiting }: { lang: Lang; aiOn: boolean
         show();
         continue;
       }
-      const hash = await fingerprint(prepared.thumb);
-      if (hash && isMeaningful(hash)) {
-        if (isDuplicate(hash, known)) {
-          counts.duplicates++;
-          counts.toUpload--;
-          show();
-          continue;
-        }
-        known.push(hash);
+      // The stored fingerprint is the same in every browser (a video's from its first frame). The
+      // old kind, from this browser, still recognises what was brought in before that change.
+      const prints = await fingerprints(prepared.thumb);
+      const first = video ? (prepared as PreparedVideo).first : null;
+      const hash = first ? ((await fingerprints(first)).hash ?? prints.hash) : prints.hash;
+      const marks = [hash, prints.legacy].filter((mark): mark is string => !!mark && isMeaningful(mark));
+      if (marks.some((mark) => isDuplicate(mark, known))) {
+        counts.duplicates++;
+        counts.toUpload--;
+        show();
+        continue;
       }
+      known.push(...marks);
       const entry = chat.get(exportPath(item.path)) ?? chat.get(item.file.name);
       if (entry) counts.fromChat++;
       const clip = video ? null : (clips.get(item)?.file ?? null);

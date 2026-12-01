@@ -268,6 +268,12 @@ const sortSchema = z.object({
       estimated_year: z.number().int().nullable().describe("For photos without a date, and for a photo of a photo (the picture inside it): the most likely year, from clothes, colours, film look, objects. Null without a real basis."),
       keywords: z.array(z.string()).describe("3 to 6 short keywords in the requested language: setting, activity, season, objects."),
       description: z.string().describe("One or two plain sentences in English describing what is visible, for search. No names, no guesses about who people are."),
+      seen_place: z
+        .string()
+        .nullable()
+        .describe(
+          "Where this is, only from what the photo itself shows: a landmark, a well-known building or bridge, a city skyline, a recognisable beach, mountain, lake or landscape, a sign or name on a shop, station or street. In English, as exact as the photo allows (e.g. 'Brandenburg Gate, Berlin', 'Mount Etna seen from a town'). The camera location, when given, may help to recognise it. Null when nothing in the photo shows where it is (a room, a face, a plain beach or forest).",
+        ),
       care: z
         .enum(["none", "illness", "last_days", "body", "private_info", "conflict", "other"])
         .describe(
@@ -294,6 +300,8 @@ export type SortedPhoto = {
   /** The AI's guess that the family may want to look first, with its few words why; null for an ordinary photo. */
   care: CareKind | null;
   careReason: string;
+  /** Where the photo itself shows it is, or null. */
+  seenPlace: string | null;
 };
 
 export type ImportedPhotoInput = {
@@ -306,6 +314,8 @@ export type ImportedPhotoInput = {
   chatFrom: string | null;
   /** The picture is one frame of a video. */
   video?: boolean;
+  /** The camera's location, "lat,lng", when it has one (not for a photo of a photo). */
+  location?: string | null;
 };
 
 export async function sortImportedPhotos(
@@ -328,7 +338,8 @@ ${RULES}`;
   const parts: GenerateInput<unknown>["parts"] = [];
   for (const photo of photos) {
     const chat = photo.chatText ? ` Chat message${photo.chatFrom ? ` from ${photo.chatFrom}` : ""}: "${photo.chatText}".` : "";
-    parts.push({ type: "text", text: `Photo ${photo.index}${photo.video ? " (one frame of a video)" : ""}. Date: ${photo.date || "(none)"}.${chat}` });
+    const where = photo.location ? ` Camera location: ${photo.location}.` : "";
+    parts.push({ type: "text", text: `Photo ${photo.index}${photo.video ? " (one frame of a video)" : ""}. Date: ${photo.date || "(none)"}.${where}${chat}` });
     parts.push({ type: "image", jpegBase64: photo.jpegBase64 });
   }
   parts.push({ type: "text", text: `Answer for every photo index: ${photos.map((photo) => photo.index).join(", ")}.` });
@@ -345,7 +356,82 @@ ${RULES}`;
     description: photo.description.trim().slice(0, 1000),
     care: photo.care === "none" ? null : photo.care,
     careReason: photo.care === "none" ? "" : photo.care_reason.trim().slice(0, 200),
+    seenPlace: photo.seen_place?.trim().slice(0, 200) || null,
   }));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Where photos brought in together were taken (lib/import/places.ts): a place for each, from
+// everything known about it. Text only: no photo is sent again.
+
+const placesSchema = z.object({
+  places: z
+    .array(
+      z.object({
+        key: z.string().describe("A short key for this place, used by the photos below."),
+        name: z.string().describe("The place's name in the album's main language, or a known place's name exactly as given."),
+        he: z.string().describe("Its usual name in Hebrew (else as it sounds, in Hebrew letters)."),
+        de: z.string().describe("Its usual name in German."),
+        en: z.string().describe("Its usual name in English."),
+      }),
+    )
+    .describe("Every place the photos below are in, each once."),
+  photos: z.array(
+    z.object({
+      id: z.string(),
+      place: z.string().nullable().describe("The key of its place, or null when nothing says where it was."),
+      basis: z
+        .enum(["location", "seen", "nearby"])
+        .describe("location: from the camera's location. seen: from what is seen in it or its words. nearby: from photos with a location taken within a few hours of it."),
+    }),
+  ),
+});
+
+export type SuggestedPlace = { id: string; name: string; names: { he: string; de: string; en: string }; basis: "location" | "seen" | "nearby" };
+
+export async function suggestPlaces(
+  db: Db,
+  input: { lines: string[]; ids: string[]; known: string[] },
+  context: PlaceContext,
+  mainLang: Lang,
+  memberId: string | null,
+): Promise<SuggestedPlace[]> {
+  if (input.ids.length === 0) return [];
+  const system = `You say where photos were taken, for a private family memorial album for ${context.name}, so that photos from the same place come together under one place.
+${about(context)}
+Each photo is one line, in the order they were taken: [id] when | the camera's location (latitude,longitude) or none | what is seen in it that shows where it is | what it looks like | the family's words | a chat message sent with it.
+Use everything you are given:
+- The camera's location is the strongest: name the town or city it is in or right beside. Outside towns, the island, national park, mountain, lake or stretch of coast people would name.
+- What is seen in the photo and the family's words confirm the place, and without a location they can name it.
+- A photo without a location taken within a few hours of photos with one, with nothing saying otherwise, is in the same place: basis "nearby".
+- Otherwise give it no place. Never decide from people or faces, and never from a look that could be anywhere (a beach, a forest, a room, a street).
+- A photo of a printed photo: only what is seen in the picture inside it, never its camera location or photos near it in time.
+How exact: the place people would name when telling the memory: the town or city (Berlin, Taormina, Maspalomas), a big city as the city and not its district, the same place for every photo in it. A well-known spot outside towns may be its own place (Mount Etna).
+${input.known.length ? `Places the album already has (reuse one exactly, by its first name, when a photo is in it):
+${input.known.join("\n")}` : "The album has no places yet."}
+A new place's name is written in ${LANG_NAME[mainLang]}, the album's main language, as the family would write it.
+${RULES}`;
+  const answer = await generate(
+    db,
+    "import_places",
+    { name: "photo_places", system, parts: [{ type: "text", text: `${input.lines.join("\n")}\n\nAnswer for every id: ${input.ids.join(", ")}.` }], schema: placesSchema, effort: "low" },
+    memberId,
+  );
+  const byKey = new Map(answer.places.map((place) => [place.key, place]));
+  const wanted = new Set(input.ids);
+  const out: SuggestedPlace[] = [];
+  for (const photo of answer.photos) {
+    const place = photo.place ? byKey.get(photo.place) : null;
+    const name = place?.name.trim().slice(0, 120);
+    if (!wanted.has(photo.id) || !place || !name) continue;
+    out.push({
+      id: photo.id,
+      name,
+      names: { he: place.he.trim().slice(0, 120), de: place.de.trim().slice(0, 120), en: place.en.trim().slice(0, 120) },
+      basis: photo.basis,
+    });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------

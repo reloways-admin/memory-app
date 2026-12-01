@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { dateInbox, discardInbox, holdInbox, notReprint, publishInbox, sortNextInbox } from "@/app/import-actions";
+import { dateInbox, discardInbox, holdInbox, notReprint, placeInbox, placeNextInbox, publishInbox, sortNextInbox } from "@/app/import-actions";
 import { formatDate, parseDate, type Lang } from "@/lib/dates";
 import { DateField, type DateState } from "@/components/DateField";
 import { MESSAGES } from "@/lib/i18n/messages";
@@ -43,6 +43,9 @@ export type InboxItem = {
   held: boolean;
   /** Whether the AI has looked at it yet (words, kind, whether to look first). */
   checked: boolean;
+  /** Where it was taken (in the reader's language), and how that was found; becomes its place when published. */
+  place: string | null;
+  placeBasis: "location" | "seen" | "nearby" | "person" | null;
 };
 
 /**
@@ -60,7 +63,21 @@ export type InboxItem = {
  * suggested (⭐, the AI's quality); the rest of a group start unselected, and "Only this one" picks
  * another. Views: by day, similar groups, going in, left out, videos, each with its count.
  */
-export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items: InboxItem[]; unsorted: number; aiOn: boolean }) {
+export function InboxReview({
+  lang,
+  items,
+  unsorted,
+  unplaced,
+  placeOptions,
+  aiOn,
+}: {
+  lang: Lang;
+  items: InboxItem[];
+  unsorted: number;
+  unplaced: number;
+  placeOptions: string[];
+  aiOn: boolean;
+}) {
   const t = MESSAGES[lang];
   const m = t.import;
   const router = useRouter();
@@ -125,6 +142,7 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
       value: date,
       approx: item?.approx ?? false,
     });
+    setPlacing(null);
     setDating(key);
   };
   const saveDate = (ids: string[]) =>
@@ -132,6 +150,21 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
       const input = { date: draft.precision === "none" ? null : draft.value, approx: draft.approx };
       for (let i = 0; i < ids.length; i += 100) await dateInbox(ids.slice(i, i + 100), input);
       setDating(null);
+      router.refresh();
+    });
+
+  // The place being set: for one photo (its id) or for all those chosen ("all"), and its draft.
+  const [placing, setPlacing] = useState<string | null>(null);
+  const [placeDraft, setPlaceDraft] = useState("");
+  const openPlace = (key: string, item?: InboxItem) => {
+    setPlaceDraft(item?.place ?? "");
+    setDating(null);
+    setPlacing(key);
+  };
+  const savePlace = (ids: string[], name: string | null) =>
+    start(async () => {
+      for (let i = 0; i < ids.length; i += 100) await placeInbox(ids.slice(i, i + 100), name?.trim() || null);
+      setPlacing(null);
       router.refresh();
     });
 
@@ -182,28 +215,47 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
       router.refresh();
     });
 
+  // Once the AI has looked at every photo, it says where each was taken (a few dozen at a time).
+  const [placingNow, setPlacingNow] = useState(false);
+  const placeRest = useCallback(async () => {
+    setPlacingNow(true);
+    for (;;) {
+      const result = await placeNextInbox().catch(() => ({ ok: false as const }));
+      if (!result.ok || result.left === 0 || result.placed === 0) break;
+      router.refresh();
+    }
+    setPlacingNow(false);
+    router.refresh();
+  }, [router]);
+
   const sortRest = useCallback(async () => {
     setSorting(true);
+    let done = false;
     for (;;) {
       const result = await sortNextInbox(lang).catch(() => ({ ok: false as const }));
-      if (!result.ok || result.left === 0 || result.sorted === 0) break;
+      if (!result.ok || result.sorted === 0) break;
+      if (result.left === 0) {
+        done = true;
+        break;
+      }
       router.refresh();
     }
     setSorting(false);
     router.refresh();
-  }, [lang, router]);
+    if (done) await placeRest();
+  }, [lang, router, placeRest]);
 
   // The AI's look starts by itself when the list opens with photos it hasn't seen (an album, a folder).
   const started = useRef(false);
   useEffect(() => {
-    if (!aiOn || unsorted === 0) return;
+    if (!aiOn || (unsorted === 0 && unplaced === 0)) return;
     const timer = window.setTimeout(() => {
       if (started.current) return;
       started.current = true;
-      void sortRest();
+      void (unsorted > 0 ? sortRest() : placeRest());
     }, 200);
     return () => window.clearTimeout(timer);
-  }, [aiOn, unsorted, sortRest]);
+  }, [aiOn, unsorted, unplaced, sortRest, placeRest]);
 
   const card = (item: InboxItem) => {
     const on = selected.has(item.id);
@@ -333,6 +385,62 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
               </svg>
             </button>
           )}
+          {placing === item.id ? (
+            <div className="mt-1 space-y-2 rounded-xl bg-raised/70 p-2">
+              <input
+                dir="auto"
+                list="inbox-places"
+                value={placeDraft}
+                onChange={(event) => setPlaceDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && placeDraft.trim()) savePlace([item.id], placeDraft);
+                }}
+                placeholder={m.placeHint}
+                aria-label={m.place}
+                maxLength={120}
+                autoFocus
+                className="w-full rounded-lg bg-card px-2.5 py-1.5 text-sm ring-1 ring-line focus:ring-ink"
+              />
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  disabled={pending || !placeDraft.trim()}
+                  onClick={() => savePlace([item.id], placeDraft)}
+                  className="btn-primary rounded-full px-4 py-1.5 text-xs font-medium disabled:opacity-40"
+                >
+                  {m.applyDate}
+                </button>
+                {item.place && (
+                  <button type="button" disabled={pending} onClick={() => savePlace([item.id], null)} className="text-xs text-soft hover:text-ink">
+                    {m.noPlace}
+                  </button>
+                )}
+                <button type="button" onClick={() => setPlacing(null)} className="text-xs text-soft hover:text-ink">
+                  {m.cancel}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openPlace(item.id, item)}
+              aria-label={m.changePlace}
+              title={m.changePlace}
+              className="group flex w-full items-center gap-1.5 rounded-lg px-1 py-0.5 text-start text-[12px] text-soft hover:bg-raised hover:text-ink"
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+                <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" />
+                <circle cx="12" cy="10" r="2.3" />
+              </svg>
+              <span className={`min-w-0 truncate ${item.place ? "text-ink/80" : ""}`}>
+                {item.place ? <bdi>{item.place}</bdi> : m.noPlace}
+                {item.place && (item.placeBasis === "seen" || item.placeBasis === "nearby") ? ` · ${m.placeBy[item.placeBasis]}` : ""}
+              </span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="ms-auto shrink-0 opacity-60 group-hover:opacity-100">
+                <path d="M4 20h4L19 9l-4-4L4 16v4z" />
+              </svg>
+            </button>
+          )}
           {item.reprint && (
             <p className="mt-1 px-1 text-[11px] leading-snug text-soft">
               {m.reprintNote(item.cameraDay ? formatDate(parseDate(item.cameraDay), lang) : null)}{" "}
@@ -387,9 +495,20 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
           </button>
         </div>
       )}
+      {aiOn && placingNow && unsorted === 0 && (
+        <p className="mt-6 inline-flex items-center gap-2 rounded-full bg-glow-soft px-4 py-2 text-sm font-medium">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-glow" aria-hidden="true" />
+          {m.placing}
+        </p>
+      )}
       {note && <p className="mt-6 font-medium">{note}</p>}
 
       <p className="mt-4 text-sm text-soft">{m.keepNote}</p>
+      <datalist id="inbox-places">
+        {placeOptions.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
       {!aiOn && <p className="mt-2 rounded-[14px] bg-raised px-4 py-3 text-sm font-medium">{m.noCareCheck}</p>}
 
       <div className="mt-6 flex flex-wrap items-center gap-2" role="group" aria-label={m.reviewTitle}>
@@ -450,7 +569,7 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
                   <span className="ms-2 text-sm font-normal text-soft">{m.found(list.length)}</span>
                 </h2>
                 <button type="button" onClick={() => toggle(ids, !all)} className="text-sm text-soft hover:text-ink">
-                  {all ? m.none : m.all}
+                  {all ? m.dayNone : m.dayAll}
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{list.map(card)}</div>
@@ -503,13 +622,47 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
           onChoose={(id, keep) => toggle([id], keep)}
           onMove={(index) => setViewer({ ...viewer, index })}
           onClose={() => setViewer(null)}
+          wordsOf={(item) => words[item.id] ?? item.words}
+          onWords={(id, text) => setWords((current) => ({ ...current, [id]: text }))}
         />
       )}
 
       {/* The action bar stays at the bottom of the screen. */}
       <div className="glass fixed inset-x-3 bottom-[5.5rem] z-40 rounded-[20px] border border-line/70 shadow-[var(--shadow-lift)] min-[1120px]:safe-bottom min-[1120px]:inset-x-0 min-[1120px]:bottom-0 min-[1120px]:rounded-none min-[1120px]:border-x-0 min-[1120px]:border-b-0 min-[1120px]:shadow-none">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-3 md:px-8">
-          {dating === "all" ? (
+          {placing === "all" ? (
+            <>
+              <span className="basis-full text-sm font-medium sm:basis-auto">{m.placeFor(selected.size)}</span>
+              <input
+                dir="auto"
+                list="inbox-places"
+                value={placeDraft}
+                onChange={(event) => setPlaceDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && placeDraft.trim() && selected.size) savePlace([...selected], placeDraft);
+                }}
+                placeholder={m.placeHint}
+                aria-label={m.place}
+                maxLength={120}
+                autoFocus
+                className="min-w-0 basis-full rounded-full bg-card px-4 py-2 text-sm ring-1 ring-line focus:ring-ink sm:flex-1 sm:basis-auto"
+              />
+              <button
+                type="button"
+                disabled={pending || !placeDraft.trim() || selected.size === 0}
+                onClick={() => savePlace([...selected], placeDraft)}
+                className="btn-primary rounded-full px-5 py-2 text-sm font-medium disabled:opacity-40"
+              >
+                {m.applyDate}
+              </button>
+              <button type="button" disabled={pending || selected.size === 0} onClick={() => savePlace([...selected], null)} className="rounded-full px-3 py-2 text-sm text-soft hover:text-ink disabled:opacity-40">
+                {m.noPlace}
+              </button>
+              <button type="button" onClick={() => setPlacing(null)} className="rounded-full px-4 py-2 text-sm text-soft hover:text-ink">
+                {m.cancel}
+              </button>
+            </>
+          ) : dating === "all" ? (
             <>
               {/* On a phone: the title, the date, then the buttons, each on its own row. */}
               <span className="basis-full text-sm font-medium sm:basis-auto">{m.dateFor(selected.size)}</span>
@@ -554,6 +707,14 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
                 className="ms-auto rounded-full px-4 py-2 text-sm font-medium text-soft ring-1 ring-line hover:text-ink disabled:opacity-40"
               >
                 {m.setDate}
+              </button>
+              <button
+                type="button"
+                disabled={pending || selected.size === 0}
+                onClick={() => openPlace("all")}
+                className="rounded-full px-4 py-2 text-sm font-medium text-soft ring-1 ring-line hover:text-ink disabled:opacity-40"
+              >
+                {m.place}
               </button>
               <button
                 type="button"

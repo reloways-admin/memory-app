@@ -11,7 +11,10 @@ import { parseDate, type Lang } from "@/lib/dates";
 import { isLang } from "@/lib/i18n/messages";
 import { getSettings } from "@/lib/memories";
 import { deleteMedia, isClipPath, isSafeMediaPath, isVideoPath, readMedia, VIDEO_MAX_BYTES } from "@/lib/storage";
-import { AiError, aiEnabled, sortImportedPhotos } from "@/lib/ai";
+import { AiError, aiEnabled, sortImportedPhotos, suggestPlaces } from "@/lib/ai";
+import { byTime, clueLine, findPlace, knownLine, type KnownPlace, type PlaceClue, type PlaceNames } from "@/lib/import/places";
+import { namesLater } from "@/lib/translate-run";
+import { newId } from "@/lib/ids";
 import { memoryRefs } from "@/lib/translate";
 import { translateLater } from "@/lib/translate-run";
 
@@ -99,14 +102,18 @@ export async function addToInbox(items: unknown): Promise<{ ok: boolean }> {
   return { ok: true };
 }
 
-export async function inboxCounts(): Promise<{ waiting: number; unsorted: number }> {
+export async function inboxCounts(): Promise<{ waiting: number; unsorted: number; unplaced: number }> {
   const viewer = await requireMember();
   const db = await getDb();
   const rows = await db
-    .select({ waiting: sql<number>`count(*)::int`, unsorted: sql<number>`count(*) filter (where not ${inbox.aiDone})::int` })
+    .select({
+      waiting: sql<number>`count(*)::int`,
+      unsorted: sql<number>`count(*) filter (where not ${inbox.aiDone})::int`,
+      unplaced: sql<number>`count(*) filter (where ${inbox.aiDone} and not ${inbox.placeDone})::int`,
+    })
     .from(inbox)
     .where(eq(inbox.ownerId, viewer.id));
-  return { waiting: rows[0]?.waiting ?? 0, unsorted: rows[0]?.unsorted ?? 0 };
+  return { waiting: rows[0]?.waiting ?? 0, unsorted: rows[0]?.unsorted ?? 0, unplaced: rows[0]?.unplaced ?? 0 };
 }
 
 async function base64Of(file: string): Promise<string | null> {
@@ -136,7 +143,16 @@ export async function sortNextInbox(lang: Lang): Promise<{ ok: true; sorted: num
   const photos = [];
   for (const [index, row] of batch.entries()) {
     const jpegBase64 = await base64Of(row.thumbPath);
-    if (jpegBase64) photos.push({ index, jpegBase64, date: row.date, chatText: row.chatText, chatFrom: row.chatFrom, video: row.kind === "video" });
+    if (jpegBase64)
+      photos.push({
+        index,
+        jpegBase64,
+        date: row.date,
+        chatText: row.chatText,
+        chatFrom: row.chatFrom,
+        video: row.kind === "video",
+        location: row.lat !== null && row.lng !== null ? `${row.lat.toFixed(5)},${row.lng.toFixed(5)}` : null,
+      });
   }
   const settingsRow = await getSettings(db);
   const [ppl, plc] = await Promise.all([db.select({ name: people.name }).from(people), db.select({ name: places.name }).from(places)]);
@@ -169,6 +185,7 @@ export async function sortNextInbox(lang: Lang): Promise<{ ok: true; sorted: num
           dateSource: dated.dateSource,
           reprint: dated.reprint,
           quality: answer?.quality ?? row.quality,
+          seenPlace: answer?.seenPlace ?? row.seenPlace,
         })
         .where(eq(inbox.id, row.id));
     }
@@ -181,6 +198,132 @@ export async function sortNextInbox(lang: Lang): Promise<{ ok: true; sorted: num
     .where(and(eq(inbox.ownerId, viewer.id), eq(inbox.aiDone, false)));
   revalidatePath("/inbox");
   return { ok: true, sorted: batch.length, left: left[0]?.n ?? 0 };
+}
+
+/** The places the album has, with where each is (its own point, else its photos' middle), for the AI and for matching. */
+async function knownPlaces(db: Awaited<ReturnType<typeof getDb>>): Promise<(KnownPlace & { id: string })[]> {
+  return db
+    .select({
+      id: places.id,
+      name: places.name,
+      names: places.names,
+      lat: sql<number | null>`coalesce(${places.lat}, (select avg(${memories.lat}) from ${memories} where ${memories.placeId} = ${places.id}))`,
+      lng: sql<number | null>`coalesce(${places.lng}, (select avg(${memories.lng}) from ${memories} where ${memories.placeId} = ${places.id}))`,
+    })
+    .from(places)
+    .limit(300);
+}
+
+/**
+ * The AI says where the next photos of mine were taken (after it has looked at them all), from
+ * everything known about each: the camera's location, what it saw in the photo, its words, and
+ * photos taken close in time. Text only. The places it suggests are only names until published.
+ */
+export async function placeNextInbox(): Promise<{ ok: true; placed: number; left: number } | { ok: false; error: string }> {
+  const viewer = await requireMember();
+  const db = await getDb();
+  const mine = eq(inbox.ownerId, viewer.id);
+  // Only once the AI has looked at every photo of mine, so photos close in time come in one go.
+  const unsorted = await db.select({ n: sql<number>`count(*)::int` }).from(inbox).where(and(mine, eq(inbox.aiDone, false)));
+  if ((unsorted[0]?.n ?? 0) > 0) return { ok: true, placed: 0, left: 0 };
+  const batch = await db
+    .select()
+    .from(inbox)
+    .where(and(mine, eq(inbox.placeDone, false)))
+    .orderBy(sql`coalesce(${inbox.takenAt}::text, ${inbox.date}) nulls last`, inbox.createdAt)
+    .limit(60);
+  if (batch.length === 0) return { ok: true, placed: 0, left: 0 };
+  if (!aiEnabled()) return { ok: false, error: "off" };
+
+  const settingsRow = await getSettings(db);
+  const mainLang = settingsRow?.defaultLang;
+  const [known, suggested] = await Promise.all([
+    knownPlaces(db),
+    db
+      .select({ name: inbox.place, names: sql<PlaceNames | null>`(array_agg(${inbox.placeNames}))[1]`, lat: sql<number | null>`avg(${inbox.lat})`, lng: sql<number | null>`avg(${inbox.lng})` })
+      .from(inbox)
+      .where(and(mine, isNotNull(inbox.place)))
+      .groupBy(inbox.place)
+      .limit(200),
+  ]);
+  const all: KnownPlace[] = [...known, ...suggested.filter((row): row is typeof row & { name: string } => !!row.name && !findPlace(row.name, known))];
+  const clues: PlaceClue[] = byTime(
+    batch.map((row) => ({
+      id: row.id,
+      when: row.takenAt ? row.takenAt.toISOString().slice(0, 16).replace("T", " ") : row.date,
+      lat: row.lat,
+      lng: row.lng,
+      reprint: row.reprint,
+      video: row.kind === "video",
+      seen: row.seenPlace,
+      looks: row.aiNote,
+      words: row.words,
+      chat: row.chatText,
+    })),
+  );
+  try {
+    const answer = await suggestPlaces(
+      db,
+      { lines: clues.map(clueLine), ids: clues.map((clue) => clue.id), known: all.map(knownLine) },
+      { name: settingsRow?.name ?? "", born: settingsRow?.born ?? null, died: settingsRow?.died ?? null, people: [], places: [] },
+      isLang(mainLang) ? mainLang : "en",
+      viewer.id,
+    );
+    const byId = new Map(answer.map((item) => [item.id, item]));
+    for (const row of batch) {
+      const found = byId.get(row.id);
+      // A known place keeps its own name and names, so the same place is never made twice.
+      const same = found ? findPlace(found.name, all) : null;
+      await db
+        .update(inbox)
+        .set({
+          placeDone: true,
+          place: found ? (same?.name ?? found.name) : null,
+          placeNames: found ? (same?.names && Object.keys(same.names).length ? same.names : found.names) : null,
+          placeBasis: found ? found.basis : null,
+        })
+        .where(and(eq(inbox.id, row.id), eq(inbox.placeDone, false)));
+    }
+  } catch (error) {
+    return { ok: false, error: error instanceof AiError ? error.message : "failed" };
+  }
+  const left = await db.select({ n: sql<number>`count(*)::int` }).from(inbox).where(and(mine, eq(inbox.placeDone, false)));
+  revalidatePath("/inbox");
+  return { ok: true, placed: batch.length, left: left[0]?.n ?? 0 };
+}
+
+/** The place for photos of mine, set (or taken away) by me: it replaces the AI's suggestion. */
+export async function placeInbox(ids: unknown, name: unknown): Promise<{ ok: true; count: number } | { ok: false }> {
+  const viewer = await requireMember();
+  const parsedIds = z.array(z.string().regex(ID)).min(1).max(500).safeParse(ids);
+  const parsedName = z.string().max(120).nullable().safeParse(name);
+  if (!parsedIds.success || !parsedName.success) return { ok: false };
+  const clean = parsedName.data?.replace(/\s+/g, " ").trim() || null;
+  const db = await getDb();
+  // The album's places first, then places already suggested for my photos: one place, one name.
+  const suggested = clean
+    ? await db
+        .select({ name: inbox.place, names: inbox.placeNames })
+        .from(inbox)
+        .where(and(eq(inbox.ownerId, viewer.id), isNotNull(inbox.place)))
+        .groupBy(inbox.place, inbox.placeNames)
+        .limit(300)
+    : [];
+  const same = clean
+    ? (findPlace(clean, await knownPlaces(db)) ?? findPlace(clean, suggested.filter((row): row is typeof row & { name: string } => !!row.name)))
+    : null;
+  const rows = await db
+    .update(inbox)
+    .set({
+      place: same?.name ?? clean,
+      placeNames: same?.names && Object.keys(same.names).length ? same.names : null,
+      placeBasis: clean ? "person" : null,
+      placeDone: true,
+    })
+    .where(and(eq(inbox.ownerId, viewer.id), inArray(inbox.id, parsedIds.data)))
+    .returning({ id: inbox.id });
+  revalidatePath("/inbox");
+  return { ok: true, count: rows.length };
 }
 
 /** My waiting photos, newest import first, for the "To review" page. */
@@ -250,8 +393,27 @@ export async function publishInbox(ids: unknown, changes: unknown = {}): Promise
   if (!parsedIds.success || !parsedEdits.success) return { ok: false };
   const db = await getDb();
   const rows = await db.select().from(inbox).where(and(eq(inbox.ownerId, viewer.id), inArray(inbox.id, parsedIds.data)));
+  // A suggested place becomes a place: the one the album has by that name, or a new one there.
+  const known = await knownPlaces(db);
+  let madePlace = false;
+  const placeFor = async (row: (typeof rows)[number]): Promise<string | null> => {
+    if (row.placeId) return row.placeId;
+    const name = row.place?.trim();
+    if (!name) return null;
+    const same = findPlace(name, known);
+    if (same) return same.id;
+    const id = newId();
+    const names = row.placeNames ?? {};
+    const lat = row.reprint ? null : row.lat;
+    const lng = row.reprint ? null : row.lng;
+    await db.insert(places).values({ id, name: name.slice(0, 120), names, lat, lng, createdBy: viewer.id });
+    known.push({ id, name, names, lat, lng });
+    if (Object.keys(names).length < 3) madePlace = true;
+    return id;
+  };
   for (const row of rows) {
     const change = parsedEdits.data[row.id] ?? {};
+    const placeId = await placeFor(row);
     const date = parseDate(row.date, row.approx);
     await db.insert(memories).values({
       id: row.id,
@@ -277,7 +439,7 @@ export async function publishInbox(ids: unknown, changes: unknown = {}): Promise
       tags: row.tags,
       aiNote: row.aiNote,
       phash: row.phash,
-      placeId: row.placeId,
+      placeId,
       authorId: viewer.id,
     });
     // People chosen when bringing them in (a shared album), if they are still here.
@@ -288,6 +450,8 @@ export async function publishInbox(ids: unknown, changes: unknown = {}): Promise
     await db.delete(inbox).where(eq(inbox.id, row.id));
   }
   translateLater(rows.flatMap((row) => memoryRefs(row.id)), viewer.id);
+  // A new place without its names in every language gets them in the background.
+  if (madePlace) namesLater(viewer.id);
   revalidatePath("/", "layout");
   return { ok: true, count: rows.length };
 }

@@ -2,6 +2,33 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.3.0",
+      "date": "2026-12-01",
+      "notes": {
+        "he": [
+          "במסך הבדיקה ה-AI מציע לכל תמונה מקום: לפי המיקום שבתמונה, לפי מה שרואים בה ולפי תמונות שצולמו סמוך לה בזמן.",
+          "אפשר לשנות את המקום לתמונה אחת או לכמה ביחד, והמקומות נוצרים כשמאשרים. מקום שכבר קיים לא נוצר פעמיים.",
+          "תמונה שכבר עלתה מזוהה גם כשמעלים אותה מדפדפן אחר (אייפון, Safari, Chrome), וסרטון לפי הפריים הראשון שלו.",
+          "בתצוגה הגדולה: חצים עם מילים, התאריך, המקום ומקום לכתוב, והתמונה תמיד נכנסת במסך.",
+          "הכפתורים ברורים יותר: \"לסמן הכול\", \"לבטל הכול\" ו\"למחוק\"."
+        ],
+        "de": [
+          "In „Zu prüfen“ schlägt die KI für jedes Foto einen Ort vor: nach dem Standort im Foto, nach dem, was man darauf sieht, und nach Fotos kurz davor oder danach.",
+          "Der Ort lässt sich für ein Foto oder mehrere auf einmal ändern; die Orte entstehen beim Freigeben. Ein Ort, den es schon gibt, entsteht nicht zweimal.",
+          "Ein Foto, das schon da ist, wird auch aus einem anderen Browser erkannt (iPhone, Safari, Chrome), ein Video an seinem ersten Bild.",
+          "In der großen Ansicht: Pfeile mit Worten, Datum, Ort und ein Feld zum Schreiben; das Foto passt immer auf den Bildschirm.",
+          "Klarere Knöpfe: „Alle auswählen“, „Auswahl aufheben“ und „Löschen“."
+        ],
+        "en": [
+          "In “To review”, the AI suggests a place for each photo: from the location in the photo, from what's seen in it, and from photos taken close in time.",
+          "Change the place for one photo or several at once; the places are made when you publish. A place that already exists is never made twice.",
+          "A photo that is already here is recognised from any browser too (iPhone, Safari, Chrome), and a video by its first frame.",
+          "In the large view: arrows with words, the date, the place and a box to write in; the photo always fits the screen.",
+          "Clearer buttons: “Select all”, “Clear all” and “Delete”."
+        ]
+      }
+    },
+    {
       "version": "0.2.0",
       "date": "2026-12-01",
       "notes": {
@@ -32,9 +59,15 @@
       "version": "0.1.0",
       "date": "2026-11-30",
       "notes": {
-        "he": ["הגרסה הראשונה."],
-        "de": ["Die erste Version."],
-        "en": ["The first version."]
+        "he": [
+          "הגרסה הראשונה."
+        ],
+        "de": [
+          "Die erste Version."
+        ],
+        "en": [
+          "The first version."
+        ]
       }
     }
   ]

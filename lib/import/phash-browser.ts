@@ -1,24 +1,54 @@
-import { dhashFromGrey } from "./phash";
+import { dhashFromGrey, gridGrey } from "./phash";
 
-/** A photo's fingerprint, from its small copy, in the browser (see lib/import/phash.ts). */
-export async function fingerprint(image: Blob): Promise<string | null> {
+/**
+ * A photo's fingerprints, from its small copy, in the browser (see lib/import/phash.ts):
+ * `hash`, the same in every browser (each grid cell averaged here, from the picture's own pixels),
+ * and `legacy`, the way fingerprints were made before (the browser shrinking it to 9×8), only to
+ * recognise photos brought in before the change.
+ */
+export async function fingerprints(image: Blob): Promise<{ hash: string | null; legacy: string | null }> {
+  let bitmap: ImageBitmap | null = null;
   try {
-    const bitmap = await createImageBitmap(image);
-    const canvas = document.createElement("canvas");
-    canvas.width = 9;
-    canvas.height = 8;
-    const context = canvas.getContext("2d", { willReadFrequently: true });
-    if (!context) return null;
-    context.imageSmoothingQuality = "high";
-    context.drawImage(bitmap, 0, 0, 9, 8);
-    bitmap.close();
-    const { data } = context.getImageData(0, 0, 9, 8);
-    const grey = new Array<number>(72);
-    for (let i = 0; i < 72; i++) grey[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
-    return dhashFromGrey(grey);
+    bitmap = await createImageBitmap(image);
+    return { hash: gridHash(bitmap), legacy: shrunkHash(bitmap) };
   } catch {
-    return null;
+    return { hash: null, legacy: null };
+  } finally {
+    bitmap?.close();
   }
+}
+
+/** The fingerprint that is stored with a photo (the same in every browser). */
+export async function fingerprint(image: Blob): Promise<string | null> {
+  return (await fingerprints(image)).hash;
+}
+
+function gridHash(bitmap: ImageBitmap): string | null {
+  // The small copies are 640 px at most; anything larger is brought down first.
+  const scale = Math.min(1, 640 / Math.max(bitmap.width, bitmap.height));
+  const width = Math.max(9, Math.round(bitmap.width * scale));
+  const height = Math.max(8, Math.round(bitmap.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) return null;
+  context.drawImage(bitmap, 0, 0, width, height);
+  return dhashFromGrey(gridGrey(context.getImageData(0, 0, width, height).data, width, height));
+}
+
+function shrunkHash(bitmap: ImageBitmap): string | null {
+  const canvas = document.createElement("canvas");
+  canvas.width = 9;
+  canvas.height = 8;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) return null;
+  context.imageSmoothingQuality = "high";
+  context.drawImage(bitmap, 0, 0, 9, 8);
+  const { data } = context.getImageData(0, 0, 9, 8);
+  const grey = new Array<number>(72);
+  for (let i = 0; i < 72; i++) grey[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+  return dhashFromGrey(grey);
 }
 
 /** A file with the path it had in a dragged or chosen folder ("" when it was picked alone). */
