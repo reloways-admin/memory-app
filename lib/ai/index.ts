@@ -116,6 +116,7 @@ ${about(context)}
 For each photo you get its index, the words the family already wrote (maybe none) and its date (maybe none).
 Write suggested words in ${LANG_NAME[lang]} only for photos without words: a few simple words about the moment (what is happening, where it seems to be), never names of people.
 Estimate a year only for photos without a date, and only when the photo gives a real basis.
+A photo of a photo (a print on a table, in a hand or in a frame, an album page, a screen) carries the date it was photographed again, not the date of the picture inside: say so, and estimate the year of the picture inside it the same careful way.
 Also say whether the family may want to look at a photo before everyone sees it (illness, the last days, nudity, private papers, distress). You only point it out; the family decides, and nothing is hidden or deleted because of you.
 ${RULES}`;
   const parts: GenerateInput<unknown>["parts"] = [];
@@ -254,7 +255,10 @@ const sortSchema = z.object({
         .enum(["memory", "screenshot", "document", "blurry", "other"])
         .describe("memory: a real photo of people, places or moments. screenshot: a phone or computer screen. document: a receipt, ticket, form, page of text. blurry: too blurred or dark to keep. other: memes, stock images, random objects."),
       words: z.string().describe("For a memory: a few simple words a family member might write under it, in the requested language, drawing on the chat message when there is one. Empty when nothing sensible can be said, and for anything that isn't a memory."),
-      estimated_year: z.number().int().nullable().describe("Only for photos without a date: the most likely year, from clothes, colours, film look, objects. Null without a real basis."),
+      photo_of_photo: z
+        .boolean()
+        .describe("True when the picture mainly shows another picture: a printed photo held or lying somewhere, a framed photo, an album page, a slide, or a photo on a screen. Its date is then only the day it was photographed again."),
+      estimated_year: z.number().int().nullable().describe("For photos without a date, and for a photo of a photo (the picture inside it): the most likely year, from clothes, colours, film look, objects. Null without a real basis."),
       keywords: z.array(z.string()).describe("3 to 6 short keywords in the requested language: setting, activity, season, objects."),
       description: z.string().describe("One or two plain sentences in English describing what is visible, for search. No names, no guesses about who people are."),
       care: z
@@ -274,6 +278,8 @@ export type SortedPhoto = {
   kind: "memory" | "screenshot" | "document" | "blurry" | "other";
   words: string;
   estimatedYear: number | null;
+  /** A photo of a photo (a print, a frame, a screen): its date is not the memory's. */
+  reprint: boolean;
   keywords: string[];
   description: string;
   /** The AI's guess that the family may want to look first, with its few words why; null for an ordinary photo. */
@@ -305,6 +311,7 @@ For each photo you get its index, its date (maybe none) and, when it came from a
 Decide what kind of picture it is, and for real memories suggest a few words in ${LANG_NAME[lang]}.
 Use the chat message when it says what is happening; you may use a name from it, but never decide who someone is from their face.
 Estimate a year only for photos without a date, and only when the photo gives a real basis.
+A photo of a photo (a print on a table, in a hand or in a frame, an album page, a screen) carries the date it was photographed again, not the date of the picture inside: say so, and estimate the year of the picture inside it the same careful way.
 Also say whether the family may want to look at a photo before everyone sees it (illness, the last days, nudity, private papers, distress). You only point it out; the family decides, and nothing is hidden or deleted because of you.
 ${RULES}`;
   const parts: GenerateInput<unknown>["parts"] = [];
@@ -321,6 +328,7 @@ ${RULES}`;
     kind: photo.kind,
     words: photo.kind === "memory" ? photo.words.trim().slice(0, 1000) : "",
     estimatedYear: photo.estimated_year && photo.estimated_year >= 1850 && photo.estimated_year <= thisYear ? photo.estimated_year : null,
+    reprint: photo.photo_of_photo === true,
     keywords: photo.keywords.map((keyword) => keyword.trim()).filter(Boolean).slice(0, 8),
     description: photo.description.trim().slice(0, 1000),
     care: photo.care === "none" ? null : photo.care,

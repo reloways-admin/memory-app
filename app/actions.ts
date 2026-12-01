@@ -321,7 +321,7 @@ export async function createStoryOrVideo(input: unknown): Promise<{ ok: true; id
 
 async function editableMemory(db: Db, viewer: Viewer, id: string) {
   const rows = await db
-    .select({ id: memories.id, authorId: memories.authorId, fullPath: memories.fullPath, thumbPath: memories.thumbPath })
+    .select({ id: memories.id, authorId: memories.authorId, fullPath: memories.fullPath, thumbPath: memories.thumbPath, clipPath: memories.clipPath })
     .from(memories)
     .where(eq(memories.id, id))
     .limit(1);
@@ -389,7 +389,7 @@ export async function deleteMemory(id: string): Promise<void> {
     await db.update(settings).set({ invitePhoto: null, invitePhotoFrom: null }).where(eq(settings.id, 1));
     await deleteMedia([invite.path]);
   }
-  await deleteMedia([row.fullPath, row.thumbPath]);
+  await deleteMedia([row.fullPath, row.thumbPath, row.clipPath]);
   refresh();
   redirect("/");
 }

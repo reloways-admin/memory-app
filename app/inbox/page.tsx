@@ -25,6 +25,10 @@ export default async function InboxPage() {
     careReason: row.careReason,
     held: row.held,
     checked: row.aiDone,
+    reprint: row.reprint,
+    clip: !!row.clipPath,
+    // The camera's clock is kept as wall time in UTC (app/import-actions.ts).
+    cameraDay: row.takenAt ? row.takenAt.toISOString().slice(0, 10) : null,
   }));
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">

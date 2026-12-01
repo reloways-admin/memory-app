@@ -22,6 +22,7 @@ function photo(id: string, date: string, extra: Partial<TimeItem> = {}): TimeIte
     takenAt: null,
     thumb: null,
     full: null,
+    clip: null,
     ratio: 1,
     people: [],
     place: null,

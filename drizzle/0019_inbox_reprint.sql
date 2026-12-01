@@ -1,0 +1,1 @@
+ALTER TABLE "inbox" ADD COLUMN "reprint" boolean DEFAULT false NOT NULL;

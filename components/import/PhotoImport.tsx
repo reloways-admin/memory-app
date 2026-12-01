@@ -10,11 +10,12 @@ import { dateFromFileName, looksLikeScreenshot } from "@/lib/import/filename-dat
 import { isDuplicate, isMeaningful } from "@/lib/import/phash";
 import { filesFromDrop, filesFromInput, fingerprint, isPhotoFile, type PickedFile } from "@/lib/import/phash-browser";
 import { exportPath, readTelegramExport, type ChatPhoto } from "@/lib/import/telegram";
+import { clipTarget, pairClips } from "@/lib/import/live-pairs";
 import { preparePhoto, uploadFile } from "@/components/add/photo-files";
 
 type Stage = "choose" | "working" | "done";
-type Stats = { found: number; duplicates: number; unreadable: number; fromChat: number; uploaded: number; toUpload: number; sorted: number; toSort: number };
-const EMPTY: Stats = { found: 0, duplicates: 0, unreadable: 0, fromChat: 0, uploaded: 0, toUpload: 0, sorted: 0, toSort: 0 };
+type Stats = { found: number; duplicates: number; unreadable: number; heic: number; fromChat: number; clips: number; uploaded: number; toUpload: number; sorted: number; toSort: number };
+const EMPTY: Stats = { found: 0, duplicates: 0, unreadable: 0, heic: 0, fromChat: 0, clips: 0, uploaded: 0, toUpload: 0, sorted: 0, toSort: 0 };
 const CHUNK = 6;
 
 /**
@@ -52,13 +53,15 @@ export function PhotoImport({ lang, aiOn, waiting }: { lang: Lang; aiOn: boolean
     }
     const source = json ? "telegram" : picked.some((item) => item.path.includes("/")) ? "folder" : "files";
     const photos = picked.filter((item) => isPhotoFile(item.file));
+    // A Live Photo's moving seconds, kept next to it (lib/import/live-pairs.ts).
+    const clips = pairClips(photos, picked);
     counts.found = photos.length;
     counts.toUpload = photos.length;
     show();
 
     const known = await knownFingerprints().catch(() => [] as string[]);
     const mode = await uploadMode();
-    let batch: { picked: PickedFile; prepared: Awaited<ReturnType<typeof preparePhoto>>; hash: string | null; entry: ChatPhoto | undefined }[] = [];
+    let batch: { picked: PickedFile; prepared: Awaited<ReturnType<typeof preparePhoto>>; hash: string | null; entry: ChatPhoto | undefined; clip: File | null }[] = [];
 
     const send = async () => {
       if (batch.length === 0) return;
@@ -69,6 +72,17 @@ export function PhotoImport({ lang, aiOn, waiting }: { lang: Lang; aiOn: boolean
         const slot = slots[i];
         await uploadFile(slot.full, item.prepared.full, mode);
         await uploadFile(slot.thumb, item.prepared.thumb, mode);
+        // The clip as it came from the phone: a few seconds, too short to be worth making smaller here.
+        let clipPath: string | null = null;
+        if (item.clip) {
+          const target = clipTarget(slot.id, item.clip);
+          try {
+            await uploadFile(target.path, item.clip, mode, target.type);
+            clipPath = target.path;
+          } catch {
+            clipPath = null;
+          }
+        }
         const name = item.picked.file.name;
         const fromName = dateFromFileName(item.picked.path || name);
         const takenAt = item.prepared.takenAt ?? item.entry?.takenAt ?? fromName?.takenAt ?? null;
@@ -79,9 +93,10 @@ export function PhotoImport({ lang, aiOn, waiting }: { lang: Lang; aiOn: boolean
           fileName: name.slice(0, 300),
           fullPath: slot.full,
           thumbPath: slot.thumb,
+          clipPath,
           width: item.prepared.width,
           height: item.prepared.height,
-          bytes: item.prepared.full.size,
+          bytes: item.prepared.full.size + (clipPath && item.clip ? item.clip.size : 0),
           takenAt,
           date: takenAt ? takenAt.slice(0, 10) : (fromName?.day ?? null),
           dateSource,
@@ -106,6 +121,8 @@ export function PhotoImport({ lang, aiOn, waiting }: { lang: Lang; aiOn: boolean
         prepared = await preparePhoto(item.file);
       } catch {
         counts.unreadable++;
+        // An iPhone's HEIC photo opens only in Safari (and on the iPhone itself): say so.
+        if (/\.(heic|heif)$/i.test(item.file.name)) counts.heic++;
         counts.toUpload--;
         show();
         continue;
@@ -122,7 +139,9 @@ export function PhotoImport({ lang, aiOn, waiting }: { lang: Lang; aiOn: boolean
       }
       const entry = chat.get(exportPath(item.path)) ?? chat.get(item.file.name);
       if (entry) counts.fromChat++;
-      batch.push({ picked: item, prepared, hash, entry });
+      const clip = clips.get(item)?.file ?? null;
+      if (clip) counts.clips++;
+      batch.push({ picked: item, prepared, hash, entry, clip });
       if (batch.length >= CHUNK) await send();
     }
     await send();
@@ -158,6 +177,8 @@ export function PhotoImport({ lang, aiOn, waiting }: { lang: Lang; aiOn: boolean
       {stats.duplicates > 0 && <span>{m.duplicates(stats.duplicates)}</span>}
       {stats.unreadable > 0 && <span>{m.unreadable(stats.unreadable)}</span>}
       {stats.fromChat > 0 && <span>{m.fromChat(stats.fromChat)}</span>}
+      {stats.clips > 0 && <span>{m.clips(stats.clips)}</span>}
+      {stats.heic > 0 && <span className="basis-full font-medium text-ink">{m.heic(stats.heic)}</span>}
     </p>
   );
 
@@ -205,7 +226,7 @@ export function PhotoImport({ lang, aiOn, waiting }: { lang: Lang; aiOn: boolean
               {m.chooseFolder}
             </button>
           </div>
-          <input ref={photosInput} type="file" accept="image/*,.json" multiple hidden onChange={(event) => void bringIn(filesFromInput(event.target.files))} />
+          <input ref={photosInput} type="file" accept="image/*,.json,.mov,.mp4,video/quicktime,video/mp4" multiple hidden onChange={(event) => void bringIn(filesFromInput(event.target.files))} />
           <input
             ref={folderInput}
             type="file"

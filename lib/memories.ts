@@ -19,6 +19,8 @@ export type MemoryCard = {
   takenAt: Date | null;
   thumbPath: string | null;
   fullPath: string | null;
+  /** A Live Photo's few moving seconds, when it came with them. */
+  clipPath: string | null;
   width: number | null;
   height: number | null;
   videoUrl: string | null;
@@ -70,6 +72,7 @@ export async function loadCards(
       takenAt: memories.takenAt,
       thumbPath: memories.thumbPath,
       fullPath: memories.fullPath,
+      clipPath: memories.clipPath,
       width: memories.width,
       height: memories.height,
       videoUrl: memories.videoUrl,

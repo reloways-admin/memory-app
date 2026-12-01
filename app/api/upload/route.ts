@@ -8,7 +8,7 @@ const MAX_BYTES = 25 * 1024 * 1024;
 /**
  * Online: gives the browser a short-lived permission to put one photo straight into the
  * private Blob store (so photos never pass through a server function). Only members, only
- * our own paths (m/<id>/full.jpg), only images.
+ * our own paths (m/<id>/full.jpg), only images and a Live Photo's short clip (m/<id>/live.mov).
  */
 export async function POST(request: Request) {
   if (storageMode() !== "blob") return NextResponse.json({ error: "Not available" }, { status: 404 });
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
         if (!viewer) throw new Error("Not signed in.");
         if (!isSafeMediaPath(pathname)) throw new Error("Bad path.");
         return {
-          allowedContentTypes: ["image/jpeg", "image/webp", "image/png"],
+          allowedContentTypes: /\/live\.(mov|mp4)$/.test(pathname) ? ["video/quicktime", "video/mp4"] : ["image/jpeg", "image/webp", "image/png"],
           maximumSizeInBytes: MAX_BYTES,
           addRandomSuffix: false,
           allowOverwrite: false,
@@ -43,7 +43,8 @@ export async function PUT(request: Request) {
   const path = new URL(request.url).searchParams.get("path") ?? "";
   if (!isSafeMediaPath(path)) return NextResponse.json({ error: "Bad path." }, { status: 400 });
   const type = request.headers.get("content-type") ?? "";
-  if (!type.startsWith("image/")) return NextResponse.json({ error: "Only images." }, { status: 415 });
+  const clip = /\/live\.(mov|mp4)$/.test(path);
+  if (clip ? !/^video\/(quicktime|mp4)$/.test(type) : !type.startsWith("image/")) return NextResponse.json({ error: "Only images." }, { status: 415 });
   const body = await request.arrayBuffer();
   if (body.byteLength === 0 || body.byteLength > MAX_BYTES) return NextResponse.json({ error: "Too large." }, { status: 413 });
   await saveLocal(path, body);

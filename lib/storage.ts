@@ -18,14 +18,21 @@ export function storageMode(): StorageMode {
 // MEDIA_DIR lets the demo keep its pictures apart (npm run demo: data/demo/media).
 const LOCAL_ROOT = process.env.MEDIA_DIR ? path.resolve(process.env.MEDIA_DIR) : path.join(process.cwd(), "data", "media");
 
-/** A stored path: "m/<id>/<name>.jpg", nothing else (no "..", no other folders). */
-const SAFE_PATH = /^m\/[a-z0-9]{8,20}\/[a-z0-9-]{1,40}\.(jpg|jpeg|webp|png)$/;
+/** A stored path: "m/<id>/<name>.jpg" (or a Live Photo's "live.mov"), nothing else (no "..", no other folders). */
+const SAFE_PATH = /^m\/[a-z0-9]{8,20}\/[a-z0-9-]{1,40}\.(jpg|jpeg|webp|png|mov|mp4)$/;
+
+/** A Live Photo's clip next to its photo: "m/<id>/live.mov" or "m/<id>/live.mp4". */
+export function isClipPath(value: string, id: string): boolean {
+  return isSafeMediaPath(value) && (value === `m/${id}/live.mov` || value === `m/${id}/live.mp4`);
+}
 
 export function isSafeMediaPath(value: string): boolean {
   return SAFE_PATH.test(value);
 }
 
 export function contentTypeFor(file: string): string {
+  if (file.endsWith(".mov")) return "video/quicktime";
+  if (file.endsWith(".mp4")) return "video/mp4";
   if (file.endsWith(".webp")) return "image/webp";
   if (file.endsWith(".png")) return "image/png";
   return "image/jpeg";

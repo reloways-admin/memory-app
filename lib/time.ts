@@ -56,6 +56,7 @@ export async function timeItems(db: Db, lang: Lang): Promise<{ items: TimeItem[]
       takenAt: card.takenAt?.toISOString() ?? null,
       thumb: card.kind === "photo" ? mediaUrl(card.thumbPath) : (video?.thumbUrl ?? null),
       full: card.kind === "photo" ? mediaUrl(card.fullPath ?? card.thumbPath) : (video?.thumbUrl ?? null),
+      clip: card.kind === "photo" ? mediaUrl(card.clipPath) : null,
       ratio: card.width && card.height ? card.width / card.height : card.kind === "video" ? 16 / 9 : 1,
       people: card.people,
       place: card.placeName

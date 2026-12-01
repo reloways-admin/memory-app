@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LivePhoto } from "@/components/LivePhoto";
 import { notFound } from "next/navigation";
 import { isAdmin } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
@@ -68,18 +69,19 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
       <div className="mt-6 grid gap-10 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div>
           {card.kind === "photo" && full && (
-            <a href={full} target="_blank" rel="noopener" title={t.memory.openOriginal} className="block">
-              <div className="print mx-auto w-fit">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={full}
-                  alt={card.text.slice(0, 160)}
-                  className="max-h-[78dvh] w-auto max-w-full object-contain"
-                  width={card.width ?? undefined}
-                  height={card.height ?? undefined}
-                />
-              </div>
-            </a>
+            <div className="print relative mx-auto w-fit" title={t.memory.openOriginal}>
+              {/* A Live Photo plays its moving seconds on a long press, or from LIVE. */}
+              <LivePhoto
+                src={full}
+                clip={mediaUrl(card.clipPath)}
+                href={full}
+                alt={card.text.slice(0, 160)}
+                label={t.memory.playLive}
+                className="max-h-[78dvh] w-auto max-w-full object-contain"
+                width={card.width ?? undefined}
+                height={card.height ?? undefined}
+              />
+            </div>
           )}
           {video && (
             <div className="print">

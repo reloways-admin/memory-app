@@ -163,6 +163,8 @@ export const memories = pgTable(
     lng: doublePrecision("lng"),
     fullPath: text("full_path"),
     thumbPath: text("thumb_path"),
+    /** A Live Photo's few moving seconds (m/<id>/live.mov or .mp4), played on a long press. */
+    clipPath: text("clip_path"),
     width: integer("width"),
     height: integer("height"),
     bytes: integer("bytes"),
@@ -227,6 +229,14 @@ export const inbox = pgTable(
     careReason: text("care_reason"),
     /** Kept aside by the person: it stays here, unpublished, until they decide. */
     held: boolean("held").notNull().default(false),
+    /**
+     * A photo of a photo (a print, a frame, an album page, a screen), as the AI saw it: the camera's
+     * date and place are only when and where it was photographed again, so they are not the
+     * memory's; the date is the AI's estimate of the picture inside, or none, until someone sets it.
+     */
+    reprint: boolean("reprint").notNull().default(false),
+    /** The few moving seconds an iPhone keeps with a Live Photo (m/<id>/live.mov), when brought in with it. */
+    clipPath: text("clip_path"),
     /** A place and people chosen when bringing them in (a shared album), carried over on publishing. */
     placeId: text("place_id").references(() => places.id, { onDelete: "set null" }),
     personIds: jsonb("person_ids").$type<string[]>().notNull().default([]),

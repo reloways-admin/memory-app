@@ -3,13 +3,14 @@
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { sortedDate } from "@/lib/import/sorted-date";
 import { requireMember } from "@/lib/auth";
 import { getDb } from "@/lib/db/client";
 import { inbox, memories, memoryPeople, people, places } from "@/lib/db/schema";
 import { parseDate, type Lang } from "@/lib/dates";
 import { isLang } from "@/lib/i18n/messages";
 import { getSettings } from "@/lib/memories";
-import { deleteMedia, isSafeMediaPath, readMedia } from "@/lib/storage";
+import { deleteMedia, isClipPath, isSafeMediaPath, readMedia } from "@/lib/storage";
 import { AiError, aiEnabled, sortImportedPhotos } from "@/lib/ai";
 import { memoryRefs } from "@/lib/translate";
 import { translateLater } from "@/lib/translate-run";
@@ -42,6 +43,8 @@ const incoming = z.object({
   fileName: z.string().max(300).nullable(),
   fullPath: z.string().max(200),
   thumbPath: z.string().max(200),
+  /** A Live Photo's clip, brought in with its photo (m/<id>/live.mov). */
+  clipPath: z.string().max(200).nullable().optional(),
   width: z.number().int().positive().max(20000),
   height: z.number().int().positive().max(20000),
   bytes: z.number().int().nonnegative().max(50_000_000),
@@ -64,6 +67,7 @@ export async function addToInbox(items: unknown): Promise<{ ok: boolean }> {
   for (const item of parsed.data) {
     if (!isSafeMediaPath(item.fullPath) || !isSafeMediaPath(item.thumbPath)) return { ok: false };
     if (!item.fullPath.startsWith(`m/${item.id}/`) || !item.thumbPath.startsWith(`m/${item.id}/`)) return { ok: false };
+    if (item.clipPath && !isClipPath(item.clipPath, item.id)) return { ok: false };
   }
   const db = await getDb();
   await db.insert(inbox).values(
@@ -71,6 +75,7 @@ export async function addToInbox(items: unknown): Promise<{ ok: boolean }> {
       const date = parseDate(item.date);
       return {
         ...item,
+        clipPath: item.clipPath ?? null,
         ownerId: viewer.id,
         takenAt: item.takenAt ? new Date(`${item.takenAt}Z`) : null,
         date: date.precision === "none" ? null : item.date,
@@ -138,7 +143,8 @@ export async function sortNextInbox(lang: Lang): Promise<{ ok: true; sorted: num
       : [];
     for (const [index, row] of batch.entries()) {
       const answer = sorted.find((item) => item.index === index);
-      const year = !row.date && answer?.estimatedYear ? String(answer.estimatedYear) : null;
+      // A photo of a photo loses the day it was photographed again (lib/import/sorted-date.ts).
+      const dated = sortedDate(row, answer);
       await db
         .update(inbox)
         .set({
@@ -149,7 +155,10 @@ export async function sortNextInbox(lang: Lang): Promise<{ ok: true; sorted: num
           flag: row.flag ?? (answer && answer.kind !== "memory" ? answer.kind : null),
           care: answer?.care ?? row.care,
           careReason: answer?.care ? answer.careReason || null : row.careReason,
-          ...(year ? { date: year, approx: true, dateSource: "ai" } : {}),
+          date: dated.date,
+          approx: dated.approx,
+          dateSource: dated.dateSource,
+          reprint: dated.reprint,
         })
         .where(eq(inbox.id, row.id));
     }
@@ -171,10 +180,54 @@ export async function myInbox(limit = 300) {
   return db.select().from(inbox).where(eq(inbox.ownerId, viewer.id)).orderBy(desc(inbox.createdAt)).limit(Math.min(500, limit));
 }
 
-const edits = z.record(
-  z.string().regex(ID),
-  z.object({ words: z.string().max(4000).optional(), date: z.string().max(12).nullable().optional() }),
-);
+const edits = z.record(z.string().regex(ID), z.object({ words: z.string().max(4000).optional() }));
+
+/**
+ * Sets the date of waiting photos (one, or all those chosen): a day, a month, a year (maybe
+ * "around"), or none. Kept at once, so it stays when the list is left and opened again.
+ */
+export async function dateInbox(ids: unknown, input: unknown): Promise<{ ok: true; count: number } | { ok: false }> {
+  const viewer = await requireMember();
+  const parsedIds = z.array(z.string().regex(ID)).min(1).max(500).safeParse(ids);
+  const parsed = z
+    .object({ date: z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/).nullable(), approx: z.boolean() })
+    .safeParse(input);
+  if (!parsedIds.success || !parsed.success) return { ok: false };
+  const { date } = parsed.data;
+  const db = await getDb();
+  const rows = await db
+    .update(inbox)
+    .set({ date, approx: date?.length === 4 ? parsed.data.approx : false, dateSource: date ? "person" : null })
+    .where(and(eq(inbox.ownerId, viewer.id), inArray(inbox.id, parsedIds.data)))
+    .returning({ id: inbox.id });
+  revalidatePath("/inbox");
+  return { ok: true, count: rows.length };
+}
+
+/**
+ * "It is not a photo of a photo": the camera's date (and place) are the memory's again. Without a
+ * camera date the date stays as it is.
+ */
+export async function notReprint(id: unknown): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  const parsed = z.string().regex(ID).safeParse(id);
+  if (!parsed.success) return { ok: false };
+  const db = await getDb();
+  const row = (await db.select().from(inbox).where(and(eq(inbox.ownerId, viewer.id), eq(inbox.id, parsed.data))).limit(1))[0];
+  if (!row) return { ok: false };
+  const camera = row.takenAt ? cameraDay(row.takenAt) : null;
+  await db
+    .update(inbox)
+    .set({ reprint: false, ...(camera ? { date: camera, approx: false, dateSource: "camera" } : {}) })
+    .where(eq(inbox.id, row.id));
+  revalidatePath("/inbox");
+  return { ok: true };
+}
+
+/** A camera clock kept as UTC wall time (lib/import) back to its day, "YYYY-MM-DD". */
+function cameraDay(at: Date): string {
+  return at.toISOString().slice(0, 10);
+}
 
 /** Turns waiting photos into memories the family sees, with the words and dates as they stand. */
 export async function publishInbox(ids: unknown, changes: unknown = {}): Promise<{ ok: true; count: number } | { ok: false }> {
@@ -186,8 +239,7 @@ export async function publishInbox(ids: unknown, changes: unknown = {}): Promise
   const rows = await db.select().from(inbox).where(and(eq(inbox.ownerId, viewer.id), inArray(inbox.id, parsedIds.data)));
   for (const row of rows) {
     const change = parsedEdits.data[row.id] ?? {};
-    const dateText = change.date !== undefined ? change.date : row.date;
-    const date = parseDate(dateText, change.date !== undefined ? false : row.approx);
+    const date = parseDate(row.date, row.approx);
     await db.insert(memories).values({
       id: row.id,
       kind: "photo",
@@ -197,11 +249,13 @@ export async function publishInbox(ids: unknown, changes: unknown = {}): Promise
       year: date.year,
       month: date.month,
       day: date.day,
-      takenAt: row.takenAt,
-      lat: row.lat,
-      lng: row.lng,
+      // A photo of a photo: when and where it was photographed again is not the memory's.
+      takenAt: row.reprint ? null : row.takenAt,
+      lat: row.reprint ? null : row.lat,
+      lng: row.reprint ? null : row.lng,
       fullPath: row.fullPath,
       thumbPath: row.thumbPath,
+      clipPath: row.clipPath,
       width: row.width,
       height: row.height,
       bytes: row.bytes,
@@ -245,11 +299,11 @@ export async function discardInbox(ids: unknown): Promise<{ ok: true; count: num
   if (!parsed.success) return { ok: false };
   const db = await getDb();
   const rows = await db
-    .select({ id: inbox.id, fullPath: inbox.fullPath, thumbPath: inbox.thumbPath })
+    .select({ id: inbox.id, fullPath: inbox.fullPath, thumbPath: inbox.thumbPath, clipPath: inbox.clipPath })
     .from(inbox)
     .where(and(eq(inbox.ownerId, viewer.id), inArray(inbox.id, parsed.data)));
   if (rows.length === 0) return { ok: true, count: 0 };
-  await deleteMedia(rows.flatMap((row) => [row.fullPath, row.thumbPath]));
+  await deleteMedia(rows.flatMap((row) => [row.fullPath, row.thumbPath, row.clipPath]));
   await db.delete(inbox).where(inArray(inbox.id, rows.map((row) => row.id)));
   revalidatePath("/inbox");
   return { ok: true, count: rows.length };

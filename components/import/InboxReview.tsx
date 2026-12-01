@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { discardInbox, holdInbox, publishInbox, sortNextInbox } from "@/app/import-actions";
+import { dateInbox, discardInbox, holdInbox, notReprint, publishInbox, sortNextInbox } from "@/app/import-actions";
 import { formatDate, parseDate, type Lang } from "@/lib/dates";
+import { DateField, type DateState } from "@/components/DateField";
 import { MESSAGES } from "@/lib/i18n/messages";
 
 export type InboxItem = {
@@ -12,7 +13,12 @@ export type InboxItem = {
   thumb: string;
   date: string | null;
   approx: boolean;
-  dateSource: "camera" | "name" | "chat" | "ai" | null;
+  dateSource: "camera" | "name" | "chat" | "ai" | "person" | null;
+  /** A photo of a photo (the AI's view): the camera's day, shown as only when it was photographed again. */
+  reprint: boolean;
+  cameraDay: string | null;
+  /** Came with a Live Photo's moving seconds. */
+  clip: boolean;
   words: string;
   chatText: string | null;
   chatFrom: string | null;
@@ -33,6 +39,8 @@ export type InboxItem = {
  * published without the person, and whatever is not published stays here for later. With the AI
  * on, its look starts by itself when the list opens, and a photo it hasn't looked at yet is not
  * selected (so nothing slips through unchecked); without the AI, the list says nothing was checked.
+ * Every photo's date can be changed here, one at a time or for all those chosen at once; a photo
+ * of a photo says that the camera's day is only when it was photographed again.
  */
 export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items: InboxItem[]; unsorted: number; aiOn: boolean }) {
   const t = MESSAGES[lang];
@@ -63,6 +71,31 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
   const [confirming, setConfirming] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [sorting, setSorting] = useState(false);
+  // The date being set: for one photo (its id) or for all those chosen ("all"), and its draft.
+  const [dating, setDating] = useState<string | null>(null);
+  const [draft, setDraft] = useState<DateState>({ precision: "year", value: "", approx: false });
+  const dateLabels = { exact: t.edit.exact, month: t.edit.month, year: t.edit.year, around: t.edit.around, noDate: t.edit.noDate };
+  const draftReady =
+    draft.precision === "none" ||
+    (draft.precision === "year" && /^\d{4}$/.test(draft.value)) ||
+    (draft.precision === "month" && /^\d{4}-\d{2}$/.test(draft.value)) ||
+    (draft.precision === "day" && /^\d{4}-\d{2}-\d{2}$/.test(draft.value));
+  const openDate = (key: string, item?: InboxItem) => {
+    const date = item?.date ?? "";
+    setDraft({
+      precision: !item ? "year" : date.length === 10 ? "day" : date.length === 7 ? "month" : date.length === 4 ? "year" : "none",
+      value: date,
+      approx: item?.approx ?? false,
+    });
+    setDating(key);
+  };
+  const saveDate = (ids: string[]) =>
+    start(async () => {
+      const input = { date: draft.precision === "none" ? null : draft.value, approx: draft.approx };
+      for (let i = 0; i < ids.length; i += 100) await dateInbox(ids.slice(i, i + 100), input);
+      setDating(null);
+      router.refresh();
+    });
 
   const careful = useMemo(() => items.filter((item) => item.care && !item.held), [items]);
   const aside = useMemo(() => items.filter((item) => item.held), [items]);
@@ -151,12 +184,17 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
               </svg>
             )}
           </span>
-          {(item.care || item.flag) && (
+          {(item.care || item.flag || item.reprint) && (
             <span className={`absolute start-2 top-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${item.care ? "bg-glow text-glow-ink" : "bg-paper/90"}`}>
-              {item.care ? m.care[item.care] : m.flags[item.flag!]}
+              {item.care ? m.care[item.care] : item.flag ? m.flags[item.flag] : m.reprint}
             </span>
           )}
-          {aiOn && !item.checked && !item.care && !item.flag && (
+          {item.clip && (
+            <span className="absolute bottom-2 start-2 rounded-full bg-black/45 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-white backdrop-blur-md">
+              LIVE
+            </span>
+          )}
+          {aiOn && !item.checked && !item.care && !item.flag && !item.reprint && (
             <span className="absolute start-2 top-2 rounded-full bg-paper/90 px-2 py-0.5 text-[11px] font-semibold text-soft">{m.checking}</span>
           )}
         </button>
@@ -166,15 +204,61 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
               {item.careReason}
             </p>
           )}
-          {((item.dateSource && item.dateSource !== "camera") || item.chatFrom) && (
-            <p className="text-[11px] text-faint">
-              {[
-                item.dateSource && item.dateSource !== "camera" && item.date ? formatDate(parseDate(item.date, item.approx), lang) : null,
-                item.dateSource && item.dateSource !== "camera" ? m.dateFrom[item.dateSource] : null,
-                item.chatFrom,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
+          {dating === item.id ? (
+            <div className="space-y-2 rounded-xl bg-raised/70 p-2">
+              <DateField state={draft} onChange={setDraft} labels={dateLabels} compact />
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  disabled={pending || !draftReady}
+                  onClick={() => saveDate([item.id])}
+                  className="btn-primary rounded-full px-4 py-1.5 text-xs font-medium disabled:opacity-40"
+                >
+                  {m.applyDate}
+                </button>
+                <button type="button" onClick={() => setDating(null)} className="text-xs text-soft hover:text-ink">
+                  {m.cancel}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openDate(item.id, item)}
+              aria-label={m.changeDate}
+              title={m.changeDate}
+              className="group flex w-full items-center gap-1.5 rounded-lg px-1 py-0.5 text-start text-[12px] text-soft hover:bg-raised hover:text-ink"
+            >
+              <span className="min-w-0 truncate">
+                {[
+                  item.date ? formatDate(parseDate(item.date, item.approx), lang) : m.noDate,
+                  item.dateSource && item.dateSource !== "camera" && item.dateSource !== "person" ? m.dateFrom[item.dateSource] : null,
+                  item.chatFrom,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="ms-auto shrink-0 opacity-60 group-hover:opacity-100">
+                <path d="M4 20h4L19 9l-4-4L4 16v4z" />
+              </svg>
+            </button>
+          )}
+          {item.reprint && (
+            <p className="mt-1 px-1 text-[11px] leading-snug text-soft">
+              {m.reprintNote(item.cameraDay ? formatDate(parseDate(item.cameraDay), lang) : null)}{" "}
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() =>
+                  start(async () => {
+                    await notReprint(item.id);
+                    router.refresh();
+                  })
+                }
+                className="underline decoration-line underline-offset-2 hover:text-ink"
+              >
+                {m.notReprint}
+              </button>
             </p>
           )}
           <textarea
@@ -280,7 +364,26 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
       {/* The action bar stays at the bottom of the screen. */}
       <div className="glass fixed inset-x-3 bottom-[5.5rem] z-40 rounded-[20px] border border-line/70 shadow-[var(--shadow-lift)] min-[1120px]:safe-bottom min-[1120px]:inset-x-0 min-[1120px]:bottom-0 min-[1120px]:rounded-none min-[1120px]:border-x-0 min-[1120px]:border-b-0 min-[1120px]:shadow-none">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-3 md:px-8">
-          {confirming ? (
+          {dating === "all" ? (
+            <>
+              {/* On a phone: the title, the date, then the buttons, each on its own row. */}
+              <span className="basis-full text-sm font-medium sm:basis-auto">{m.dateFor(selected.size)}</span>
+              <div className="min-w-0 basis-full sm:flex-1 sm:basis-auto">
+                <DateField state={draft} onChange={setDraft} labels={dateLabels} compact />
+              </div>
+              <button
+                type="button"
+                disabled={pending || !draftReady || selected.size === 0}
+                onClick={() => saveDate([...selected])}
+                className="btn-primary rounded-full px-5 py-2 text-sm font-medium disabled:opacity-40"
+              >
+                {m.applyDate}
+              </button>
+              <button type="button" onClick={() => setDating(null)} className="rounded-full px-4 py-2 text-sm text-soft hover:text-ink">
+                {m.cancel}
+              </button>
+            </>
+          ) : confirming ? (
             <>
               <span className="text-sm font-medium">{m.discardConfirm(selected.size)}</span>
               <button type="button" disabled={pending} onClick={discard} className="ms-auto rounded-full bg-red-600 px-5 py-2 text-sm font-medium text-white disabled:opacity-50">
@@ -302,8 +405,16 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
               <button
                 type="button"
                 disabled={pending || selected.size === 0}
-                onClick={() => hold([...selected].filter((id) => !items.find((item) => item.id === id)?.held), true)}
+                onClick={() => openDate("all")}
                 className="ms-auto rounded-full px-4 py-2 text-sm font-medium text-soft ring-1 ring-line hover:text-ink disabled:opacity-40"
+              >
+                {m.setDate}
+              </button>
+              <button
+                type="button"
+                disabled={pending || selected.size === 0}
+                onClick={() => hold([...selected].filter((id) => !items.find((item) => item.id === id)?.held), true)}
+                className="rounded-full px-4 py-2 text-sm font-medium text-soft ring-1 ring-line hover:text-ink disabled:opacity-40"
               >
                 {m.hold}
               </button>

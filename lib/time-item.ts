@@ -17,6 +17,8 @@ export type TimeItem = {
   takenAt: string | null;
   thumb: string | null;
   full: string | null;
+  /** A Live Photo's moving seconds (components/LivePhoto.tsx), or null. */
+  clip: string | null;
   /** Width over height. */
   ratio: number;
   people: { id: string; name: string }[];

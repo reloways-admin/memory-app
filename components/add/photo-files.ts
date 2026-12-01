@@ -99,16 +99,16 @@ export async function blobToBase64(blob: Blob): Promise<string> {
 }
 
 /** Sends one file to the store: Vercel Blob online, or the app's own folder on a computer. */
-export async function uploadFile(path: string, body: Blob, mode: "blob" | "local"): Promise<void> {
+export async function uploadFile(path: string, body: Blob, mode: "blob" | "local", contentType = "image/jpeg"): Promise<void> {
   if (mode === "blob") {
     const { upload } = await import("@vercel/blob/client");
-    await upload(path, body, { access: "private", handleUploadUrl: "/api/upload", contentType: "image/jpeg" });
+    await upload(path, body, { access: "private", handleUploadUrl: "/api/upload", contentType });
     return;
   }
   const response = await fetch(`/api/upload?path=${encodeURIComponent(path)}`, {
     method: "PUT",
     body,
-    headers: { "content-type": "image/jpeg" },
+    headers: { "content-type": contentType },
   });
   if (!response.ok) throw new Error(`upload ${response.status}`);
 }

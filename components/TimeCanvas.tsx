@@ -10,6 +10,7 @@ import { MESSAGES, type Messages } from "@/lib/i18n/messages";
 import type { EventTitle, TimeItem, TimeLevel } from "@/lib/time-item";
 import { Avatar } from "@/components/Avatar";
 import { HeartButton } from "@/components/HeartButton";
+import { LivePhoto } from "@/components/LivePhoto";
 import { ChevronIcon, CommentIcon, EditIcon, PlaceIcon, PlayIcon, QuoteIcon } from "@/components/Icons";
 
 /**
@@ -1235,12 +1236,14 @@ function Sheet({
           </div>
         ) : item.full ? (
           <div key={item.id} className={`relative flex h-full w-full items-center justify-center ${fade ? "time-fade" : ""}`}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
+            <LivePhoto
               src={item.full}
+              clip={item.clip}
               alt={item.title ?? item.text.slice(0, 120)}
+              label={t.memory.playLive}
               style={{ viewTransitionName: "open-media", aspectRatio: String(item.ratio) }}
               className="max-h-full max-w-full rounded-[14px] object-contain"
+              badgeClassName="end-3 top-3 md:end-5 md:top-5"
             />
             {item.kind === "video" && (
               <Link
