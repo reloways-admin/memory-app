@@ -115,7 +115,8 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             {/* Each opens over the timeline below (#m=<id>, components/TimeCanvas.tsx). */}
             <div className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
               {recent.map((card) => {
-                const src = card.kind === "photo" ? mediaUrl(card.thumbPath) : card.kind === "video" ? (parseVideoUrl(card.videoUrl)?.thumbUrl ?? null) : null;
+                const src =
+                  card.kind === "photo" || card.videoPath ? mediaUrl(card.thumbPath) : card.kind === "video" ? (parseVideoUrl(card.videoUrl)?.thumbUrl ?? null) : null;
                 return (
                   <a
                     key={card.id}

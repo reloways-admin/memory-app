@@ -19,6 +19,8 @@ export type TimeItem = {
   full: string | null;
   /** A Live Photo's moving seconds (components/LivePhoto.tsx), or null. */
   clip: string | null;
+  /** A video kept here, played over the timeline; null for a linked one (YouTube…). */
+  video: string | null;
   /** Width over height. */
   ratio: number;
   people: { id: string; name: string }[];

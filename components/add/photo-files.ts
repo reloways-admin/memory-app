@@ -56,13 +56,13 @@ async function readCamera(file: File): Promise<{ takenAt: string | null; lat: nu
   }
 }
 
-function toJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
+export function toJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
   return new Promise((resolve, reject) =>
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("encode"))), "image/jpeg", quality),
   );
 }
 
-function draw(bitmap: ImageBitmap, max: number): HTMLCanvasElement {
+export function draw(bitmap: ImageBitmap, max: number): HTMLCanvasElement {
   const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(bitmap.width * scale));
@@ -89,6 +89,66 @@ export async function preparePhoto(file: File): Promise<PreparedPhoto> {
   }
 }
 
+export type PreparedVideo = PreparedPhoto & { duration: number };
+
+function waitFor(video: HTMLVideoElement, event: "loadeddata" | "seeked", ms = 20_000): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => done(new Error("timeout")), ms);
+    const ok = () => done();
+    const fail = () => done(new Error("video"));
+    function done(error?: Error) {
+      window.clearTimeout(timer);
+      video.removeEventListener(event, ok);
+      video.removeEventListener("error", fail);
+      if (error) reject(error);
+      else resolve();
+    }
+    video.addEventListener(event, ok, { once: true });
+    video.addEventListener("error", fail, { once: true });
+  });
+}
+
+/**
+ * A video brought in as a memory of its own: a frame a little way in becomes its photo (both
+ * sizes, as for a photo), with its length and the day it was recorded (lib/import/video-date.ts).
+ * The video itself is kept as it came. Throws when the browser cannot open it.
+ */
+export async function prepareVideo(file: File): Promise<PreparedVideo> {
+  const url = URL.createObjectURL(file);
+  const video = document.createElement("video");
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = "auto";
+  try {
+    const loaded = waitFor(video, "loadeddata");
+    video.src = url;
+    await loaded;
+    const duration = Number.isFinite(video.duration) ? video.duration : 0;
+    const at = Math.min(1, duration / 3);
+    if (at > 0) {
+      const seeked = waitFor(video, "seeked");
+      video.currentTime = at;
+      await seeked;
+    }
+    if (!video.videoWidth || !video.videoHeight) throw new Error("frame");
+    const bitmap = await createImageBitmap(video);
+    try {
+      const fullCanvas = draw(bitmap, FULL_SIZE);
+      const full = await toJpeg(fullCanvas, 0.85);
+      const thumb = await toJpeg(draw(bitmap, THUMB_SIZE), 0.8);
+      const { videoRecordedAt } = await import("@/lib/import/video-date");
+      const when = await videoRecordedAt(async (start, length) => new Uint8Array(await file.slice(start, start + length).arrayBuffer()), file.size).catch(() => null);
+      return { full, thumb, width: fullCanvas.width, height: fullCanvas.height, takenAt: when ? cameraClock(when) : null, lat: null, lng: null, duration };
+    } finally {
+      bitmap.close();
+    }
+  } finally {
+    video.removeAttribute("src");
+    video.load();
+    URL.revokeObjectURL(url);
+  }
+}
+
 export async function blobToBase64(blob: Blob): Promise<string> {
   const buffer = new Uint8Array(await blob.arrayBuffer());
   let binary = "";
@@ -102,7 +162,8 @@ export async function blobToBase64(blob: Blob): Promise<string> {
 export async function uploadFile(path: string, body: Blob, mode: "blob" | "local", contentType = "image/jpeg"): Promise<void> {
   if (mode === "blob") {
     const { upload } = await import("@vercel/blob/client");
-    await upload(path, body, { access: "private", handleUploadUrl: "/api/upload", contentType });
+    // Big files (a video) go in parts, sent side by side and retried one by one.
+    await upload(path, body, { access: "private", handleUploadUrl: "/api/upload", contentType, multipart: body.size > 32 * 1024 * 1024 });
     return;
   }
   const response = await fetch(`/api/upload?path=${encodeURIComponent(path)}`, {

@@ -17,6 +17,8 @@ export type EditableMemory = {
   personIds: string[];
   placeId: string | null;
   videoUrl: string | null;
+  /** A video kept here has no link to change. */
+  videoPath?: string | null;
   tags: string[];
 };
 
@@ -60,7 +62,7 @@ export function MemoryEditor({
             approx: date.approx,
             personIds,
             placeId,
-            videoUrl: memory.kind === "video" ? videoUrl : null,
+            videoUrl: memory.kind === "video" && !memory.videoPath ? videoUrl : null,
             tags: tags
               .split(/[,،]/)
               .map((tag) => tag.trim())
@@ -90,7 +92,7 @@ export function MemoryEditor({
           className="field words text-lg leading-relaxed"
         />
       </label>
-      {memory.kind === "video" && (
+      {memory.kind === "video" && !memory.videoPath && (
         <label className="block">
           <span className="mb-1.5 block text-sm text-soft">{t.edit.video}</span>
           <input value={videoUrl} onChange={(event) => setVideoUrl(event.target.value)} dir="ltr" className="field" />

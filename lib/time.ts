@@ -54,9 +54,11 @@ export async function timeItems(db: Db, lang: Lang): Promise<{ items: TimeItem[]
       month: card.month,
       day: card.day,
       takenAt: card.takenAt?.toISOString() ?? null,
-      thumb: card.kind === "photo" ? mediaUrl(card.thumbPath) : (video?.thumbUrl ?? null),
-      full: card.kind === "photo" ? mediaUrl(card.fullPath ?? card.thumbPath) : (video?.thumbUrl ?? null),
+      // A kept video has its own frame; a linked one, its service's still.
+      thumb: card.kind === "photo" || card.videoPath ? mediaUrl(card.thumbPath) : (video?.thumbUrl ?? null),
+      full: card.kind === "photo" || card.videoPath ? mediaUrl(card.fullPath ?? card.thumbPath) : (video?.thumbUrl ?? null),
       clip: card.kind === "photo" ? mediaUrl(card.clipPath) : null,
+      video: card.kind === "video" ? mediaUrl(card.videoPath) : null,
       ratio: card.width && card.height ? card.width / card.height : card.kind === "video" ? 16 / 9 : 1,
       people: card.people,
       place: card.placeName

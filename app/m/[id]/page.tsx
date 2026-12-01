@@ -83,6 +83,21 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
               />
             </div>
           )}
+          {card.kind === "video" && card.videoPath && (
+            // A video kept here: played from its parts (app/media), its frame shown until it starts.
+            <div className="print mx-auto w-fit">
+              <video
+                controls
+                playsInline
+                preload="metadata"
+                poster={full ?? undefined}
+                src={mediaUrl(card.videoPath) ?? undefined}
+                width={card.width ?? undefined}
+                height={card.height ?? undefined}
+                className="max-h-[78dvh] w-auto max-w-full bg-black"
+              />
+            </div>
+          )}
           {video && (
             <div className="print">
               <iframe

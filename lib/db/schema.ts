@@ -165,6 +165,10 @@ export const memories = pgTable(
     thumbPath: text("thumb_path"),
     /** A Live Photo's few moving seconds (m/<id>/live.mov or .mp4), played on a long press. */
     clipPath: text("clip_path"),
+    /** A video kept here (m/<id>/video.mov or .mp4), its frame in fullPath and thumbPath; else videoUrl links one. */
+    videoPath: text("video_path"),
+    /** A kept video's length in seconds. */
+    duration: doublePrecision("duration"),
     width: integer("width"),
     height: integer("height"),
     bytes: integer("bytes"),
@@ -237,6 +241,11 @@ export const inbox = pgTable(
     reprint: boolean("reprint").notNull().default(false),
     /** The few moving seconds an iPhone keeps with a Live Photo (m/<id>/live.mov), when brought in with it. */
     clipPath: text("clip_path"),
+    /** "photo", or "video": a video file brought in (m/<id>/video.mov), its frame as the photo. */
+    kind: text("kind").notNull().default("photo"),
+    videoPath: text("video_path"),
+    /** A video's length in seconds. */
+    duration: doublePrecision("duration"),
     /** A place and people chosen when bringing them in (a shared album), carried over on publishing. */
     placeId: text("place_id").references(() => places.id, { onDelete: "set null" }),
     personIds: jsonb("person_ids").$type<string[]>().notNull().default([]),

@@ -1,5 +1,6 @@
 import "server-only";
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { partOf } from "@/lib/byte-range";
 import path from "node:path";
 
 /**
@@ -25,6 +26,13 @@ const SAFE_PATH = /^m\/[a-z0-9]{8,20}\/[a-z0-9-]{1,40}\.(jpg|jpeg|webp|png|mov|m
 export function isClipPath(value: string, id: string): boolean {
   return isSafeMediaPath(value) && (value === `m/${id}/live.mov` || value === `m/${id}/live.mp4`);
 }
+
+/** A video kept here: "m/<id>/video.mov" or "m/<id>/video.mp4". */
+export function isVideoPath(value: string, id: string): boolean {
+  return isSafeMediaPath(value) && (value === `m/${id}/video.mov` || value === `m/${id}/video.mp4`);
+}
+
+export { VIDEO_MAX_BYTES } from "@/lib/import/live-pairs";
 
 export function isSafeMediaPath(value: string): boolean {
   return SAFE_PATH.test(value);
@@ -56,19 +64,51 @@ export async function saveMedia(file: string, body: ArrayBuffer, type = "image/j
   await saveLocal(file, body);
 }
 
-/** The bytes of a stored photo, or null. */
-export async function readMedia(file: string): Promise<{ body: ReadableStream | Buffer; type: string } | null> {
+export type Media = {
+  body: ReadableStream | Buffer;
+  type: string;
+  /** For a part of the file (a video played or sought): "bytes 0-8388607/52428800". */
+  range?: string;
+  length?: number;
+};
+
+/**
+ * The bytes of a stored file, or null; with `range` ("bytes=0-8388607", lib/byte-range.ts) only
+ * that part, so a video plays and seeks without the whole file passing at once (Safari asks for
+ * parts and plays nothing otherwise). "unsatisfiable": the part lies beyond the end.
+ */
+export async function readMedia(file: string, range?: string): Promise<Media | "unsatisfiable" | null> {
   if (!isSafeMediaPath(file)) return null;
   if (storageMode() === "blob") {
     const { get } = await import("@vercel/blob");
-    const result = await get(file, { access: "private" });
+    let result;
+    try {
+      result = await get(file, { access: "private", ...(range ? { headers: { range } } : {}) });
+    } catch (error) {
+      if (range && error instanceof Error && /\b416\b/.test(error.message)) return "unsatisfiable";
+      throw error;
+    }
     if (!result || result.statusCode !== 200 || !result.stream) return null;
-    return { body: result.stream, type: result.blob.contentType ?? contentTypeFor(file) };
+    const contentRange = range ? result.headers.get("content-range") : null;
+    const length = Number(result.headers.get("content-length")) || undefined;
+    return { body: result.stream, type: result.blob.contentType ?? contentTypeFor(file), ...(contentRange ? { range: contentRange, length } : { length }) };
   }
   try {
     const target = path.join(LOCAL_ROOT, file);
-    await stat(target);
-    return { body: await readFile(target), type: contentTypeFor(file) };
+    const { size } = await stat(target);
+    const part = range ? partOf(range, size) : null;
+    if (part === "unsatisfiable") return "unsatisfiable";
+    if (part) {
+      const handle = await open(target, "r");
+      try {
+        const buffer = Buffer.alloc(part.end - part.start + 1);
+        await handle.read(buffer, 0, buffer.length, part.start);
+        return { body: buffer, type: contentTypeFor(file), range: `bytes ${part.start}-${part.end}/${size}`, length: buffer.length };
+      } finally {
+        await handle.close();
+      }
+    }
+    return { body: await readFile(target), type: contentTypeFor(file), length: size };
   } catch {
     return null;
   }

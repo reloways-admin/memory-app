@@ -295,6 +295,8 @@ export type ImportedPhotoInput = {
   /** The words sent with the photo in a chat, and who sent them. */
   chatText: string | null;
   chatFrom: string | null;
+  /** The picture is one frame of a video. */
+  video?: boolean;
 };
 
 export async function sortImportedPhotos(
@@ -317,7 +319,7 @@ ${RULES}`;
   const parts: GenerateInput<unknown>["parts"] = [];
   for (const photo of photos) {
     const chat = photo.chatText ? ` Chat message${photo.chatFrom ? ` from ${photo.chatFrom}` : ""}: "${photo.chatText}".` : "";
-    parts.push({ type: "text", text: `Photo ${photo.index}. Date: ${photo.date || "(none)"}.${chat}` });
+    parts.push({ type: "text", text: `Photo ${photo.index}${photo.video ? " (one frame of a video)" : ""}. Date: ${photo.date || "(none)"}.${chat}` });
     parts.push({ type: "image", jpegBase64: photo.jpegBase64 });
   }
   parts.push({ type: "text", text: `Answer for every photo index: ${photos.map((photo) => photo.index).join(", ")}.` });

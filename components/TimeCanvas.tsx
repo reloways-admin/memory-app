@@ -1234,6 +1234,18 @@ function Sheet({
             {item.title && <h2 dir="auto" className="mb-3 text-2xl font-semibold leading-snug tracking-tight">{item.title}</h2>}
             <p dir="auto" className="words text-lg leading-relaxed">{item.text}</p>
           </div>
+        ) : item.video ? (
+          <div key={item.id} className={`relative flex h-full w-full items-center justify-center ${fade ? "time-fade" : ""}`}>
+            <video
+              controls
+              playsInline
+              preload="metadata"
+              poster={item.full ?? undefined}
+              src={item.video}
+              style={{ viewTransitionName: "open-media", aspectRatio: String(item.ratio) }}
+              className="max-h-full max-w-full rounded-[14px] bg-black object-contain"
+            />
+          </div>
         ) : item.full ? (
           <div key={item.id} className={`relative flex h-full w-full items-center justify-center ${fade ? "time-fade" : ""}`}>
             <LivePhoto

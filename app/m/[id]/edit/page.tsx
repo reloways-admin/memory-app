@@ -35,6 +35,7 @@ export default async function EditMemoryPage({ params }: PageProps<"/m/[id]/edit
           personIds: card.people.map((person) => person.id),
           placeId: card.placeId,
           videoUrl: card.videoUrl,
+          videoPath: card.videoPath,
           tags: card.tags,
         }}
         people={options.people}

@@ -10,7 +10,7 @@ import { inbox, memories, memoryPeople, people, places } from "@/lib/db/schema";
 import { parseDate, type Lang } from "@/lib/dates";
 import { isLang } from "@/lib/i18n/messages";
 import { getSettings } from "@/lib/memories";
-import { deleteMedia, isClipPath, isSafeMediaPath, readMedia } from "@/lib/storage";
+import { deleteMedia, isClipPath, isSafeMediaPath, isVideoPath, readMedia, VIDEO_MAX_BYTES } from "@/lib/storage";
 import { AiError, aiEnabled, sortImportedPhotos } from "@/lib/ai";
 import { memoryRefs } from "@/lib/translate";
 import { translateLater } from "@/lib/translate-run";
@@ -45,9 +45,13 @@ const incoming = z.object({
   thumbPath: z.string().max(200),
   /** A Live Photo's clip, brought in with its photo (m/<id>/live.mov). */
   clipPath: z.string().max(200).nullable().optional(),
+  /** A video of its own (m/<id>/video.mov): its frame is the photo above. */
+  kind: z.enum(["photo", "video"]).optional(),
+  videoPath: z.string().max(200).nullable().optional(),
+  duration: z.number().min(0).max(100_000).nullable().optional(),
   width: z.number().int().positive().max(20000),
   height: z.number().int().positive().max(20000),
-  bytes: z.number().int().nonnegative().max(50_000_000),
+  bytes: z.number().int().nonnegative().max(VIDEO_MAX_BYTES + 100_000_000),
   takenAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/).nullable(),
   date: z.string().max(12).nullable(),
   dateSource: z.enum(["camera", "name", "chat"]).nullable(),
@@ -68,6 +72,8 @@ export async function addToInbox(items: unknown): Promise<{ ok: boolean }> {
     if (!isSafeMediaPath(item.fullPath) || !isSafeMediaPath(item.thumbPath)) return { ok: false };
     if (!item.fullPath.startsWith(`m/${item.id}/`) || !item.thumbPath.startsWith(`m/${item.id}/`)) return { ok: false };
     if (item.clipPath && !isClipPath(item.clipPath, item.id)) return { ok: false };
+    if ((item.kind === "video") !== !!item.videoPath) return { ok: false };
+    if (item.videoPath && !isVideoPath(item.videoPath, item.id)) return { ok: false };
   }
   const db = await getDb();
   await db.insert(inbox).values(
@@ -76,6 +82,9 @@ export async function addToInbox(items: unknown): Promise<{ ok: boolean }> {
       return {
         ...item,
         clipPath: item.clipPath ?? null,
+        kind: item.kind ?? "photo",
+        videoPath: item.videoPath ?? null,
+        duration: item.duration ?? null,
         ownerId: viewer.id,
         takenAt: item.takenAt ? new Date(`${item.takenAt}Z`) : null,
         date: date.precision === "none" ? null : item.date,
@@ -102,7 +111,7 @@ export async function inboxCounts(): Promise<{ waiting: number; unsorted: number
 
 async function base64Of(file: string): Promise<string | null> {
   const media = await readMedia(file);
-  if (!media) return null;
+  if (!media || media === "unsatisfiable") return null;
   const buffer = Buffer.isBuffer(media.body) ? media.body : Buffer.from(await new Response(media.body).arrayBuffer());
   return buffer.toString("base64");
 }
@@ -127,7 +136,7 @@ export async function sortNextInbox(lang: Lang): Promise<{ ok: true; sorted: num
   const photos = [];
   for (const [index, row] of batch.entries()) {
     const jpegBase64 = await base64Of(row.thumbPath);
-    if (jpegBase64) photos.push({ index, jpegBase64, date: row.date, chatText: row.chatText, chatFrom: row.chatFrom });
+    if (jpegBase64) photos.push({ index, jpegBase64, date: row.date, chatText: row.chatText, chatFrom: row.chatFrom, video: row.kind === "video" });
   }
   const settingsRow = await getSettings(db);
   const [ppl, plc] = await Promise.all([db.select({ name: people.name }).from(people), db.select({ name: places.name }).from(places)]);
@@ -242,7 +251,9 @@ export async function publishInbox(ids: unknown, changes: unknown = {}): Promise
     const date = parseDate(row.date, row.approx);
     await db.insert(memories).values({
       id: row.id,
-      kind: "photo",
+      kind: row.kind === "video" && row.videoPath ? "video" : "photo",
+      videoPath: row.videoPath,
+      duration: row.duration,
       text: (change.words ?? row.words).trim(),
       precision: date.precision,
       approx: date.approx,
@@ -299,11 +310,11 @@ export async function discardInbox(ids: unknown): Promise<{ ok: true; count: num
   if (!parsed.success) return { ok: false };
   const db = await getDb();
   const rows = await db
-    .select({ id: inbox.id, fullPath: inbox.fullPath, thumbPath: inbox.thumbPath, clipPath: inbox.clipPath })
+    .select({ id: inbox.id, fullPath: inbox.fullPath, thumbPath: inbox.thumbPath, clipPath: inbox.clipPath, videoPath: inbox.videoPath })
     .from(inbox)
     .where(and(eq(inbox.ownerId, viewer.id), inArray(inbox.id, parsed.data)));
   if (rows.length === 0) return { ok: true, count: 0 };
-  await deleteMedia(rows.flatMap((row) => [row.fullPath, row.thumbPath, row.clipPath]));
+  await deleteMedia(rows.flatMap((row) => [row.fullPath, row.thumbPath, row.clipPath, row.videoPath]));
   await db.delete(inbox).where(inArray(inbox.id, rows.map((row) => row.id)));
   revalidatePath("/inbox");
   return { ok: true, count: rows.length };

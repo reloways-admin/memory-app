@@ -321,7 +321,7 @@ export async function createStoryOrVideo(input: unknown): Promise<{ ok: true; id
 
 async function editableMemory(db: Db, viewer: Viewer, id: string) {
   const rows = await db
-    .select({ id: memories.id, authorId: memories.authorId, fullPath: memories.fullPath, thumbPath: memories.thumbPath, clipPath: memories.clipPath })
+    .select({ id: memories.id, authorId: memories.authorId, fullPath: memories.fullPath, thumbPath: memories.thumbPath, clipPath: memories.clipPath, videoPath: memories.videoPath })
     .from(memories)
     .where(eq(memories.id, id))
     .limit(1);
@@ -389,7 +389,7 @@ export async function deleteMemory(id: string): Promise<void> {
     await db.update(settings).set({ invitePhoto: null, invitePhotoFrom: null }).where(eq(settings.id, 1));
     await deleteMedia([invite.path]);
   }
-  await deleteMedia([row.fullPath, row.thumbPath, row.clipPath]);
+  await deleteMedia([row.fullPath, row.thumbPath, row.clipPath, row.videoPath]);
   refresh();
   redirect("/");
 }
@@ -833,7 +833,7 @@ export async function aiDescribeMemory(id: string, lang: Lang): Promise<{ ok: tr
   const card = await getMemory(db, id);
   if (!card?.thumbPath) return { ok: false, error: "invalid" };
   const file = await readMedia(card.thumbPath);
-  if (!file) return { ok: false, error: "invalid" };
+  if (!file || file === "unsatisfiable") return { ok: false, error: "invalid" };
   const bytes = Buffer.isBuffer(file.body) ? file.body : Buffer.from(await new Response(file.body).arrayBuffer());
   try {
     const [suggestion] = await suggestForPhotos(

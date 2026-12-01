@@ -33,7 +33,7 @@ export function MemoryTile({
   }
 
   const video = card.kind === "video" ? parseVideoUrl(card.videoUrl) : null;
-  const src = card.kind === "photo" ? mediaUrl(card.thumbPath) : (video?.thumbUrl ?? null);
+  const src = card.kind === "photo" || card.videoPath ? mediaUrl(card.thumbPath) : (video?.thumbUrl ?? null);
   const ratio = card.width && card.height ? `${card.width} / ${card.height}` : card.kind === "video" ? "16 / 9" : "4 / 3";
   return (
     <Link href={`/m/${card.id}`} className="zoom group block">

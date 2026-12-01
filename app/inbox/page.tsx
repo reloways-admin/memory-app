@@ -27,6 +27,7 @@ export default async function InboxPage() {
     checked: row.aiDone,
     reprint: row.reprint,
     clip: !!row.clipPath,
+    video: row.kind === "video" ? (row.duration ?? 0) : null,
     // The camera's clock is kept as wall time in UTC (app/import-actions.ts).
     cameraDay: row.takenAt ? row.takenAt.toISOString().slice(0, 10) : null,
   }));

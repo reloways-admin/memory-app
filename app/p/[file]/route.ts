@@ -14,7 +14,7 @@ export async function GET(_request: Request, { params }: RouteContext<"/p/[file]
   const settings = await getSettings(await getDb());
   if (settings?.invitePhoto !== path) return new Response("Not found", { status: 404 });
   const media = await readMedia(path);
-  if (!media) return new Response("Not found", { status: 404 });
+  if (!media || media === "unsatisfiable") return new Response("Not found", { status: 404 });
   return new Response(media.body as BodyInit, {
     headers: {
       "Content-Type": "image/jpeg",

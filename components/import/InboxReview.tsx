@@ -19,6 +19,8 @@ export type InboxItem = {
   cameraDay: string | null;
   /** Came with a Live Photo's moving seconds. */
   clip: boolean;
+  /** A video of its own: its length in seconds (its frame is the picture shown). */
+  video: number | null;
   words: string;
   chatText: string | null;
   chatFrom: string | null;
@@ -187,6 +189,14 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
           {(item.care || item.flag || item.reprint) && (
             <span className={`absolute start-2 top-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${item.care ? "bg-glow text-glow-ink" : "bg-paper/90"}`}>
               {item.care ? m.care[item.care] : item.flag ? m.flags[item.flag] : m.reprint}
+            </span>
+          )}
+          {item.video !== null && (
+            <span className="absolute bottom-2 start-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white backdrop-blur-md" dir="ltr">
+              <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M7 4.5v15l13-7.5z" />
+              </svg>
+              {`${Math.floor(Math.round(item.video) / 60)}:${String(Math.round(item.video) % 60).padStart(2, "0")}`}
             </span>
           )}
           {item.clip && (
