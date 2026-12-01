@@ -1,0 +1,41 @@
+{
+  "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
+  "versions": [
+    {
+      "version": "0.2.0",
+      "date": "2026-12-01",
+      "notes": {
+        "he": [
+          "במיון הייבוא: תמונות דומות מקובצות, הטובה מביניהן מוצעת, ויש תצוגה גדולה עם ✓ ו-✗.",
+          "תמונות Live מתנגנות בלחיצה ארוכה, וסרטונים נשמרים באתר עצמו.",
+          "תמונה שצולמה מתמונה מודפסת לא מקבלת את תאריך הצילום מחדש.",
+          "מצגות פרטיות: רק אני, אנשים שאני בוחר או כולם. ה-AI מציע תמונות, סדר ושם.",
+          "בניהול רואים כשיש גרסה חדשה, ואיך מעדכנים."
+        ],
+        "de": [
+          "Beim Sortieren im Import: ähnliche Fotos in Gruppen, das beste vorgeschlagen, eine große Ansicht mit ✓ und ✗.",
+          "Live Photos spielen bei langem Drücken, Videos bleiben in der App selbst.",
+          "Ein abfotografiertes Papierfoto bekommt nicht das Datum des Abfotografierens.",
+          "Private Diashows: nur ich, ausgewählte Menschen oder alle. Die KI schlägt Fotos, eine Reihenfolge und einen Titel vor.",
+          "Unter „Verwalten“ steht, wenn es eine neue Version gibt, und wie man sie holt."
+        ],
+        "en": [
+          "Sorting an import: similar photos are grouped, the best one is suggested, and a large view has ✓ and ✗.",
+          "Live Photos play on a long press, and videos are kept in the app itself.",
+          "A photo taken of a printed photo doesn't get the date it was re-photographed.",
+          "Private slideshows: only me, people I choose, or everyone. The AI suggests photos, an order and a title.",
+          "Manage shows when a new version is ready, and how to update."
+        ]
+      }
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-11-30",
+      "notes": {
+        "he": ["הגרסה הראשונה."],
+        "de": ["Die erste Version."],
+        "en": ["The first version."]
+      }
+    }
+  ]
+}

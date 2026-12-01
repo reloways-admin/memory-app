@@ -161,7 +161,7 @@ h2 { font-family: var(--display); font-weight: 700; font-size: clamp(32px, 4.4vw
 @media (max-width: 860px) { .free { grid-template-columns: 1fr; } }
 
 /* Make your own: a real sequence, so its steps are numbered */
-.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 40px; counter-reset: step; }
+.steps { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; margin-top: 40px; counter-reset: step; }
 .step { background: var(--card); border-radius: 24px; padding: 24px; box-shadow: inset 0 0 0 1px var(--line); counter-increment: step; }
 .step::before { content: counter(step); display: inline-flex; width: 34px; height: 34px; border-radius: 50%; align-items: center; justify-content: center; background: var(--light-soft); color: #9a5c00; font: 500 15px var(--mono); }
 .step h3 { margin: 16px 0 6px; font-size: 19px; letter-spacing: -0.01em; }
@@ -293,18 +293,22 @@ footer .love .brand:hover { text-decoration: underline; text-underline-offset: 4
 
   <section class="block wrap" id="start">
     <h2 data-t="start.title">Einen eigenen Ort einrichten.</h2>
-    <p class="intro" data-t="start.intro">Etwa zehn Minuten, ohne Programmieren. Ihr braucht nur ein kostenloses Konto bei GitHub und bei Vercel.</p>
+    <p class="intro" data-t="start.intro">Etwa eine Viertelstunde, ohne Programmieren. Ihr braucht nur ein kostenloses Konto bei GitHub und bei Vercel. So eingerichtet, kommen neue Versionen später mit einem Knopfdruck.</p>
     <div class="steps">
-      <div class="step"><h3 data-t="start.s1">Auf „Mit Vercel einrichten“ drücken</h3><p data-t="start.s1Text">Vercel kopiert den Code in euer GitHub und legt die Datenbank und den privaten Fotospeicher an. Ihr wählt einen geheimen Einrichtungscode.</p></div>
-      <div class="step"><h3 data-t="start.s2">Die neue Adresse öffnen</h3><p data-t="start.s2Text">Den Einrichtungscode eingeben, den Namen des Menschen und die Hauptsprache. Fertig.</p></div>
-      <div class="step"><h3 data-t="start.s3">Familie und Freunde einladen</h3><p data-t="start.s3Text">Unter „Verwalten“ einen persönlichen Link schicken, per WhatsApp oder E-Mail. Dann schreiben alle mit.</p></div>
+      <div class="step"><h3 data-t="start.s1">Den Code kopieren</h3><p data-t="start.s1Text">Auf GitHub „Fork“ drücken. Eure Kopie enthält nur den Code: die Erinnerungen kommen nie zu GitHub.</p></div>
+      <div class="step"><h3 data-t="start.s2">Bei Vercel starten</h3><p data-t="start.s2Text">„Add New → Project“, eure Kopie wählen, SETUP_SECRET hinzufügen (ein eigener geheimer Einrichtungscode) und „Deploy“ drücken. Der erste Build bricht ab, weil die Datenbank noch fehlt. Das ist richtig so.</p></div>
+      <div class="step"><h3 data-t="start.s3">Datenbank und Fotospeicher anlegen</h3><p data-t="start.s3Text">Im Reiter „Storage“ des Projekts: eine Neon-Datenbank und einen Blob-Speicher auf „private“. Dann „Redeploy“.</p></div>
+      <div class="step"><h3 data-t="start.s4">Öffnen und einladen</h3><p data-t="start.s4Text">Einrichtungscode, Name des Menschen und Hauptsprache eingeben. Dann unter „Verwalten“ persönliche Links schicken, per WhatsApp oder E-Mail.</p></div>
     </div>
     <div class="deploy">
-      <a class="btn btn-ink" href="#" data-deploy>
-        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z" fill="currentColor"/></svg>
-        <span data-t="start.deploy">Mit Vercel einrichten</span>
+      <a class="btn btn-ink" href="#" data-fork target="_blank" rel="noopener noreferrer">
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2C6.5 2 2 6.6 2 12.2c0 4.5 2.9 8.3 6.8 9.7.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.4-3.4-1.4-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.6 2.4 1.1 2.9.9.1-.7.4-1.1.6-1.4-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.4 9.4 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.3 4.7-4.6 5 .4.3.7.9.7 1.9v2.8c0 .3.2.6.7.5A10.2 10.2 0 0 0 22 12.2C22 6.6 17.5 2 12 2z"/></svg>
+        <span data-t="start.fork">Auf GitHub kopieren (Fork)</span>
       </a>
-      <a class="btn btn-line" href="#" data-repo data-t="start.code">Code auf GitHub</a>
+      <a class="btn btn-line" href="https://vercel.com/new" target="_blank" rel="noopener noreferrer">
+        <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z" fill="currentColor"/></svg>
+        <span data-t="start.vercel">Vercel öffnen</span>
+      </a>
       <small data-t="start.note">Kostenlos. Ihr könnt alles später ändern.</small>
     </div>
     <div class="local">
@@ -321,6 +325,7 @@ cd memory-app && npm install && npm run demo</code>
       <details><summary data-t="faq.q2">Wie viele Fotos passen hinein?</summary><p data-t="faq.a2">Im kostenlosen Speicher von Vercel (1 GB) etwa 1.500 Fotos: die App verkleinert sie vor dem Hochladen, die Originale bleiben bei euch. Videos und Live Photos brauchen mehr Platz; wer viele davon hat, nimmt Vercel Pro (20 $ im Monat). Achtung: wird die Grenze überschritten, sperrt Vercel den Speicher für 30 Tage. Videos können auch auf YouTube bleiben.</p></details>
       <details><summary data-t="faq.q3">Wer kann die Erinnerungen sehen?</summary><p data-t="faq.a3">Nur Menschen, die ihr einladet oder deren Anfrage ihr bestätigt. Nichts ist öffentlich, und Suchmaschinen bleiben draußen.</p></details>
       <details><summary data-t="faq.q4">Kann ich mehrere Menschen erinnern?</summary><p data-t="faq.a4">Ja: für jeden Menschen einen eigenen Ort. Jeder Ort hat seine eigene Adresse, seine eigenen Einladungen und seine eigenen Daten.</p></details>
+      <details><summary data-t="faq.q6">Wie kommen neue Versionen?</summary><p data-t="faq.a6">Gibt es eine neue Version, zeigt „Verwalten“, was neu ist, und einen Knopf zu eurer Kopie auf GitHub. Dort „Sync fork“ drücken, und Vercel baut die neue Version in ein paar Minuten. Die Erinnerungen bleiben, wie sie sind; klappt etwas nicht, bleibt die jetzige Version online.</p></details>
       <details><summary data-t="faq.q5">Und wenn ich die App verändern möchte?</summary><p data-t="faq.a5">Gern. Der Code steht unter MIT-Lizenz: kopieren, ändern, weitergeben.</p></details>
     </div>
   </section>
@@ -339,12 +344,9 @@ cd memory-app && npm install && npm run demo</code>
 <script>
 // Where the code lives, once it is public. One place to change.
 const REPO = "https://github.com/reloways-admin/memory-app";
-const DEPLOY =
-  "https://vercel.com/new/clone?repository-url=" + encodeURIComponent(REPO) +
-  "&env=SETUP_SECRET&envDescription=" + encodeURIComponent("A long random text that opens /setup once") +
-  "&stores=" + encodeURIComponent(JSON.stringify([{ type: "blob" }, { type: "integration", integrationSlug: "neon", productSlug: "neon" }]));
+// A fork, not Vercel's one-click copy: only a fork can take new versions with "Sync fork".
 document.querySelectorAll("[data-repo]").forEach((a) => (a.href = REPO));
-document.querySelectorAll("[data-deploy]").forEach((a) => (a.href = DEPLOY));
+document.querySelectorAll("[data-fork]").forEach((a) => (a.href = REPO + "/fork"));
 document.querySelectorAll("[data-clone]").forEach((el) => (el.textContent = "git clone " + REPO));
 
 const T = {
@@ -379,17 +381,19 @@ const T = {
     "free.b": "Open source, MIT license.", "free.bText": "Download it, change it, pass it on. The code is there for everyone.",
     "free.c": "The memories are yours.", "free.cText": "Photos and words stay in your own accounts, private. Nobody else sees them.",
     "start.title": "Make a place of your own.",
-    "start.intro": "About ten minutes, no programming. All you need is a free GitHub account and a free Vercel account.",
-    "start.s1": "Press “Set up with Vercel”", "start.s1Text": "Vercel copies the code to your GitHub and creates the database and the private photo storage. You choose a secret setup code.",
-    "start.s2": "Open your new address", "start.s2Text": "Enter the setup code, the person's name and the main language. Done.",
-    "start.s3": "Invite family and friends", "start.s3Text": "Under “Manage”, send a personal link by WhatsApp or email. Then everyone writes along.",
-    "start.deploy": "Set up with Vercel", "start.code": "Code on GitHub", "start.note": "Free. You can change everything later.",
+    "start.intro": "About a quarter of an hour, no programming. All you need is a free GitHub account and a free Vercel account. Set up this way, new versions come later with one button.",
+    "start.s1": "Copy the code", "start.s1Text": "On GitHub, press “Fork”. Your copy holds only the code: the memories never go to GitHub.",
+    "start.s2": "Start on Vercel", "start.s2Text": "“Add New → Project”, choose your copy, add SETUP_SECRET (a secret setup code of your own) and press “Deploy”. The first build stops because the database is still missing. That's expected.",
+    "start.s3": "Add the database and photo storage", "start.s3Text": "In the project's “Storage” tab: a Neon database and a Blob store set to “private”. Then “Redeploy”.",
+    "start.s4": "Open it and invite", "start.s4Text": "Enter the setup code, the person's name and the main language. Then, under “Manage”, send personal links by WhatsApp or email.",
+    "start.fork": "Copy on GitHub (Fork)", "start.vercel": "Open Vercel", "start.note": "Free. You can change everything later.",
     "start.local": "Want to look first? On your own computer, with Node.js 20 and a sample place:",
     "faq.title": "Questions.",
     "faq.q1": "Does it cost anything?", "faq.a1": "No. The app is free and, for most families, runs on Vercel's free plans. Only the optional AI costs something at Anthropic: a few cents per question, and about a cent per photo it looks at.",
     "faq.q2": "How many photos fit?", "faq.a2": "About 1,500 photos in Vercel's free storage (1 GB): the app shrinks them before uploading; the originals stay with you. Videos and Live Photos take more room; for many of them, use Vercel Pro ($20 a month). Note: past the limit, Vercel blocks the storage for 30 days. Videos can also stay on YouTube.",
     "faq.q3": "Who can see the memories?", "faq.a3": "Only people you invite or whose request you approve. Nothing is public, and search engines stay out.",
     "faq.q4": "Can I remember more than one person?", "faq.a4": "Yes: a place of its own for each person. Each place has its own address, its own invitations and its own data.",
+    "faq.q6": "How do new versions arrive?", "faq.a6": "When there's a new version, “Manage” shows what's new and a button to your copy on GitHub. There, press “Sync fork”, and Vercel builds the new version in a few minutes. The memories stay as they are; if something fails, the current version stays up.",
     "faq.q5": "What if I want to change the app?", "faq.a5": "Please do. The code is under the MIT license: copy it, change it, pass it on.",
     "foot.a": "Open source under the MIT license.", "foot.b": "GitHub",
     "foot.love": 'Designed and developed with love <span role="img" aria-label="♥">❤️</span> by <a href="https://redigma.com" target="_blank" rel="noopener noreferrer" dir="ltr" class="brand">Redigma</a>',
@@ -425,17 +429,19 @@ const T = {
     "free.b": "קוד פתוח, ברישיון MIT.", "free.bText": "להוריד, לשנות, להעביר הלאה. הקוד שייך לכולם.",
     "free.c": "הזיכרונות שלכם.", "free.cText": "התמונות והמילים נשמרות בחשבונות שלכם, באופן פרטי. אף אחד אחר לא רואה אותן.",
     "start.title": "להקים מקום משלכם.",
-    "start.intro": "בערך עשר דקות, בלי לתכנת. צריך רק חשבון חינמי ב־GitHub וב־Vercel.",
-    "start.s1": "ללחוץ על „להקים עם Vercel”", "start.s1Text": "Vercel מעתיק את הקוד ל־GitHub שלכם ויוצר את מסד הנתונים ואת האחסון הפרטי לתמונות. בוחרים קוד הקמה סודי.",
-    "start.s2": "לפתוח את הכתובת החדשה", "start.s2Text": "להזין את קוד ההקמה, את שם האדם ואת השפה הראשית. זהו.",
-    "start.s3": "להזמין משפחה וחברים", "start.s3Text": "ב„ניהול” שולחים קישור אישי בווטסאפ או במייל. ואז כולם כותבים יחד.",
-    "start.deploy": "להקים עם Vercel", "start.code": "הקוד ב־GitHub", "start.note": "חינם. אפשר לשנות הכול אחר כך.",
+    "start.intro": "בערך רבע שעה, בלי לתכנת. צריך רק חשבון חינמי ב־GitHub וב־Vercel. כשמקימים כך, גרסאות חדשות מגיעות אחר כך בלחיצה אחת.",
+    "start.s1": "להעתיק את הקוד", "start.s1Text": "ב־GitHub לוחצים על “Fork”. בעותק שלכם יש רק קוד: הזיכרונות לא מגיעים ל־GitHub אף פעם.",
+    "start.s2": "להתחיל ב־Vercel", "start.s2Text": "בוחרים “Add New → Project” ואת העותק שלכם, מוסיפים SETUP_SECRET (קוד הקמה סודי משלכם) ולוחצים “Deploy”. הבנייה הראשונה תיעצר כי עוד אין מסד נתונים, וזה בסדר.",
+    "start.s3": "להוסיף מסד נתונים ואחסון לתמונות", "start.s3Text": "בלשונית “Storage” של הפרויקט: מסד נתונים של Neon ואחסון Blob במצב “private”. ואז “Redeploy”.",
+    "start.s4": "לפתוח ולהזמין", "start.s4Text": "מזינים את קוד ההקמה, את שם האדם ואת השפה הראשית. ואז ב„ניהול” שולחים קישורים אישיים בווטסאפ או במייל.",
+    "start.fork": "להעתיק ב־GitHub ‏(Fork)", "start.vercel": "לפתוח את Vercel", "start.note": "חינם. אפשר לשנות הכול אחר כך.",
     "start.local": "רוצים קודם להציץ? על המחשב שלכם, עם Node.js 20 ומקום לדוגמה:",
     "faq.title": "שאלות.",
     "faq.q1": "זה עולה משהו?", "faq.a1": "לא. האפליקציה חינמית, ורוב המשפחות מסתדרות עם החבילות החינמיות של Vercel. רק ה־AI (לא חובה) עולה משהו ב־Anthropic: כמה סנטים לשאלה, ובערך סנט לכל תמונה שהוא בודק.",
     "faq.q2": "כמה תמונות נכנסות?", "faq.a2": "באחסון החינמי של Vercel (1GB) בערך 1,500 תמונות: האפליקציה מקטינה אותן לפני ההעלאה, והמקור נשאר אצלכם. סרטונים ותמונות Live תופסים יותר מקום, ולהרבה מהם צריך את Vercel Pro (20$ לחודש). שימו לב: מעבר למגבלה, Vercel חוסם את האחסון ל־30 יום. סרטונים יכולים גם להישאר ביוטיוב.",
     "faq.q3": "מי יכול לראות את הזיכרונות?", "faq.a3": "רק מי שהזמנתם, או שאישרתם את הבקשה שלו. שום דבר לא ציבורי, ומנועי חיפוש נשארים בחוץ.",
     "faq.q4": "אפשר לזכור יותר מאדם אחד?", "faq.a4": "כן: מקום נפרד לכל אדם. לכל מקום כתובת משלו, הזמנות משלו ונתונים משלו.",
+    "faq.q6": "איך מגיעות גרסאות חדשות?", "faq.a6": "כשיש גרסה חדשה, ב„ניהול” רואים מה חדש וכפתור לעותק שלכם ב־GitHub. שם לוחצים “Sync fork”, ו־Vercel בונה את הגרסה החדשה תוך כמה דקות. הזיכרונות נשארים כמו שהם, ואם משהו נכשל, הגרסה הנוכחית נשארת באוויר.",
     "faq.q5": "ואם אני רוצה לשנות את האפליקציה?", "faq.a5": "בבקשה. הקוד ברישיון MIT: להעתיק, לשנות, להעביר הלאה.",
     "foot.a": "קוד פתוח ברישיון MIT.", "foot.b": "GitHub",
     "foot.love": 'עוצב ופותח באהבה <span role="img" aria-label="♥">❤️</span> על ידי <a href="https://redigma.com" target="_blank" rel="noopener noreferrer" dir="ltr" class="brand">Redigma</a>',

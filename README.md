@@ -89,25 +89,23 @@ Open http://127.0.0.1:3031. Without any settings the app keeps everything in `./
 
 Checks: `npm run check` (types, lint, tests) and `npm run build`.
 
-## Put it online for free (Vercel)
+## Put it online for free (GitHub + Vercel)
 
-The short way:
+Each place runs its own copy of the code: a **fork** on GitHub, deployed by Vercel. A fork takes
+new versions with one button ("Sync fork"), so set it up this way. (Vercel's "Deploy" button makes
+a copy with no link back here, which can't take updates.)
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Freloways-admin%2Fmemory-app&env=SETUP_SECRET&envDescription=A%20long%20random%20text%20that%20opens%20%2Fsetup%20once&stores=%5B%7B%22type%22%3A%22blob%22%7D%2C%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22neon%22%2C%22productSlug%22%3A%22neon%22%7D%5D)
-
-It copies the code to your GitHub, creates the Blob store and the Neon database, and asks for
-`SETUP_SECRET`. (Check after the first deploy that the Blob store allows **private** files.)
-
-The long way:
-
-1. Fork this repository on GitHub.
-2. In Vercel: **Add New → Project**, import the fork.
+1. **Fork** this repository (the **Fork** button at the top). The fork holds only code: the
+   memories live in your database and photo store, never on GitHub.
+2. In Vercel: **Add New → Project**, import the fork. Under **Environment Variables** add
+   `SETUP_SECRET`: a long random text (`openssl rand -base64 32`). It opens `/setup` once, to
+   create the owner. Press **Deploy**. The first build stops because there is no database yet.
 3. In the project's **Storage** tab add:
    - a **Neon** Postgres database (it sets `DATABASE_URL`);
    - a **Blob** store, with **private** access (it sets `BLOB_READ_WRITE_TOKEN`).
-4. In **Settings → Environment Variables** add `SETUP_SECRET`: a long random text
-   (`openssl rand -base64 32`). It opens `/setup` once, to create the owner.
-5. Optional:
+
+   Then **Deployments → ⋯ → Redeploy**.
+4. Optional:
    - for Ask, photo suggestions and translations, one or both of: `ANTHROPIC_API_KEY`
      (Claude; `CLAUDE_MODEL`, default `claude-opus-5-5`) and `OPENAI_API_KEY` (GPT;
      `OPENAI_MODEL`, default `gpt-5.5`). With both, admins choose on **Manage**;
@@ -116,18 +114,33 @@ The long way:
    - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` for Google sign-in: a Google Cloud OAuth client
      with the return address `https://YOUR-ADDRESS/auth/google/callback`;
    - `APP_URL`, the app's address, used in links and for Google's return.
-6. Deploy, open the address, go through `/setup`, then invite people from **Manage**.
+5. Open the address, go through `/setup`, then invite people from **Manage**.
 
 The build applies the database migrations itself (`scripts/migrate.ts`).
+
+### Updates
+
+When a new version is out, **Manage** says so, lists what changed and links to your fork. There,
+press **Sync fork → Update branch**. Vercel builds the new version and applies its migrations; if
+the build fails, the current version stays up. If you changed the code yourself, GitHub may ask
+you to settle the differences first.
+
+Manage learns about new versions by reading this repository's public `updates.json` (every few
+hours; nothing is sent). `UPDATE_CHECK=off` turns that off; `UPDATES_FROM=owner/repo` follows
+another copy instead of this one.
+
+For maintainers: a push that changes the app raises `version` in `package.json` and adds the same
+version at the top of `updates.json`, with a few lines in he, de and en. A test checks they match.
 
 ### What the free plans hold
 
 - **Vercel Blob (Hobby):** about 1 GB. Photos are shrunk in the browser before upload (2048 px,
   plus a 640 px thumbnail, about 350 KB together), so roughly 2,500–3,000 photos. The original
-  files stay with you. Above the limit Vercel blocks the store until the month ends, it doesn't
-  charge.
+  files stay with you. Above the limit Vercel blocks the store for 30 days; it doesn't charge.
 - **Neon (Free):** 0.5 GB of Postgres, far more than the text of a family's memories.
-- **Videos** are links, so they take no space here.
+- **Videos and Live Photos** kept in the app take more room. A family with many of them needs
+  Vercel Pro ($20 a month, Blob storage about $0.02 per GB a month). Videos can also stay on
+  YouTube as links, which take no space here.
 - **Claude** is billed by Anthropic per call; a question costs a few cents at most, and a
   translation less. The admin page shows the total so far.
 - **Brevo** (email) is free up to 300 emails a day.
@@ -139,6 +152,8 @@ The build applies the database migrations itself (`scripts/migrate.ts`).
   `ANTHROPIC_API_KEY` nothing leaves your hosting.
 - The AI is told never to identify people from their faces and never to invent facts.
 - Video links play from their own sites (YouTube in its privacy-enhanced mode).
+- Manage reads this repository's public `updates.json` to know about new versions. Nothing about
+  your place is sent with it (`UPDATE_CHECK=off` turns it off).
 
 ## Built with
 

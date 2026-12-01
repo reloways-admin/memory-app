@@ -19,6 +19,9 @@ import { RequestList } from "@/components/RequestList";
 import { pendingRequests } from "@/lib/wall";
 import { TitleRow } from "@/components/BackButton";
 import { PageTabs } from "@/components/PageTabs";
+import { UpdateNotice } from "@/components/UpdateNotice";
+import { APP_VERSION } from "@/lib/updates";
+import { Suspense } from "react";
 
 const TABS = ["people", "requests", "place", "ai"] as const;
 type Tab = (typeof TABS)[number];
@@ -137,6 +140,8 @@ export default async function FamilyPage({ searchParams }: PageProps<"/family">)
         )}
         <h2 className="pt-6 text-lg font-medium text-ink">{t.family.storage}</h2>
         <p>{t.family.storageUsed((Number(storage[0]?.bytes ?? 0) / 1_000_000).toFixed(1))}</p>
+        <h2 className="pt-6 text-lg font-medium text-ink">{t.family.update.version}</h2>
+        <p>{t.family.update.current(APP_VERSION)}</p>
       </section>
     );
   }
@@ -144,6 +149,10 @@ export default async function FamilyPage({ searchParams }: PageProps<"/family">)
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 md:px-8">
       <TitleRow title={t.family.title} back={{ href: "/", label: t.common.back }} />
+
+      <Suspense fallback={null}>
+        <UpdateNotice lang={lang} />
+      </Suspense>
 
       <PageTabs
         label={t.family.title}

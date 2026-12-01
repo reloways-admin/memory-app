@@ -11,3 +11,7 @@
 - Photos are shrunk in the browser (`components/add/photo-files.ts`) and stored privately; they are
   served only through `app/media/[...path]`.
 - Checks: `npm run check` and `npm run build`.
+- Versions: families run forks and update with "Sync fork" when Manage says a new version is ready.
+  A push that changes the app raises `version` in `package.json` (and `package-lock.json`) and adds
+  the same version at the top of `updates.json`, with a few lines in he, de and en
+  (`tests/updates.test.ts` checks they match).

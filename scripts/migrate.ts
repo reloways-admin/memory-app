@@ -9,7 +9,9 @@ async function main() {
   const url = process.env.DATABASE_URL;
   if (!url) {
     if (process.env.VERCEL) {
-      console.error("migrate: DATABASE_URL is not set on Vercel. Connect a Postgres database first (see README).");
+      console.error(
+        "migrate: DATABASE_URL is not set. In the Vercel project's Storage tab add a Neon database and a private Blob store, then Redeploy (see README).",
+      );
       process.exit(1);
     }
     console.log("migrate: no DATABASE_URL, skipped (the local database migrates on first use).");
