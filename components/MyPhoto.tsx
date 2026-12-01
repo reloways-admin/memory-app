@@ -4,26 +4,10 @@ import { useState, useTransition } from "react";
 import { removeMyPhoto, setMyPhoto } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
+import { squareJpeg } from "@/lib/square-jpeg";
 import { Avatar } from "./Avatar";
 
 const SIDE = 384;
-
-/** The middle square of the photo, turned the way the camera held it, as a small JPEG. */
-async function squareJpeg(file: File): Promise<Blob> {
-  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-  try {
-    const side = Math.min(bitmap.width, bitmap.height);
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = Math.min(SIDE, side);
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("canvas");
-    context.imageSmoothingQuality = "high";
-    context.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, canvas.width, canvas.height);
-    return await new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("encode"))), "image/jpeg", 0.85));
-  } finally {
-    bitmap.close();
-  }
-}
 
 /**
  * My photo next to what I write: any photo from the phone or computer, not only Google's.
@@ -40,7 +24,7 @@ export function MyPhoto({ lang, name, face, own }: { lang: Lang; name: string; f
     start(async () => {
       try {
         const form = new FormData();
-        form.set("photo", await squareJpeg(file), "face.jpg");
+        form.set("photo", await squareJpeg(file, SIDE), "face.jpg");
         if (!(await setMyPhoto(form)).ok) setFailed(true);
       } catch {
         setFailed(true);

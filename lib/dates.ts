@@ -95,6 +95,13 @@ export function formatDate(parts: Pick<DateParts, "precision" | "approx" | "year
   return parts.approx ? `${AROUND[lang]} ${parts.year}` : String(parts.year);
 }
 
+/** "12–18 August", "30 August – 2 September" or "3 May" for days given as "YYYY-MM-DD". */
+export function formatDayRange(from: string, to: string, lang: Lang): string {
+  const format = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "long", timeZone: "UTC" });
+  const start = new Date(`${from}T00:00:00Z`);
+  return from === to ? format.format(start) : format.formatRange(start, new Date(`${to}T00:00:00Z`));
+}
+
 /** "1961 – 2025" from the settings' free-text dates; null if neither is a date. */
 export function lifeSpan(born: string | null, died: string | null): string | null {
   const b = parseDate(born).year;

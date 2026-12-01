@@ -66,12 +66,16 @@ function escape(text: string): string {
   return text.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 }
 
-function html(lang: Lang, who: string, title: string, text: string, url: string, closing = MAIL[lang].ignore): string {
+function html(lang: Lang, who: string, title: string, text: string, url: string, closing = MAIL[lang].ignore, photo: string | null = null): string {
   const m = MAIL[lang];
+  // The photo chosen for emails (app/p/[file]/route.ts), round, above the name.
+  const face = photo
+    ? `<tr><td align="${m.dir === "rtl" ? "right" : "left"}" style="padding:28px 28px 0"><img src="${escape(photo)}" width="88" height="88" alt="${escape(who)}" style="display:inline-block;width:88px;height:88px;border-radius:44px;border:0"></td></tr>`
+    : "";
   return `<!doctype html><html lang="${lang}" dir="${m.dir}"><body style="margin:0;background:#f7f7f5;font-family:Arial,Helvetica,sans-serif;color:#111">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:32px 16px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#fff;border:1px solid #e6e6e2;border-radius:20px">
-<tr><td style="padding:28px 28px 4px;font-size:14px;color:#5f5f5c" dir="${m.dir}">${escape(who)}</td></tr>
+${face}<tr><td style="padding:${photo ? "14px" : "28px"} 28px 4px;font-size:14px;color:#5f5f5c" dir="${m.dir}">${escape(who)}</td></tr>
 <tr><td style="padding:6px 28px 0;font-size:26px;font-weight:bold;letter-spacing:-0.5px" dir="${m.dir}">${escape(title)}</td></tr>
 <tr><td style="padding:12px 28px 0;font-size:16px;line-height:1.55;color:#5f5f5c" dir="${m.dir}">${escape(text)}</td></tr>
 <tr><td style="padding:24px 28px" dir="${m.dir}"><a href="${escape(url)}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;font-weight:bold;border-radius:999px;padding:14px 28px">${m.button}</a></td></tr>
@@ -102,19 +106,19 @@ async function send(to: string, subject: string, body: string): Promise<boolean>
   return response.ok;
 }
 
-export function sendSignInLink(to: string, lang: Lang, who: string, url: string): Promise<boolean> {
+export function sendSignInLink(to: string, lang: Lang, who: string, url: string, photo: string | null = null): Promise<boolean> {
   const m = MAIL[lang];
-  return send(to, m.signInSubject(who), html(lang, who, m.signInTitle, m.signInText, url));
+  return send(to, m.signInSubject(who), html(lang, who, m.signInTitle, m.signInText, url, m.ignore, photo));
 }
 
 /** An invitation, with the name of who invited (as on the invitation page), in the place's language. */
-export function sendInvitation(to: string, lang: Lang, who: string, name: string, url: string, by: string | null = null): Promise<boolean> {
+export function sendInvitation(to: string, lang: Lang, who: string, name: string, url: string, by: string | null = null, photo: string | null = null): Promise<boolean> {
   const m = MAIL[lang];
-  return send(to, m.inviteSubject(who, by), html(lang, who, m.inviteTitle(name), m.inviteText(who, by), url, m.inviteIgnore));
+  return send(to, m.inviteSubject(who, by), html(lang, who, m.inviteTitle(name), m.inviteText(who, by), url, m.inviteIgnore, photo));
 }
 
 /** The invitation as it would be sent, for a preview (scripts, tests). */
-export function invitationPreview(lang: Lang, who: string, name: string, by: string | null): { subject: string; html: string } {
+export function invitationPreview(lang: Lang, who: string, name: string, by: string | null, photo: string | null = null): { subject: string; html: string } {
   const m = MAIL[lang];
-  return { subject: m.inviteSubject(who, by), html: html(lang, who, m.inviteTitle(name), m.inviteText(who, by), "https://example.org/join/preview", m.inviteIgnore) };
+  return { subject: m.inviteSubject(who, by), html: html(lang, who, m.inviteTitle(name), m.inviteText(who, by), "https://example.org/join/preview", m.inviteIgnore, photo) };
 }

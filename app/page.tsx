@@ -11,7 +11,7 @@ import { FirstSteps } from "@/components/FirstSteps";
 import { TimeCanvas } from "@/components/TimeCanvas";
 import { isAdmin } from "@/lib/auth";
 import { isDemo } from "@/lib/demo";
-import { savedZoom, timeItems } from "@/lib/time";
+import { eventNamesLater, savedZoom, timeItems } from "@/lib/time";
 import { parseVideoUrl } from "@/lib/video";
 
 /**
@@ -23,7 +23,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const params = await searchParams;
   const welcome = params.welcome === "1";
   const { db, viewer, settings, lang, t } = await pageContext();
-  const [items, zoom, total, today, recent, cover] = await Promise.all([
+  const [{ items, titles }, zoom, total, today, recent, cover] = await Promise.all([
     timeItems(db, lang),
     savedZoom(),
     totalCount(db),
@@ -31,6 +31,8 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     recentMemories(db, 8).then((cards) => maybeTranslated(db, cards, lang, true)),
     settings.coverMemoryId ? getMemory(db, settings.coverMemoryId) : Promise.resolve(null),
   ]);
+  // Days that belong together and have no name yet get one from the AI, after the page has gone out.
+  eventNamesLater(items, titles, viewer.id);
   // The first visit asks how I knew them, once (lib/my-card.ts).
   const card = await myCard(db, viewer.id, viewer.name);
   const span = lifeSpan(settings.born, settings.died);
@@ -145,6 +147,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         born={parseDate(settings.born).year}
         died={parseDate(settings.died).year}
         items={items}
+        titles={titles}
         initialLevel={zoom}
         viewer={{ id: viewer.id, name: viewer.name }}
         demo={isDemo()}

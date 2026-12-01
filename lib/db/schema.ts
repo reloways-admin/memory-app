@@ -28,6 +28,19 @@ export const settings = pgTable("settings", {
   died: text("died"),
   about: text("about"),
   coverMemoryId: text("cover_memory_id"),
+  /**
+   * The photo at the top of invitation and sign-in emails: a square copy (m/<id>/invite.jpg) of a
+   * photo an admin chose, and that photo's memory. The only photo that opens without signing in,
+   * at an address nobody can guess (app/p/[file]/route.ts).
+   */
+  invitePhoto: text("invite_photo"),
+  invitePhotoFrom: text("invite_photo_from"),
+  /**
+   * Who the family can write to on WhatsApp when they need help adding something (the "+" page,
+   * members only), and the number in international form, digits only.
+   */
+  helperName: text("helper_name"),
+  helperPhone: text("helper_phone"),
   defaultLang: text("default_lang").notNull().default("en"),
   /** Who runs the optional AI: "claude" or "openai" (lib/ai/provider.ts). Null: whichever key is set. */
   aiProvider: text("ai_provider"),
@@ -206,11 +219,37 @@ export const inbox = pgTable(
     aiNote: text("ai_note"),
     /** What the AI thinks it is when it isn't a memory: "screenshot", "document", "blurry" or "other". */
     flag: text("flag"),
+    /**
+     * Whether the family may want to look before everyone sees it (the AI's guess, never a decision):
+     * "illness", "last_days", "body", "private_info", "conflict" or "other", with a few words why.
+     */
+    care: text("care"),
+    careReason: text("care_reason"),
+    /** Kept aside by the person: it stays here, unpublished, until they decide. */
+    held: boolean("held").notNull().default(false),
+    /** A place and people chosen when bringing them in (a shared album), carried over on publishing. */
+    placeId: text("place_id").references(() => places.id, { onDelete: "set null" }),
+    personIds: jsonb("person_ids").$type<string[]>().notNull().default([]),
     aiDone: boolean("ai_done").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [index("inbox_owner").on(t.ownerId)],
 );
+
+/**
+ * Names for days that belong together on the timeline (a trip, a wedding), which the timeline
+ * groups by itself (lib/events.ts). Kept by the group's first day, so a group keeps its name when
+ * photos are added to it. Suggested by the AI or written by a member, in each language.
+ */
+export const eventTitles = pgTable("event_titles", {
+  day: text("day").primaryKey(),
+  title: text("title").notNull(),
+  names: jsonb("names").$type<Partial<Record<"he" | "de" | "en", string>>>().notNull().default({}),
+  /** "ai" when suggested, "member" when someone wrote it. */
+  source: text("source").notNull().default("ai"),
+  updatedBy: text("updated_by").references(() => members.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
 
 export const memoryPeople = pgTable(
   "memory_people",

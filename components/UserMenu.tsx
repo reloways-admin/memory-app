@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { signOut } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
-import { MenuIcon } from "./Icons";
+import { InboxIcon, KeyIcon, MenuIcon, PlaceIcon, ShowsIcon, SignOutIcon, UserIcon } from "./Icons";
 
 /** The viewer's own menu: my settings, places, the admin page (with waiting requests), signing out. */
 export function UserMenu({
@@ -40,7 +40,9 @@ export function UserMenu({
     };
   }, [open]);
 
-  const item = "flex items-center justify-between rounded-xl px-3 py-2.5 hover:bg-raised";
+  const item = "flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-raised";
+  // Each line with its picture, so it can be found without reading.
+  const icon = "shrink-0 text-soft";
   return (
     <div className="relative" ref={ref}>
       <button
@@ -62,25 +64,31 @@ export function UserMenu({
         <div className="absolute end-0 top-11 z-40 w-64 rounded-[20px] bg-card p-2 text-sm shadow-[var(--shadow-lift)] ring-1 ring-line">
           <p className="px-3 pb-2 pt-1.5 font-semibold">{name}</p>
           <Link href="/me" onClick={() => setOpen(false)} className={item}>
+            <UserIcon size={19} className={icon} />
             {labels.settings}
           </Link>
           <Link href="/inbox" onClick={() => setOpen(false)} className={item}>
+            <InboxIcon size={19} className={icon} />
             {labels.review}
           </Link>
           <Link href="/places" onClick={() => setOpen(false)} className={`${item} min-[1120px]:hidden`}>
+            <PlaceIcon size={19} className={icon} />
             {labels.places}
           </Link>
           <Link href="/shows" onClick={() => setOpen(false)} className={`${item} min-[1120px]:hidden`}>
+            <ShowsIcon size={19} className={icon} />
             {labels.shows}
           </Link>
           {admin && (
             <Link href={pending > 0 ? "/family?tab=requests" : "/family"} onClick={() => setOpen(false)} className={item}>
-              {labels.family}
+              <KeyIcon size={19} className={icon} />
+              <span className="flex-1">{labels.family}</span>
               {pending > 0 && <span className="rounded-full bg-glow-soft px-2 py-0.5 text-xs font-medium text-ink">{labels.pending}</span>}
             </Link>
           )}
           <form action={signOut} className="mt-1 border-t border-line pt-1">
             <button type="submit" className={`${item} w-full text-start text-soft`}>
+              <SignOutIcon size={19} className={`${icon} rtl:-scale-x-100`} />
               {labels.signOut}
             </button>
           </form>

@@ -29,7 +29,8 @@
   --raised: #efefec;
   --ink: #111111;
   --ink-soft: #5f5f5c;
-  --ink-faint: #9b9b96;
+  /* Quiet text stays readable for older eyes too: at least 4.5:1 on the page (WCAG AA). */
+  --ink-faint: #71716c;
   --line: #e6e6e2;
   --glow: #e8920c;
   --glow-ink: #ffffff;
@@ -48,7 +49,7 @@
     --raised: #1f1f22;
     --ink: #f4f4f2;
     --ink-soft: #a3a3a0;
-    --ink-faint: #6b6b68;
+    --ink-faint: #8c8c87;
     --line: #26262a;
     --glow: #ffad33;
     --glow-ink: #1a1102;

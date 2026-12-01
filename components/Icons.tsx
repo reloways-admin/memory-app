@@ -137,3 +137,47 @@ export const AlbumIcon = (p: Props) => (
     <path d="m4.5 17 5-4.5 3.5 3 2-1.5 4.5 3.5" />
   </Svg>
 );
+
+export const UserIcon = (p: Props) => (
+  <Svg {...p}>
+    <circle cx="12" cy="8.5" r="3.5" />
+    <path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" />
+  </Svg>
+);
+
+export const InboxIcon = (p: Props) => (
+  <Svg {...p}>
+    <path d="M4 13.5 6.2 6.4A2 2 0 0 1 8.1 5h7.8a2 2 0 0 1 1.9 1.4L20 13.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z" />
+    <path d="M4 13.5h4.5a3.5 3.5 0 0 0 7 0H20" />
+  </Svg>
+);
+
+export const ShowsIcon = (p: Props) => (
+  <Svg {...p}>
+    <rect x="3" y="5" width="18" height="13" rx="3" />
+    <path d="m10.5 9.2 4 2.3-4 2.3Z" fill="currentColor" />
+    <path d="M8 21h8" />
+  </Svg>
+);
+
+export const KeyIcon = (p: Props) => (
+  <Svg {...p}>
+    <circle cx="8" cy="15" r="4" />
+    <path d="m11 12 8.5-8.5M16.5 6.5 19 9M14.5 8.5 16.5 10.5" />
+  </Svg>
+);
+
+export const SignOutIcon = (p: Props) => (
+  <Svg {...p}>
+    <path d="M14 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3" />
+    <path d="M10 8 6 12l4 4M6 12h9" />
+  </Svg>
+);
+
+/** A speech bubble with a phone: "write on WhatsApp", drawn like the other icons (not WhatsApp's logo). */
+export const WhatsAppIcon = (p: Props) => (
+  <Svg {...p}>
+    <path d="M4.5 19.5 5.6 16A8 8 0 1 1 8.4 18.6Z" />
+    <path d="M9.2 8.6c.3-.5.8-.5 1-.1l.6 1.3c.1.3 0 .6-.2.8l-.4.4c.5 1.1 1.4 2 2.5 2.5l.4-.4c.2-.2.5-.3.8-.2l1.3.6c.4.2.4.7-.1 1-.6.5-1.4.7-2.2.4a6.6 6.6 0 0 1-3.9-3.9c-.3-.8-.1-1.6.2-2.4Z" />
+  </Svg>
+);

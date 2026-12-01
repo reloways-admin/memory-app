@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
-import { formatDate, monthName, type Lang } from "@/lib/dates";
+import { nameEvent } from "@/app/actions";
+import { formatDate, formatDayRange, monthName, type Lang } from "@/lib/dates";
+import { findEvents, keptTitle, type TimeEvent } from "@/lib/events";
 import { MESSAGES, type Messages } from "@/lib/i18n/messages";
-import type { TimeItem, TimeLevel } from "@/lib/time-item";
+import type { EventTitle, TimeItem, TimeLevel } from "@/lib/time-item";
 import { Avatar } from "@/components/Avatar";
 import { HeartButton } from "@/components/HeartButton";
-import { ChevronIcon, CommentIcon, PlaceIcon, PlayIcon, QuoteIcon } from "@/components/Icons";
+import { ChevronIcon, CommentIcon, EditIcon, PlaceIcon, PlayIcon, QuoteIcon } from "@/components/Icons";
 
 /**
  * The timeline: the whole life as one canvas, zoomed like a
@@ -21,6 +23,10 @@ import { ChevronIcon, CommentIcon, PlaceIcon, PlayIcon, QuoteIcon } from "@/comp
  * to fly through the years. A memory opens over the canvas with everything known about it, and
  * its full page (comments, editing) is one tap further. The open memory sits in the address
  * (#m=<id>), so the phone's back closes it and a link opens it.
+ *
+ * Up close (months, moments), days that belong together (a trip, a wedding: lib/events.ts) sit in
+ * one group with a name, whoever added their photos; in the moments, each photo shows the face of
+ * who added it, and the timeline can show only what one person added.
  */
 type Row =
   | { kind: "year"; year: number; items: TimeItem[]; months: { month: number | null; items: TimeItem[] }[] }
@@ -42,7 +48,13 @@ const NONE = new Set<string>();
 const ZOOM_COOKIE = "memory_zoom";
 
 function byTime(a: TimeItem, b: TimeItem): number {
-  return (a.year ?? 1e9) - (b.year ?? 1e9) || (a.month ?? 0) - (b.month ?? 0) || (a.day ?? 0) - (b.day ?? 0) || a.id.localeCompare(b.id);
+  return (
+    (a.year ?? 1e9) - (b.year ?? 1e9) ||
+    (a.month ?? 0) - (b.month ?? 0) ||
+    (a.day ?? 0) - (b.day ?? 0) ||
+    (a.takenAt ?? "").localeCompare(b.takenAt ?? "") ||
+    a.id.localeCompare(b.id)
+  );
 }
 
 /** A seeded random, so the server and the browser make the same simulation. */
@@ -64,6 +76,26 @@ function simulated(items: TimeItem[], born: number | null, died: number | null):
   const from = (born ?? 1940) + 4;
   const to = died ?? 2020;
   const out = [...items];
+  // A trip: some twenty photos over six days, added by two people, so groups can be seen.
+  const authors = [...new Map(items.flatMap((item) => (item.author ? [[item.author.id, item.author] as const] : []))).values()];
+  const tripPlace = items.find((item) => item.place)?.place ?? null;
+  for (let i = 0; i < 22; i++) {
+    const source = photos[Math.floor(rand() * photos.length)];
+    const day = 12 + Math.floor((i / 22) * 6);
+    out.push({
+      ...source,
+      id: `simtrip${i}-${source.id}`,
+      year: 1992,
+      month: 8,
+      day,
+      precision: "day",
+      approx: false,
+      takenAt: `1992-08-${String(day).padStart(2, "0")}T${String(9 + (i % 9)).padStart(2, "0")}:00:00.000Z`,
+      place: tripPlace,
+      author: authors.length ? authors[i % Math.min(2, authors.length)] : source.author,
+      sim: true,
+    });
+  }
   for (let i = 0; i < 520; i++) {
     const year = Math.round(from + Math.pow(rand(), 0.55) * (to - from));
     const source = stories.length > 0 && rand() < 0.12 ? stories[Math.floor(rand() * stories.length)] : photos[Math.floor(rand() * photos.length)];
@@ -169,6 +201,7 @@ export function TimeCanvas({
   born,
   died,
   items: real,
+  titles,
   initialLevel,
   viewer,
   demo,
@@ -178,6 +211,8 @@ export function TimeCanvas({
   born: number | null;
   died: number | null;
   items: TimeItem[];
+  /** Names kept for days that belong together, by day (lib/events.ts). */
+  titles: Record<string, EventTitle>;
   initialLevel: TimeLevel;
   viewer: { id: string; name: string };
   /** The demo place: offers the simulation of many photos. */
@@ -186,8 +221,22 @@ export function TimeCanvas({
 }) {
   const t = MESSAGES[lang];
   const rtl = lang === "he";
-  const items = useMemo(() => (simulate ? simulated(real, born, died) : real).slice().sort(byTime), [real, simulate, born, died]);
+  const all = useMemo(() => (simulate ? simulated(real, born, died) : real).slice().sort(byTime), [real, simulate, born, died]);
+  // Who added what: everyone, or one person's memories only.
+  const [who, setWho] = useState<string | null>(null);
+  const contributors = useMemo(() => {
+    const count = new Map<string, { id: string; name: string; n: number }>();
+    for (const item of all) if (item.author) count.set(item.author.id, { id: item.author.id, name: item.author.name, n: (count.get(item.author.id)?.n ?? 0) + 1 });
+    return [...count.values()].sort((a, b) => b.n - a.n);
+  }, [all]);
+  const items = useMemo(() => (who ? all.filter((item) => item.author?.id === who) : all), [all, who]);
   const { rows, from, to } = useMemo(() => buildRows(items, born, died), [items, born, died]);
+  // Days that belong together, and the group each memory is in.
+  const eventOf = useMemo(() => {
+    const map = new Map<string, TimeEvent>();
+    for (const event of findEvents(items)) for (const id of event.ids) map.set(id, event);
+    return map;
+  }, [items]);
   const ordered = useMemo(() => rows.flatMap((row) => (row.kind === "gap" ? [] : row.items)), [rows]);
   const indexOf = useMemo(() => new Map(ordered.map((item, index) => [item.id, index])), [ordered]);
   const ageOf = useCallback((year: number | null) => (year !== null && born !== null && year >= born ? year - born : null), [born]);
@@ -534,7 +583,7 @@ export function TimeCanvas({
   const current = open !== null ? ordered[open] : null;
   const showTools = active && open === null;
 
-  if (items.length === 0) return null;
+  if (all.length === 0) return null;
 
   return (
     <section ref={canvasRef} aria-label={t.nav.timeline} className="relative mt-14" style={{ touchAction: "pan-y" }}>
@@ -551,7 +600,24 @@ export function TimeCanvas({
             </Link>
           )}
         </div>
-        <p className="mt-1 max-w-md text-xs text-faint">{t.time.hint}</p>
+        <p className="mt-1.5 max-w-md text-[13px] leading-snug text-soft">{t.time.hint}</p>
+        {contributors.length > 1 && (
+          <label className="mt-3 inline-flex items-center gap-2 rounded-full bg-raised py-1 pe-1 ps-3 text-xs font-medium text-soft">
+            {t.time.who}
+            <select
+              value={who ?? ""}
+              onChange={(event) => setWho(event.target.value || null)}
+              className="rounded-full bg-card px-2.5 py-1 text-xs font-medium text-ink ring-1 ring-line"
+            >
+              <option value="">{t.time.everyone}</option>
+              {contributors.map((person) => (
+                <option key={person.id} value={person.id}>
+                  {person.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
         <div ref={wrapRef} className={level === 0 ? "mt-6" : "mt-2"}>
           {rows.map((row) =>
@@ -569,7 +635,19 @@ export function TimeCanvas({
                 </div>
               </section>
             ) : (
-              <YearRow key={row.year} row={row} level={level} age={ageOf(row.year)} t={t} lang={lang} named={named} onOpen={openItem} onYear={zoomYear} />
+              <YearRow
+                key={row.year}
+                row={row}
+                level={level}
+                age={ageOf(row.year)}
+                t={t}
+                lang={lang}
+                named={named}
+                eventOf={eventOf}
+                titles={titles}
+                onOpen={openItem}
+                onYear={zoomYear}
+              />
             ),
           )}
         </div>
@@ -585,39 +663,12 @@ export function TimeCanvas({
         {where?.label}
       </div>
 
-      {/* The life rail. */}
+      {/* The life rail: only its handle moves, so a thumb scrolling along the edge never grabs it. */}
       <div
         ref={railRef}
-        role="slider"
-        aria-label={t.time.rail}
-        aria-valuemin={from}
-        aria-valuemax={to}
-        aria-valuenow={where?.year ?? from}
         aria-hidden={!showTools}
-        tabIndex={showTools ? 0 : -1}
-        onKeyDown={(e) => {
-          const now = where?.year ?? from;
-          if (e.key === "ArrowDown" || e.key === "PageDown") jump(Math.min(to, now + (e.key === "PageDown" ? 10 : 1)));
-          else if (e.key === "ArrowUp" || e.key === "PageUp") jump(Math.max(from, now - (e.key === "PageUp" ? 10 : 1)));
-          else return;
-          e.preventDefault();
-        }}
-        onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId);
-          const at = yearAt(e.clientY);
-          setDrag(at);
-          jump(at.year);
-        }}
-        onPointerMove={(e) => {
-          if (!drag) return;
-          const at = yearAt(e.clientY);
-          if (at.year !== drag.year) jump(at.year);
-          setDrag(at);
-        }}
-        onPointerUp={() => setDrag(null)}
-        onPointerCancel={() => setDrag(null)}
-        className={`fixed bottom-[124px] end-0 top-[84px] z-20 w-11 cursor-ns-resize touch-none select-none outline-none transition-opacity duration-300 min-[1120px]:bottom-10 md:w-16 ${
-          showTools ? "opacity-100" : "pointer-events-none opacity-0"
+        className={`pointer-events-none fixed bottom-[124px] end-0 top-[84px] z-20 w-11 select-none transition-opacity duration-300 min-[1120px]:bottom-10 md:w-16 ${
+          showTools ? "opacity-100" : "opacity-0"
         }`}
       >
         <span className="absolute inset-y-0 end-4 w-px bg-gradient-to-b from-line via-faint/50 to-glow md:end-6" />
@@ -625,16 +676,49 @@ export function TimeCanvas({
           <span key={year} className="absolute end-[15px] h-[3px] w-[3px] -translate-y-1/2 rounded-full bg-ink/45 md:end-[23px]" style={{ top: `${share(year) * 100}%` }} />
         ))}
         {decades.map((decade) => (
-          <span key={decade} className="absolute end-6 -translate-y-1/2 text-[9.5px] font-medium tabular-nums text-faint md:end-9 md:text-[10.5px]" style={{ top: `${share(decade) * 100}%` }}>
+          <span key={decade} className="absolute end-6 -translate-y-1/2 text-[10px] font-medium tabular-nums text-faint md:end-9 md:text-[11px]" style={{ top: `${share(decade) * 100}%` }}>
             {decade}
           </span>
         ))}
         {died !== null && (
           <span className="absolute end-[13px] h-2 w-2 -translate-y-1/2 rounded-full bg-glow shadow-[0_0_12px_3px_var(--glow)] md:end-[21px]" style={{ top: `${share(died) * 100}%` }} />
         )}
-        {where && (
-          <span className="absolute end-2.5 h-[2px] w-3.5 -translate-y-1/2 rounded-full bg-ink transition-[top] duration-150 md:end-4" style={{ top: `${share(where.year) * 100}%` }} />
-        )}
+        <button
+          type="button"
+          role="slider"
+          aria-label={t.time.rail}
+          aria-valuemin={from}
+          aria-valuemax={to}
+          aria-valuenow={drag?.year ?? where?.year ?? from}
+          tabIndex={showTools ? 0 : -1}
+          onKeyDown={(e) => {
+            const now = where?.year ?? from;
+            if (e.key === "ArrowDown" || e.key === "PageDown") jump(Math.min(to, now + (e.key === "PageDown" ? 10 : 1)));
+            else if (e.key === "ArrowUp" || e.key === "PageUp") jump(Math.max(from, now - (e.key === "PageUp" ? 10 : 1)));
+            else return;
+            e.preventDefault();
+          }}
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            setDrag(yearAt(e.clientY));
+          }}
+          onPointerMove={(e) => {
+            if (!drag) return;
+            const at = yearAt(e.clientY);
+            if (at.year !== drag.year) jump(at.year);
+            setDrag(at);
+          }}
+          onPointerUp={() => setDrag(null)}
+          onPointerCancel={() => setDrag(null)}
+          style={{ top: drag ? drag.top : `${share(where?.year ?? from) * 100}%` }}
+          className={`absolute end-0 grid h-12 w-10 -translate-y-1/2 cursor-grab touch-none place-items-center outline-none active:cursor-grabbing md:end-1.5 ${
+            showTools ? "pointer-events-auto" : ""
+          } ${drag ? "" : "transition-[top] duration-150"}`}
+        >
+          <span className="glass grid h-9 w-[22px] place-items-center rounded-full shadow-[var(--shadow)] ring-1 ring-line/80">
+            <span className="h-4 w-[3px] rounded-full bg-ink" />
+          </span>
+        </button>
         {drag && (
           <span
             className="glass absolute end-12 -translate-y-1/2 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold shadow-[var(--shadow-lift)] ring-1 ring-line/70 md:end-16"
@@ -710,6 +794,23 @@ export function TimeCanvas({
   );
 }
 
+type Segment = { kind: "plain"; items: TimeItem[] } | { kind: "event"; event: TimeEvent; items: TimeItem[] };
+
+/** A year's memories in time, with days that belong together kept as one group. */
+function segmentsOf(list: TimeItem[], eventOf: Map<string, TimeEvent>): Segment[] {
+  const out: Segment[] = [];
+  for (const item of list) {
+    const event = eventOf.get(item.id);
+    const last = out[out.length - 1];
+    if (event) {
+      if (last?.kind === "event" && last.event.key === event.key) last.items.push(item);
+      else out.push({ kind: "event", event, items: [item] });
+    } else if (last?.kind === "plain") last.items.push(item);
+    else out.push({ kind: "plain", items: [item] });
+  }
+  return out;
+}
+
 function YearRow({
   row,
   level,
@@ -717,6 +818,8 @@ function YearRow({
   t,
   lang,
   named,
+  eventOf,
+  titles,
   onOpen,
   onYear,
 }: {
@@ -726,12 +829,15 @@ function YearRow({
   t: Messages;
   lang: Lang;
   named: Set<string>;
+  eventOf: Map<string, TimeEvent>;
+  titles: Record<string, EventTitle>;
   onOpen: (id: string, from: HTMLElement | null) => void;
   onYear: (year: number) => void;
 }) {
   const when = age !== null ? `${row.year} · ${t.timeline.age(age)}` : String(row.year);
-  const tiles = (list: TimeItem[]) =>
-    list.map((item) => <Tile key={item.id} item={item} level={level} named={named.has(item.id)} lang={lang} onOpen={onOpen} />);
+  const tile = (item: TimeItem, chip?: string) => (
+    <Tile key={item.id} item={item} level={level} named={named.has(item.id)} lang={lang} onOpen={onOpen} chip={chip} />
+  );
 
   if (level === 0) {
     return (
@@ -745,10 +851,21 @@ function YearRow({
           <span className="block text-[12px] font-semibold">{row.year}</span>
           {age !== null && <span className="mt-0.5 block text-[10px] text-faint">{age}</span>}
         </button>
-        <div className={`grid min-w-0 flex-1 ${GRID[0]}`}>{tiles(row.items)}</div>
+        <div className={`grid min-w-0 flex-1 ${GRID[0]}`}>{row.items.map((item) => tile(item))}</div>
       </div>
     );
   }
+
+  const segments = level === 1 ? [] : segmentsOf(row.items, eventOf);
+  const event = (segment: Extract<Segment, { kind: "event" }>, index: number, children: React.ReactNode) => (
+    <EventBlock key={`e${segment.event.key}-${index}`} event={segment.event} titles={titles} level={level} lang={lang} t={t} year={row.year}>
+      {children}
+    </EventBlock>
+  );
+
+  // Months: the month written on its first memory, so months don't break the rows.
+  const chips = new Map<string, string>();
+  if (level === 2) for (const { month, items } of row.months) if (items[0]) chips.set(items[0].id, month !== null ? monthName(month, lang, "short") : "?");
 
   return (
     <section data-from={row.year} data-year={row.year} data-when={when} className="pt-10">
@@ -757,38 +874,145 @@ function YearRow({
         <span className="text-sm font-medium text-soft">{[age !== null ? t.timeline.age(age) : "", t.count.memories(row.items.length)].filter(Boolean).join(" · ")}</span>
       </button>
       {level === 1 ? (
-        <div className={`grid ${GRID[1]}`}>{tiles(row.items)}</div>
+        <div className={`grid ${GRID[1]}`}>{row.items.map((item) => tile(item))}</div>
       ) : level === 2 ? (
-        // One grid for the year, the month written on its first memory: months don't break the rows.
-        <div className={`grid ${GRID[2]}`}>
-          {row.months.flatMap(({ month, items }) =>
-            items.map((item, index) => (
-              <Tile
-                key={item.id}
-                item={item}
-                level={level}
-                named={named.has(item.id)}
-                lang={lang}
-                onOpen={onOpen}
-                chip={index === 0 ? (month !== null ? monthName(month, lang, "short") : "?") : undefined}
-              />
-            )),
-          )}
-        </div>
+        segments.map((segment, index) =>
+          segment.kind === "event" ? (
+            event(segment, index, segment.items.map((item) => tile(item)))
+          ) : (
+            <div key={`p${index}`} className={`grid ${GRID[2]} ${index > 0 ? "mt-3" : ""}`}>
+              {segment.items.map((item) => tile(item, chips.get(item.id)))}
+            </div>
+          ),
+        )
       ) : (
-        row.months.map(({ month, items }) => (
-          <div
-            key={month ?? "none"}
-            data-year={row.year}
-            data-when={month !== null ? `${monthName(month, lang)} ${row.year}${age !== null ? ` · ${t.timeline.age(age)}` : ""}` : when}
-            className="mt-5 first-of-type:mt-2"
-          >
-            <h3 className="mb-2 text-sm font-semibold text-soft">{month !== null ? monthName(month, lang) : t.timeline.sometimeInYear(row.year)}</h3>
-            <div className={`grid ${GRID[level]}`}>{tiles(items)}</div>
-          </div>
-        ))
+        segments.map((segment, index) =>
+          segment.kind === "event" ? (
+            event(segment, index, segment.items.map((item) => tile(item)))
+          ) : (
+            byMonth(segment.items).map(({ month, items }) => (
+              <div
+                key={`p${index}-${month ?? "none"}`}
+                data-year={row.year}
+                data-when={month !== null ? `${monthName(month, lang)} ${row.year}${age !== null ? ` · ${t.timeline.age(age)}` : ""}` : when}
+                className="mt-5 first-of-type:mt-2"
+              >
+                <h3 className="mb-2 text-sm font-semibold text-soft">{month !== null ? monthName(month, lang) : t.timeline.sometimeInYear(row.year)}</h3>
+                <div className={`grid ${GRID[3]}`}>{items.map((item) => tile(item))}</div>
+              </div>
+            ))
+          ),
+        )
       )}
     </section>
+  );
+}
+
+function byMonth(list: TimeItem[]): { month: number | null; items: TimeItem[] }[] {
+  const out: { month: number | null; items: TimeItem[] }[] = [];
+  for (const item of list) {
+    const last = out[out.length - 1];
+    if (last && last.month === item.month) last.items.push(item);
+    else out.push({ month: item.month, items: [item] });
+  }
+  return out;
+}
+
+/**
+ * Days that belong together, as one group with its name (kept, suggested by the AI, or else its
+ * place or dates), its dates, how many, and the faces of who added to it. Anyone can name it.
+ */
+function EventBlock({
+  event,
+  titles,
+  level,
+  lang,
+  t,
+  year,
+  children,
+}: {
+  event: TimeEvent;
+  titles: Record<string, EventTitle>;
+  level: TimeLevel;
+  lang: Lang;
+  t: Messages;
+  year: number;
+  children: React.ReactNode;
+}) {
+  const kept = keptTitle(event, titles);
+  // An empty kept name means the AI was asked and found none: the group keeps its place or dates.
+  const name = kept ? kept.title.names[lang] || kept.title.title || null : null;
+  const range = formatDayRange(event.from, event.to, lang);
+  const label = name ?? event.place ?? range;
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(name ?? "");
+  const [pending, start] = useTransition();
+
+  return (
+    <div data-year={year} data-when={label} className={`rounded-[20px] bg-card ring-1 ring-line ${level === 3 ? "mt-6 p-4 md:p-5" : "mt-3 p-2.5 md:p-3"}`}>
+      <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 px-0.5">
+        {editing ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              start(async () => {
+                await nameEvent(kept?.day ?? event.key, value);
+                setEditing(false);
+              });
+            }}
+            className="flex w-full flex-wrap items-center gap-2"
+          >
+            <input
+              autoFocus
+              dir="auto"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              maxLength={80}
+              placeholder={t.time.eventName}
+              aria-label={t.time.eventRename}
+              className="field h-10 min-w-0 flex-1 text-[15px]"
+            />
+            <button type="submit" disabled={pending} className="btn-primary rounded-full px-4 py-2 text-sm font-medium disabled:opacity-50">
+              {pending ? t.common.saving : t.common.save}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditing(false);
+                setValue(name ?? "");
+              }}
+              className="text-sm text-soft hover:text-ink"
+            >
+              {t.common.cancel}
+            </button>
+          </form>
+        ) : (
+          <>
+            <h4 dir="auto" className={`font-semibold tracking-tight ${level === 3 ? "text-lg" : "text-[15px]"}`}>
+              {label}
+            </h4>
+            <span className="text-xs text-soft">{[label !== range ? range : null, t.count.memories(event.ids.length)].filter(Boolean).join(" · ")}</span>
+            {event.authors.length > 0 && (
+              <span className="flex -space-x-1.5 rtl:space-x-reverse" title={event.authors.map((author) => author.name).join(", ")}>
+                {event.authors.slice(0, 4).map((author) => (
+                  <Avatar key={author.id} name={author.name} src={author.face} size={22} className="ring-2 ring-card" />
+                ))}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              aria-label={t.time.eventRename}
+              title={t.time.eventRename}
+              className="ms-auto grid h-8 w-8 place-items-center rounded-full text-soft hover:bg-raised hover:text-ink"
+            >
+              <EditIcon size={15} />
+            </button>
+          </>
+        )}
+      </div>
+      <div className={`grid ${GRID[level]}`}>{children}</div>
+    </div>
   );
 }
 
@@ -900,6 +1124,7 @@ function Tile({
   const meta = (
     <span className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-faint">
       {date && <span className="text-soft">{date}</span>}
+      {item.kind === "story" && item.author && <bdi className="truncate">{item.author.name}</bdi>}
       {names && <bdi className="truncate">{names}</bdi>}
       {item.place && <bdi className="truncate">{item.place.name}</bdi>}
       {item.comments > 0 && <CommentIcon size={13} />}
@@ -937,6 +1162,11 @@ function Tile({
         {item.kind === "video" && (
           <span className="absolute inset-0 m-auto grid h-12 w-12 place-items-center rounded-full bg-black/50 text-white backdrop-blur-md">
             <PlayIcon size={20} />
+          </span>
+        )}
+        {item.author && (
+          <span className="absolute bottom-2 start-2" title={item.author.name}>
+            <Avatar name={item.author.name} src={item.author.face} size={24} className="ring-2 ring-white/80" />
           </span>
         )}
       </span>

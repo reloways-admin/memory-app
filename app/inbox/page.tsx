@@ -21,12 +21,16 @@ export default async function InboxPage() {
     chatText: row.chatText,
     chatFrom: row.chatFrom,
     flag: (row.flag as InboxItem["flag"]) ?? null,
+    care: (row.care as InboxItem["care"]) ?? null,
+    careReason: row.careReason,
+    held: row.held,
+    checked: row.aiDone,
   }));
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
       <TitleRow title={t.import.reviewTitle} back={{ href: "/import", label: t.common.back }} />
       <p className="mt-3 max-w-2xl text-soft">{t.import.reviewIntro}</p>
-      <InboxReview key={items.map((item) => item.id).join()} lang={lang} items={items} unsorted={counts.unsorted} aiOn={aiEnabled()} />
+      <InboxReview lang={lang} items={items} unsorted={counts.unsorted} aiOn={aiEnabled()} />
     </div>
   );
 }

@@ -3,10 +3,10 @@ import { NextResponse, type NextRequest } from "next/server";
 /**
  * The first check of every request: without a session cookie, only the doors are open
  * (a personal link, an email link, Google's return, the first setup, the page that explains how
- * to get in, the privacy page, the app icons).
+ * to get in, the privacy page, the app icons, and the one photo chosen for emails: /p/).
  * A cookie is only a first sign: every page, action and photo checks the session itself.
  */
-const OPEN = ["/signin", "/setup", "/join/", "/login/", "/auth/", "/privacy", "/manifest.webmanifest", "/icon", "/apple-icon", "/icons/"];
+const OPEN = ["/signin", "/setup", "/join/", "/login/", "/auth/", "/privacy", "/manifest.webmanifest", "/icon", "/apple-icon", "/icons/", "/p/"];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;

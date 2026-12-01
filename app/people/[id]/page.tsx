@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { eq } from "drizzle-orm";
 import { isAdmin } from "@/lib/auth";
+import { members } from "@/lib/db/schema";
 import { getPerson, oftenTogether, personMemories } from "@/lib/memories";
 import { maybeTranslated, pageContext } from "@/lib/page";
 import { aiEnabled } from "@/lib/ai";
@@ -19,6 +21,8 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
   const translated = (await searchParams).tr !== "0";
   const { db, viewer, lang, t } = await pageContext();
   const person = await getPerson(db, id);
+  // Their own card: they may say who they are (lib: updatePerson allows only them or an admin).
+  const own = (await db.select({ personId: members.personId }).from(members).where(eq(members.id, viewer.id)).limit(1))[0]?.personId === id;
   if (!person) notFound();
   const [original, together] = await Promise.all([personMemories(db, id), oftenTogether(db, id)]);
   const cards = await maybeTranslated(db, original, lang, translated);
@@ -92,6 +96,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
           kind="person"
           lang={lang}
           canDelete={isAdmin(viewer)}
+          canEditRole={isAdmin(viewer) || own}
           value={{ id: person.id, name: person.name, names: person.names, relation: person.relation, about: person.about }}
         />
       </div>

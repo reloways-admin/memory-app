@@ -16,11 +16,14 @@ import {
   startSession,
   type Viewer,
 } from "@/lib/auth";
+import { after } from "next/server";
 import { getDb, type Db } from "@/lib/db/client";
 import {
   accessRequests,
   comments,
+  eventTitles,
   hearts,
+  inbox,
   loginTokens,
   notes,
   members,
@@ -42,7 +45,7 @@ import { dayOf, fetchAlbum, isGoogleAlbumUrl, isGoogleImageUrl, sized } from "@/
 import { parseVideoUrl } from "@/lib/video";
 import { getMemory, getSettings, loadCards } from "@/lib/memories";
 import { buildCorpus } from "@/lib/corpus";
-import { AiError, aiEnabled, askMemories, suggestForPhotos, translateBatch, type PhotoSuggestion } from "@/lib/ai";
+import { AiError, aiEnabled, askMemories, nameEvents, suggestForPhotos, translateBatch, type PhotoSuggestion } from "@/lib/ai";
 import { memoryRefs, personRefs, placeRefs, translateMissing, type TextRef } from "@/lib/translate";
 import { namesLater, translateLater } from "@/lib/translate-run";
 import { nameFor } from "@/lib/names";
@@ -380,6 +383,12 @@ export async function deleteMemory(id: string): Promise<void> {
   if (!row) return;
   await db.delete(memories).where(eq(memories.id, id));
   await db.update(settings).set({ coverMemoryId: null }).where(eq(settings.coverMemoryId, id));
+  // The photo in invitations goes with the photo it was made from.
+  const invite = (await db.select({ path: settings.invitePhoto, from: settings.invitePhotoFrom }).from(settings).limit(1))[0];
+  if (invite?.from === id) {
+    await db.update(settings).set({ invitePhoto: null, invitePhotoFrom: null }).where(eq(settings.id, 1));
+    await deleteMedia([invite.path]);
+  }
   await deleteMedia([row.fullPath, row.thumbPath]);
   refresh();
   redirect("/");
@@ -390,6 +399,68 @@ export async function setCover(id: string): Promise<void> {
   const db = await getDb();
   await db.update(settings).set({ coverMemoryId: id, updatedAt: new Date() }).where(eq(settings.id, 1));
   refresh();
+}
+
+/**
+ * The photo at the top of invitation and sign-in emails (admins): a square copy of one of the
+ * place's photos, cut in the browser (lib/square-jpeg.ts). Stored under a new address each time,
+ * so an old email's photo stops opening when another is chosen.
+ */
+export async function setInvitePhoto(memoryId: string, form: FormData): Promise<{ ok: boolean }> {
+  await requireAdmin();
+  const file = form.get("photo");
+  if (!(file instanceof File) || file.type !== "image/jpeg" || file.size === 0 || file.size > MAX_FACE_BYTES) return { ok: false };
+  const body = await file.arrayBuffer();
+  const head = new Uint8Array(body, 0, 3);
+  if (head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff) return { ok: false };
+  const db = await getDb();
+  const source = await db.select({ id: memories.id }).from(memories).where(and(eq(memories.id, memoryId), eq(memories.kind, "photo"))).limit(1);
+  if (!source[0]) return { ok: false };
+  const path = `m/${newId(16)}/invite.jpg`;
+  await saveMedia(path, body, "image/jpeg");
+  const before = (await db.select({ path: settings.invitePhoto }).from(settings).limit(1))[0];
+  await db.update(settings).set({ invitePhoto: path, invitePhotoFrom: memoryId, updatedAt: new Date() }).where(eq(settings.id, 1));
+  await deleteMedia([before?.path ?? null]);
+  refresh();
+  return { ok: true };
+}
+
+/** No photo in the emails any more. */
+export async function removeInvitePhoto(): Promise<{ ok: boolean }> {
+  await requireAdmin();
+  const db = await getDb();
+  const before = (await db.select({ path: settings.invitePhoto }).from(settings).limit(1))[0];
+  await db.update(settings).set({ invitePhoto: null, invitePhotoFrom: null, updatedAt: new Date() }).where(eq(settings.id, 1));
+  await deleteMedia([before?.path ?? null]);
+  refresh();
+  return { ok: true };
+}
+
+/**
+ * Who the family can write to for help (admins): a name and a WhatsApp number with its country
+ * code. Kept as digits only; both empty takes the help button away.
+ */
+export async function setHelper(input: { name: string; phone: string }): Promise<{ ok: boolean; error?: "phone" | "name" }> {
+  await requireAdmin();
+  const name = String(input?.name ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+  const raw = String(input?.phone ?? "").trim();
+  const digits = raw.replace(/[\s\-().]/g, "").replace(/^\+/, "").replace(/^00/, "");
+  if (raw && !/^[1-9]\d{7,14}$/.test(digits)) return { ok: false, error: "phone" };
+  // The button says whom to write to, so a number needs a name.
+  if (raw && !name) return { ok: false, error: "name" };
+  const db = await getDb();
+  await db
+    .update(settings)
+    .set({ helperName: raw ? name || null : null, helperPhone: raw ? digits : null, updatedAt: new Date() })
+    .where(eq(settings.id, 1));
+  refresh();
+  return { ok: true };
+}
+
+/** The address of the photo in emails, or null when none is chosen. */
+async function invitePhotoUrl(row: { invitePhoto: string | null } | null | undefined): Promise<string | null> {
+  const id = row?.invitePhoto?.match(/^m\/([a-z0-9]{8,20})\/invite\.jpg$/)?.[1];
+  return id ? `${await appUrl()}/p/${id}.jpg` : null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -452,7 +523,7 @@ function namesAfterEdit(oldName: string, newName: string, typed: z.infer<typeof 
   return {};
 }
 
-export async function createPerson(name: string, relation?: string | null): Promise<{ id: string; name: string } | null> {
+export async function createPerson(name: string, relation?: string | null): Promise<{ id: string; name: string; existed?: boolean } | null> {
   const viewer = await requireMember();
   const clean = name.trim().slice(0, 80);
   if (!clean) return null;
@@ -460,9 +531,10 @@ export async function createPerson(name: string, relation?: string | null): Prom
   const same = await db
     .select({ id: people.id, name: people.name })
     .from(people)
-    .where(sql`lower(${people.name}) = lower(${clean})`)
+    // The same name as written, or as it is written in another language (Lena, לנה).
+    .where(sql`lower(${people.name}) = lower(${clean}) or exists (select 1 from jsonb_each_text(${people.names}) as n where lower(n.value) = lower(${clean}))`)
     .limit(1);
-  if (same[0]) return same[0];
+  if (same[0]) return { ...same[0], existed: true };
   const id = newId();
   await db.insert(people).values({ id, name: clean, relation: relation?.trim().slice(0, 120) || null, createdBy: viewer.id });
   namesLater(viewer.id);
@@ -478,13 +550,17 @@ export async function updatePerson(input: unknown): Promise<{ ok: boolean }> {
     .safeParse(input);
   if (!parsed.success) return { ok: false };
   const db = await getDb();
-  const before = await db.select({ name: people.name }).from(people).where(eq(people.id, parsed.data.id)).limit(1);
+  const before = await db.select({ name: people.name, relation: people.relation }).from(people).where(eq(people.id, parsed.data.id)).limit(1);
   if (!before[0]) return { ok: false };
+  // Who someone is (their place in the family tree) is theirs to say: only they, from their own
+  // account, or an admin may change it. Anyone else's change of it is ignored.
+  const own = (await db.select({ personId: members.personId }).from(members).where(eq(members.id, viewer.id)).limit(1))[0]?.personId === parsed.data.id;
+  const relation = isAdmin(viewer) || own ? parsed.data.relation : before[0].relation;
   await db
     .update(people)
     .set({
       name: parsed.data.name,
-      relation: parsed.data.relation,
+      relation,
       about: parsed.data.about,
       ...namesAfterEdit(before[0].name, parsed.data.name, parsed.data.names),
     })
@@ -602,7 +678,7 @@ export async function inviteMember(
   let emailed = false;
   if (address) {
     const lang = isLang(settingsRow?.defaultLang) ? settingsRow.defaultLang : DEFAULT_LANG;
-    emailed = await sendInvitation(address, lang, nameFor(settingsRow, lang), clean, `${await appUrl()}/join/${token}`, viewer.name).catch(() => false);
+    emailed = await sendInvitation(address, lang, nameFor(settingsRow, lang), clean, `${await appUrl()}/join/${token}`, viewer.name, await invitePhotoUrl(settingsRow)).catch(() => false);
   }
   refresh();
   return { id, token, emailed };
@@ -998,7 +1074,7 @@ export async function sendLoginLink(_: LinkState, formData: FormData): Promise<L
     await db.insert(loginTokens).values({ id: hashToken(token), memberId: member.id, expiresAt: new Date(Date.now() + 30 * 60 * 1000) });
     const settingsRow = await getSettings(db);
     const lang = isLang(member.lang) ? member.lang : isLang(settingsRow?.defaultLang) ? settingsRow.defaultLang : DEFAULT_LANG;
-    await sendSignInLink(parsed.data, lang, nameFor(settingsRow, lang), `${await appUrl()}/login/${token}`).catch(() => false);
+    await sendSignInLink(parsed.data, lang, nameFor(settingsRow, lang), `${await appUrl()}/login/${token}`, await invitePhotoUrl(settingsRow)).catch(() => false);
   }
   return { status: "sent" };
 }
@@ -1028,7 +1104,7 @@ export async function sendInviteEmailLink(_: InviteEmailState, formData: FormDat
   await db.insert(loginTokens).values({ id: hashToken(token), memberId: invited.id, email: parsed.data, expiresAt: new Date(Date.now() + 60 * 60 * 1000) });
   const settingsRow = await getSettings(db);
   const lang = isLang(invited.lang) ? invited.lang : isLang(settingsRow?.defaultLang) ? settingsRow.defaultLang : DEFAULT_LANG;
-  const sent = await sendSignInLink(parsed.data, lang, nameFor(settingsRow, lang), `${await appUrl()}/login/${token}`).catch(() => false);
+  const sent = await sendSignInLink(parsed.data, lang, nameFor(settingsRow, lang), `${await appUrl()}/login/${token}`, await invitePhotoUrl(settingsRow)).catch(() => false);
   return sent === false ? { status: "off" } : { status: "sent" };
 }
 
@@ -1120,8 +1196,13 @@ const googleItem = dateInput.extend({
   phash: z.string().regex(/^[0-9a-f]{16}$/).optional().nullable(),
 });
 
-/** Brings up to 4 album photos in: Google sends them at 2048 and 640 px, they are stored like any photo. */
-export async function importGoogleItems(input: unknown): Promise<{ ok: true; ids: string[] } | { ok: false }> {
+/**
+ * Brings up to 4 album photos to the bringer's "To review" list (app/import-actions.ts), not onto
+ * the timeline: Google sends them at 2048 and 640 px, they are stored like any photo, and the
+ * chosen people and place go with them. The AI then looks them over there, also for photos the
+ * family may want to see first, and only what the person publishes appears for everyone.
+ */
+export async function bringGoogleItems(input: unknown): Promise<{ ok: true; ids: string[] } | { ok: false }> {
   const viewer = await requireMember();
   const parsed = z.object({ items: z.array(googleItem).min(1).max(4) }).and(shared).safeParse(input);
   if (!parsed.success) return { ok: false };
@@ -1138,34 +1219,33 @@ export async function importGoogleItems(input: unknown): Promise<{ ok: true; ids
       await saveMedia(`m/${id}/full.jpg`, full);
       await saveMedia(`m/${id}/thumb.jpg`, thumb);
       const date = parseDate(item.date, item.approx);
-      await db.insert(memories).values({
+      const takenAt = cameraTime(item.clock);
+      await db.insert(inbox).values({
         id,
-        kind: "photo",
-        text: item.text,
-        precision: date.precision,
-        approx: date.approx,
-        year: date.year,
-        month: date.month,
-        day: date.day,
-        takenAt: cameraTime(item.clock),
+        ownerId: viewer.id,
+        source: "google",
         fullPath: `m/${id}/full.jpg`,
         thumbPath: `m/${id}/thumb.jpg`,
         width: Math.round(item.width * scale),
         height: Math.round(item.height * scale),
         bytes: full.byteLength + thumb.byteLength,
+        takenAt,
+        date: date.precision === "none" ? null : (item.date ?? null),
+        approx: date.approx,
+        dateSource: date.precision === "none" ? null : takenAt ? "camera" : null,
+        words: item.text,
         tags: item.tags,
-        aiNote: item.aiNote,
+        aiNote: item.aiNote ?? null,
         placeId: validPlace,
-        authorId: viewer.id,
+        personIds: validPeople,
+        aiDone: false,
       });
-      if (validPeople.length) await db.insert(memoryPeople).values(validPeople.map((personId) => ({ memoryId: id, personId })));
       ids.push(id);
     }
   } catch {
     if (ids.length === 0) return { ok: false };
   }
-  translateLater(ids.flatMap(memoryRefs), viewer.id);
-  refresh();
+  revalidatePath("/inbox");
   return { ok: true, ids };
 }
 
@@ -1196,6 +1276,36 @@ export async function aiSuggestGoogle(
   }
 }
 
+
+/**
+ * Any member may name days that belong together on the timeline (lib/events.ts): a trip, a
+ * wedding. The name is kept under the group's first day (or the day its name is already kept
+ * under) and written in the other languages after the page has gone out. An empty name removes it.
+ */
+export async function nameEvent(day: string, title: string): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return { ok: false };
+  const clean = title.replace(/\s+/g, " ").trim().slice(0, 80);
+  const db = await getDb();
+  if (!clean) {
+    await db.delete(eventTitles).where(eq(eventTitles.day, day));
+    refresh();
+    return { ok: true };
+  }
+  const row = { title: clean, names: {}, source: "member", updatedBy: viewer.id, updatedAt: new Date() };
+  await db.insert(eventTitles).values({ day, ...row }).onConflictDoUpdate({ target: eventTitles.day, set: row });
+  after(async () => {
+    try {
+      if (!aiEnabled()) return;
+      const named = await nameEvents(db, [{ key: day, given: clean, from: day, to: day, place: null, words: [] }], await placeContext(db), viewer.id);
+      if (named[0]) await db.update(eventTitles).set({ names: named[0].names }).where(and(eq(eventTitles.day, day), eq(eventTitles.title, clean)));
+    } catch (error) {
+      console.error("[events] naming failed:", error instanceof Error ? error.message : "unknown");
+    }
+  });
+  refresh();
+  return { ok: true };
+}
 
 /** Which AI runs this place (admins): among the providers whose key is set. */
 export async function setAiProvider(provider: string): Promise<void> {

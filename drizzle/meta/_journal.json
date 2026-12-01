@@ -113,6 +113,27 @@
       "when": 1796080908653,
       "tag": "0015_member_card",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796105294022,
+      "tag": "0016_review_and_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796106383535,
+      "tag": "0017_invite_photo",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796107523980,
+      "tag": "0018_helper",
+      "breakpoints": true
     }
   ]
 }

@@ -1,16 +1,19 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { aiDescribeMemory, deleteMemory, setCover } from "@/app/actions";
+import { aiDescribeMemory, deleteMemory, setCover, setInvitePhoto } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
+import { squareJpeg } from "@/lib/square-jpeg";
 
-/** The quieter actions on a memory: the AI's look, the cover photo, deleting. */
+/** The quieter actions on a memory: the AI's look, the cover photo, the photo in emails, deleting. */
 export function MemoryActions({
   memoryId,
   lang,
   canEdit,
   canSetCover,
   isCover,
+  photoSrc,
+  isInvite,
   canDescribe,
   aiNote,
   labels,
@@ -20,6 +23,9 @@ export function MemoryActions({
   canEdit: boolean;
   canSetCover: boolean;
   isCover: boolean;
+  /** The photo, for admins to make the square photo in invitation emails from. */
+  photoSrc: string | null;
+  isInvite: boolean;
   canDescribe: boolean;
   aiNote: string | null;
   labels: {
@@ -27,6 +33,9 @@ export function MemoryActions({
     confirmDelete: string;
     setCover: string;
     isCover: string;
+    setInvite: string;
+    isInvite: string;
+    error: string;
     describe: string;
     describing: string;
     aiNote: string;
@@ -38,6 +47,20 @@ export function MemoryActions({
   const [describing, setDescribing] = useState(false);
   const [suggestion, setSuggestion] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [inviteFailed, setInviteFailed] = useState(false);
+
+  const useForInvites = () =>
+    start(async () => {
+      setInviteFailed(false);
+      try {
+        const response = await fetch(photoSrc!);
+        const form = new FormData();
+        form.set("photo", await squareJpeg(await response.blob(), 512), "invite.jpg");
+        if (!(await setInvitePhoto(memoryId, form)).ok) setInviteFailed(true);
+      } catch {
+        setInviteFailed(true);
+      }
+    });
 
   if (!canEdit && !aiNote) return null;
   return (
@@ -57,6 +80,7 @@ export function MemoryActions({
         </p>
       )}
       {failed && <p className="text-xs text-soft">{labels.failed}</p>}
+      {inviteFailed && <p className="text-xs text-red-600">{labels.error}</p>}
       <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-soft">
         {canDescribe && (
           <button
@@ -81,6 +105,15 @@ export function MemoryActions({
           ) : (
             <button type="button" disabled={pending} onClick={() => start(() => setCover(memoryId))} className="hover:text-ink">
               {labels.setCover}
+            </button>
+          ))}
+        {canSetCover &&
+          photoSrc &&
+          (isInvite ? (
+            <span className="text-glow">{labels.isInvite}</span>
+          ) : (
+            <button type="button" disabled={pending} onClick={useForInvites} className="hover:text-ink">
+              {labels.setInvite}
             </button>
           ))}
         {canEdit && (

@@ -10,6 +10,7 @@ import { HeartButton } from "@/components/HeartButton";
 import { Translatable } from "@/components/Translate";
 import { Comments } from "@/components/Comments";
 import { MemoryActions } from "@/components/MemoryActions";
+import { nameFor } from "@/lib/names";
 import { ChevronIcon, EditIcon, PlaceIcon } from "@/components/Icons";
 import { BackButton } from "@/components/BackButton";
 import { Avatar } from "@/components/Avatar";
@@ -206,6 +207,8 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
             canEdit={canEdit}
             canSetCover={isAdmin(viewer) && card.kind === "photo"}
             isCover={settings.coverMemoryId === card.id}
+            photoSrc={card.kind === "photo" ? full : null}
+            isInvite={settings.invitePhotoFrom === card.id}
             canDescribe={canEdit && card.kind === "photo" && aiOn}
             aiNote={card.aiNote}
             labels={{
@@ -213,6 +216,9 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
               confirmDelete: t.memory.confirmDelete,
               setCover: t.memory.setCover,
               isCover: t.memory.isCover,
+              setInvite: t.memory.setInvite(nameFor(settings, lang)),
+              isInvite: t.memory.isInvite(nameFor(settings, lang)),
+              error: t.common.error,
               describe: t.memory.describe,
               describing: t.memory.describing,
               aiNote: t.memory.aiNote,

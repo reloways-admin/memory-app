@@ -1,14 +1,17 @@
 import "server-only";
+import { after } from "next/server";
 import { asc, eq } from "drizzle-orm";
 import { cookies } from "next/headers";
-import type { Db } from "@/lib/db/client";
-import { hearts, members } from "@/lib/db/schema";
+import { getDb, type Db } from "@/lib/db/client";
+import { eventTitles, hearts, members, people, places } from "@/lib/db/schema";
 import type { Lang } from "@/lib/dates";
-import { loadCards } from "@/lib/memories";
+import { isLang } from "@/lib/i18n/messages";
+import { getSettings, loadCards } from "@/lib/memories";
 import { maybeTranslated, mediaUrl } from "@/lib/page";
 import { googleMapsUrl } from "@/lib/maps";
 import { parseVideoUrl } from "@/lib/video";
-import type { TimeItem, TimeLevel } from "@/lib/time-item";
+import { findEvents, keptTitle } from "@/lib/events";
+import type { EventTitle, TimeItem, TimeLevel } from "@/lib/time-item";
 
 /** The zoom the reader last chose (components/TimeCanvas.tsx keeps it in a cookie), so a page drawn again opens at it. */
 export const ZOOM_COOKIE = "memory_zoom";
@@ -21,21 +24,23 @@ export async function savedZoom(): Promise<TimeLevel> {
 /**
  * Every memory for the timeline, in the reader's language where a translation is kept (the
  * missing ones are made after the page has gone out), with what its sheet shows: the people, the
- * place with Google Maps, who added it, the hearts by name and the number of comments.
+ * place with Google Maps, who added it, the hearts by name and the number of comments. With them,
+ * the names kept for days that belong together (lib/events.ts).
  */
-export async function timeItems(db: Db, lang: Lang): Promise<TimeItem[]> {
-  const [cards, heartRows] = await Promise.all([
+export async function timeItems(db: Db, lang: Lang): Promise<{ items: TimeItem[]; titles: Record<string, EventTitle> }> {
+  const [cards, heartRows, titleRows] = await Promise.all([
     loadCards(db, undefined).then((list) => maybeTranslated(db, list, lang, true)),
     db
       .select({ memoryId: hearts.memoryId, id: members.id, name: members.name })
       .from(hearts)
       .innerJoin(members, eq(members.id, hearts.memberId))
       .orderBy(asc(hearts.createdAt)),
+    db.select({ day: eventTitles.day, title: eventTitles.title, names: eventTitles.names }).from(eventTitles),
   ]);
   const heartsOf = new Map<string, { id: string; name: string }[]>();
   for (const row of heartRows) heartsOf.set(row.memoryId, [...(heartsOf.get(row.memoryId) ?? []), { id: row.id, name: row.name }]);
 
-  return cards.map((card) => {
+  const items: TimeItem[] = cards.map((card) => {
     const video = card.kind === "video" ? parseVideoUrl(card.videoUrl) : null;
     return {
       id: card.id,
@@ -48,6 +53,7 @@ export async function timeItems(db: Db, lang: Lang): Promise<TimeItem[]> {
       year: card.year,
       month: card.month,
       day: card.day,
+      takenAt: card.takenAt?.toISOString() ?? null,
       thumb: card.kind === "photo" ? mediaUrl(card.thumbPath) : (video?.thumbUrl ?? null),
       full: card.kind === "photo" ? mediaUrl(card.fullPath ?? card.thumbPath) : (video?.thumbUrl ?? null),
       ratio: card.width && card.height ? card.width / card.height : card.kind === "video" ? 16 / 9 : 1,
@@ -55,10 +61,67 @@ export async function timeItems(db: Db, lang: Lang): Promise<TimeItem[]> {
       place: card.placeName
         ? { name: card.placeName, maps: googleMapsUrl({ lat: card.lat, lng: card.lng, name: card.placeOriginal ?? card.placeName }) }
         : null,
-      author: card.authorName ? { name: card.authorName, face: card.authorFace } : null,
+      author: card.authorId && card.authorName ? { id: card.authorId, name: card.authorName, face: card.authorFace } : null,
       hearts: heartsOf.get(card.id) ?? [],
       comments: card.comments,
       sim: false,
     };
+  });
+  const titles = Object.fromEntries(titleRows.map((row) => [row.day, { title: row.title, names: row.names }]));
+  return { items, titles };
+}
+
+let lastNaming = 0;
+
+/**
+ * Groups of days without a name get one from the AI, after the page has gone out: at most once
+ * every ten minutes, a dozen groups at a time, from the words under their memories. Nothing is
+ * called when the AI isn't connected; the groups are then called by their place or dates.
+ */
+export function eventNamesLater(items: TimeItem[], titles: Record<string, EventTitle>, memberId: string | null): void {
+  const now = Date.now();
+  if (now - lastNaming < 10 * 60_000) return;
+  const unnamed = findEvents(items).filter((event) => !keptTitle(event, titles)).slice(0, 12);
+  if (unnamed.length === 0) return;
+  lastNaming = now;
+  after(async () => {
+    try {
+      const { aiEnabled, nameEvents } = await import("@/lib/ai");
+      if (!aiEnabled()) return;
+      const db = await getDb();
+      const [settings, ppl, plc] = await Promise.all([
+        getSettings(db),
+        db.select({ name: people.name }).from(people),
+        db.select({ name: places.name }).from(places),
+      ]);
+      if (!settings) return;
+      const byId = new Map(items.map((item) => [item.id, item]));
+      const named = await nameEvents(
+        db,
+        unnamed.map((event) => ({
+          key: event.key,
+          from: event.from,
+          to: event.to,
+          place: event.place,
+          words: event.ids.map((id) => byId.get(id)).flatMap((item) => (item ? [[item.title, item.text].filter(Boolean).join(". ")] : [])).filter(Boolean),
+        })),
+        { name: settings.name, born: settings.born, died: settings.died, people: ppl.map((row) => row.name), places: plc.map((row) => row.name) },
+        memberId,
+      );
+      for (const { key, names } of named) {
+        await db
+          .insert(eventTitles)
+          .values({ day: key, title: (isLang(settings.defaultLang) ? names[settings.defaultLang] : null) ?? names.en, names, source: "ai" })
+          .onConflictDoNothing();
+      }
+      // Groups the AI found no name for are remembered as tried (an empty name), so they aren't
+      // asked about again and again; they keep their place or dates until someone names them.
+      const answered = new Set(named.map((item) => item.key));
+      for (const event of unnamed) {
+        if (!answered.has(event.key)) await db.insert(eventTitles).values({ day: event.key, title: "", names: {}, source: "none" }).onConflictDoNothing();
+      }
+    } catch (error) {
+      console.error("[events] naming failed:", error instanceof Error ? error.message : "unknown");
+    }
   });
 }

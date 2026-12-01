@@ -1,0 +1,83 @@
+import type { EventTitle, TimeItem } from "@/lib/time-item";
+
+/**
+ * Days that belong together on the timeline: a trip, a wedding, a holiday. Found by the dates
+ * alone, so photos that several people added from the same days fall into one group. A group is
+ * at least MIN memories with a day each, never more than GAP days apart, lasting at most SPAN
+ * days. Its name is kept under its first day (event_titles), suggested by the AI or written by a
+ * member; until then it is called by its place, or by its dates.
+ */
+export type TimeEvent = {
+  /** The first day, "YYYY-MM-DD": the key its name is kept under. */
+  key: string;
+  from: string;
+  to: string;
+  ids: string[];
+  /** The place most of its memories share, if any. */
+  place: string | null;
+  /** Who added its memories, the most first. */
+  authors: { id: string; name: string; face: string | null }[];
+};
+
+const MIN = 6;
+const GAP = 1;
+const SPAN = 21;
+
+export function dayKey(item: Pick<TimeItem, "precision" | "year" | "month" | "day">): string | null {
+  if (item.precision !== "day" || item.year === null || item.month === null || item.day === null) return null;
+  return `${String(item.year).padStart(4, "0")}-${String(item.month).padStart(2, "0")}-${String(item.day).padStart(2, "0")}`;
+}
+
+function dayNumber(key: string): number {
+  return Date.UTC(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, Number(key.slice(8, 10))) / 86_400_000;
+}
+
+export function findEvents(items: TimeItem[]): TimeEvent[] {
+  const dated = items
+    .map((item) => ({ item, key: dayKey(item) }))
+    .filter((entry): entry is { item: TimeItem; key: string } => entry.key !== null)
+    .sort((a, b) => a.key.localeCompare(b.key) || (a.item.takenAt ?? "").localeCompare(b.item.takenAt ?? "") || a.item.id.localeCompare(b.item.id));
+
+  const events: TimeEvent[] = [];
+  let run: { item: TimeItem; key: string }[] = [];
+  const close = () => {
+    if (run.length >= MIN) events.push(describe(run));
+    run = [];
+  };
+  for (const entry of dated) {
+    const last = run[run.length - 1];
+    if (last && (dayNumber(entry.key) - dayNumber(last.key) > GAP || dayNumber(entry.key) - dayNumber(run[0].key) > SPAN)) close();
+    run.push(entry);
+  }
+  close();
+  return events;
+}
+
+function describe(run: { item: TimeItem; key: string }[]): TimeEvent {
+  const places = new Map<string, number>();
+  const authors = new Map<string, { id: string; name: string; face: string | null; n: number }>();
+  for (const { item } of run) {
+    if (item.place) places.set(item.place.name, (places.get(item.place.name) ?? 0) + 1);
+    if (item.author) {
+      const known = authors.get(item.author.id);
+      authors.set(item.author.id, { ...item.author, n: (known?.n ?? 0) + 1 });
+    }
+  }
+  const [topPlace, topCount] = [...places.entries()].sort((a, b) => b[1] - a[1])[0] ?? [null, 0];
+  return {
+    key: run[0].key,
+    from: run[0].key,
+    to: run[run.length - 1].key,
+    ids: run.map(({ item }) => item.id),
+    place: topPlace && topCount * 2 >= run.length ? topPlace : null,
+    authors: [...authors.values()].sort((a, b) => b.n - a.n).map(({ id, name, face }) => ({ id, name, face })),
+  };
+}
+
+/** The name kept for a group: any name whose day falls inside it (the group may have grown since). */
+export function keptTitle(event: Pick<TimeEvent, "from" | "to">, titles: Record<string, EventTitle>): { day: string; title: EventTitle } | null {
+  for (const [day, title] of Object.entries(titles)) {
+    if (day >= event.from && day <= event.to) return { day, title };
+  }
+  return null;
+}

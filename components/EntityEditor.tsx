@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { deletePerson, deletePlace, updatePerson, updatePlace } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { LANGS, MESSAGES } from "@/lib/i18n/messages";
+import { RelationPicker } from "./RelationPicker";
 
 type Value = { id: string; name: string; names?: Partial<Record<Lang, string>>; relation?: string | null; about: string | null };
 
@@ -12,11 +13,14 @@ export function EntityEditor({
   kind,
   lang,
   canDelete,
+  canEditRole = true,
   value,
 }: {
   kind: "person" | "place";
   lang: Lang;
   canDelete: boolean;
+  /** Who a person is: only they (from their own account) or an admin may change it. */
+  canEditRole?: boolean;
   value: Value;
 }) {
   const t = MESSAGES[lang];
@@ -72,24 +76,35 @@ export function EntityEditor({
             ))}
           </div>
         </fieldset>
-        {kind === "person" && (
-          <input
-            value={relation}
-            onChange={(event) => setRelation(event.target.value)}
-            placeholder={t.people.relationHelp}
-            maxLength={120}
-            className="field"
-            aria-label={t.people.relation}
+        {kind === "person" &&
+          (canEditRole ? (
+            // The same choices as at the first visit and when inviting: groups of roles, or one's own words.
+            <div className="rounded-[18px] bg-raised/60 p-4">
+              <p className="mb-3 text-sm font-medium">{t.people.relation}</p>
+              <RelationPicker lang={lang} value={relation} onChange={setRelation} label={t.people.relation} />
+            </div>
+          ) : (
+            // Only they or an admin say who they are: shown, not editable.
+            <div className="rounded-[18px] bg-raised/60 p-4">
+              <p className="text-sm font-medium">{t.people.relation}</p>
+              <p dir="auto" className="mt-1 text-[15px]">
+                {relation || "—"}
+              </p>
+              <p className="mt-2 text-xs text-soft">{t.people.roleLocked}</p>
+            </div>
+          ))}
+        <label className="block">
+          <span className="mb-1.5 block text-sm font-medium">{kind === "person" ? t.people.about : t.places.about}</span>
+          <textarea
+            dir="auto"
+            value={about}
+            onChange={(event) => setAbout(event.target.value)}
+            placeholder={kind === "person" ? t.people.about : t.places.about}
+            rows={4}
+            maxLength={4000}
+            className="field words"
           />
-        )}
-        <textarea dir="auto"
-          value={about}
-          onChange={(event) => setAbout(event.target.value)}
-          placeholder={kind === "person" ? t.people.about : t.places.about}
-          rows={4}
-          maxLength={4000}
-          className="field words"
-        />
+        </label>
         <div className="flex flex-wrap items-center gap-3">
           <button type="submit" disabled={pending || !name.trim()} className="btn-primary rounded-full px-5 py-2 text-sm font-medium disabled:opacity-50">
             {pending ? t.common.saving : t.common.save}

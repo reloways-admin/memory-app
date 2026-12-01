@@ -1,10 +1,9 @@
-import Link from "next/link";
 import { asc, count, eq, sql } from "drizzle-orm";
 import { requireAdmin } from "@/lib/auth";
 import { aiCalls, members, memories, people, sessions } from "@/lib/db/schema";
 import type { Db } from "@/lib/db/client";
 import type { Lang } from "@/lib/dates";
-import { pageContext } from "@/lib/page";
+import { mediaUrl, pageContext } from "@/lib/page";
 import { activeProvider, aiEnabled, availableProviders } from "@/lib/ai";
 import { faceUrl } from "@/lib/face";
 import { nameFor } from "@/lib/names";
@@ -12,9 +11,12 @@ import { keptTranslations } from "@/lib/translate-run";
 import { AiProviderChoice } from "@/components/AiProviderChoice";
 import { FamilyAdmin } from "@/components/FamilyAdmin";
 import { FounderSwitch } from "@/components/FounderSwitch";
+import { InvitePhoto } from "@/components/InvitePhoto";
+import { HelperForm } from "@/components/HelperForm";
 import { RequestList } from "@/components/RequestList";
 import { pendingRequests } from "@/lib/wall";
 import { TitleRow } from "@/components/BackButton";
+import { PageTabs } from "@/components/PageTabs";
 
 const TABS = ["people", "requests", "place", "ai"] as const;
 type Tab = (typeof TABS)[number];
@@ -103,6 +105,8 @@ export default async function FamilyPage({ searchParams }: PageProps<"/family">)
     content = (
       <>
         <FamilyAdmin lang={lang} viewer={{ id: viewer.id, role: viewer.role }} who={who} show="settings" settings={settingsForm} members={[]} />
+        <InvitePhoto lang={lang} who={who} src={mediaUrl(settings.invitePhoto)} fromId={settings.invitePhotoFrom} />
+        <HelperForm lang={lang} name={settings.helperName ?? ""} phone={settings.helperPhone ?? ""} />
         {viewer.role === "owner" && <FounderSwitch lang={lang} name={viewer.name} on={settings.founderPublic} />}
       </>
     );
@@ -133,29 +137,16 @@ export default async function FamilyPage({ searchParams }: PageProps<"/family">)
     <div className="mx-auto max-w-3xl px-4 py-8 md:px-8">
       <TitleRow title={t.family.title} back={{ href: "/", label: t.common.back }} />
 
-      <nav aria-label={t.family.title} className="mt-6 grid grid-cols-4 gap-1 rounded-full bg-card p-1 ring-1 ring-line">
-        {TABS.map((name) => {
-          const active = name === tab;
-          return (
-            <Link
-              key={name}
-              href={name === "people" ? "/family" : `/family?tab=${name}`}
-              data-nav="tab"
-              aria-current={active ? "page" : undefined}
-              className={`flex min-w-0 items-center justify-center gap-1.5 rounded-full px-2 py-2.5 text-[13px] font-medium transition-colors sm:text-sm ${
-                active ? "bg-ink text-paper" : "text-soft hover:bg-raised hover:text-ink"
-              }`}
-            >
-              <span className="truncate">{t.family.tabs[name]}</span>
-              {name === "requests" && requests.length > 0 && (
-                <span className={`grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] tabular-nums ${active ? "bg-paper text-ink" : "bg-glow text-glow-ink"}`}>
-                  {requests.length}
-                </span>
-              )}
-            </Link>
-          );
-        })}
-      </nav>
+      <PageTabs
+        label={t.family.title}
+        active={tab}
+        tabs={TABS.map((name) => ({
+          key: name,
+          label: t.family.tabs[name],
+          href: name === "people" ? "/family" : `/family?tab=${name}`,
+          badge: name === "requests" ? requests.length : undefined,
+        }))}
+      />
 
       {content}
     </div>

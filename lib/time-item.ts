@@ -13,13 +13,15 @@ export type TimeItem = {
   year: number | null;
   month: number | null;
   day: number | null;
+  /** The camera's clock (ISO), to order a day's photos as they were taken. */
+  takenAt: string | null;
   thumb: string | null;
   full: string | null;
   /** Width over height. */
   ratio: number;
   people: { id: string; name: string }[];
   place: { name: string; maps: string } | null;
-  author: { name: string; face: string | null } | null;
+  author: { id: string; name: string; face: string | null } | null;
   hearts: { id: string; name: string }[];
   comments: number;
   /** A copy made in the demo to try many photos (?sim=1). */
@@ -28,3 +30,6 @@ export type TimeItem = {
 
 /** How close the reader stands: the whole life, the years, the months, the moments. */
 export type TimeLevel = 0 | 1 | 2 | 3;
+
+/** A kept name for days that belong together (lib/events.ts), by the group's first day. */
+export type EventTitle = { title: string; names: Partial<Record<"he" | "de" | "en", string>> };

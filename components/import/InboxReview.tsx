@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
-import { discardInbox, publishInbox, sortNextInbox } from "@/app/import-actions";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { discardInbox, holdInbox, publishInbox, sortNextInbox } from "@/app/import-actions";
 import { formatDate, parseDate, type Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 
@@ -17,42 +17,68 @@ export type InboxItem = {
   chatText: string | null;
   chatFrom: string | null;
   flag: "screenshot" | "document" | "blurry" | "other" | null;
+  /** The AI's guess that the family may want to look first, and its few words why. */
+  care: "illness" | "last_days" | "body" | "private_info" | "conflict" | "other" | null;
+  careReason: string | null;
+  /** Kept aside by the person: stays unpublished, at the bottom. */
+  held: boolean;
+  /** Whether the AI has looked at it yet (words, kind, whether to look first). */
+  checked: boolean;
 };
 
 /**
- * The bringer's own list of photos waiting to be published, grouped by day. Photos the AI marked
- * (screenshots, documents…) start unselected; the words can be changed before publishing.
+ * The bringer's own list of photos waiting to be published. Photos the AI thinks the family may
+ * want to look at first (illness, the last days, private papers…) come first, with its few words
+ * why; then the rest by day; then what was kept aside. Marked photos start unselected, nothing is
+ * published without the person, and whatever is not published stays here for later. With the AI
+ * on, its look starts by itself when the list opens, and a photo it hasn't looked at yet is not
+ * selected (so nothing slips through unchecked); without the AI, the list says nothing was checked.
  */
 export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items: InboxItem[]; unsorted: number; aiOn: boolean }) {
   const t = MESSAGES[lang];
   const m = t.import;
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [selected, setSelected] = useState<Set<string>>(() => new Set(items.filter((item) => !item.flag).map((item) => item.id)));
+  // What the person chose, per photo; otherwise the default: ordinary photos the AI has looked at.
+  const [choice, setChoice] = useState<Record<string, boolean>>({});
+  const selected = useMemo(
+    () =>
+      new Set(
+        items
+          .filter((item) => choice[item.id] ?? (!item.flag && !item.care && !item.held && (!aiOn || item.checked)))
+          .map((item) => item.id),
+      ),
+    [items, choice, aiOn],
+  );
+  const choose = (ids: string[], on: boolean | null) =>
+    setChoice((current) => {
+      const next = { ...current };
+      for (const id of ids) {
+        if (on === null) delete next[id];
+        else next[id] = on;
+      }
+      return next;
+    });
   const [words, setWords] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [sorting, setSorting] = useState(false);
 
+  const careful = useMemo(() => items.filter((item) => item.care && !item.held), [items]);
+  const aside = useMemo(() => items.filter((item) => item.held), [items]);
+
   // Days, oldest first; photos without a date at the end.
   const groups = useMemo(() => {
     const byDay = new Map<string, InboxItem[]>();
     for (const item of items) {
+      if (item.held || item.care) continue;
       const key = item.date ?? "";
       byDay.set(key, [...(byDay.get(key) ?? []), item]);
     }
     return [...byDay.entries()].sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)));
   }, [items]);
 
-  const toggle = (ids: string[], on: boolean) =>
-    setSelected((current) => {
-      const next = new Set(current);
-      for (const id of ids) {
-        if (on) next.add(id);
-        else next.delete(id);
-      }
-      return next;
-    });
+  const toggle = (ids: string[], on: boolean) => choose(ids, on);
 
   const publish = () =>
     start(async () => {
@@ -64,7 +90,15 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
         if (result.ok) count += result.count;
       }
       setNote(m.published(count));
-      setSelected(new Set());
+      setChoice({});
+      router.refresh();
+    });
+
+  const hold = (ids: string[], held: boolean) =>
+    start(async () => {
+      for (let i = 0; i < ids.length; i += 100) await holdInbox(ids.slice(i, i + 100), held);
+      // Kept aside: unselected. Brought back: as the AI left them (marked ones unselected).
+      choose(ids, held ? false : null);
       router.refresh();
     });
 
@@ -73,11 +107,11 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
       const ids = [...selected];
       for (let i = 0; i < ids.length; i += 100) await discardInbox(ids.slice(i, i + 100));
       setConfirming(false);
-      setSelected(new Set());
+      setChoice({});
       router.refresh();
     });
 
-  const sortRest = async () => {
+  const sortRest = useCallback(async () => {
     setSorting(true);
     for (;;) {
       const result = await sortNextInbox(lang).catch(() => ({ ok: false as const }));
@@ -86,6 +120,75 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
     }
     setSorting(false);
     router.refresh();
+  }, [lang, router]);
+
+  // The AI's look starts by itself when the list opens with photos it hasn't seen (an album, a folder).
+  const started = useRef(false);
+  useEffect(() => {
+    if (!aiOn || unsorted === 0) return;
+    const timer = window.setTimeout(() => {
+      if (started.current) return;
+      started.current = true;
+      void sortRest();
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [aiOn, unsorted, sortRest]);
+
+  const card = (item: InboxItem) => {
+    const on = selected.has(item.id);
+    return (
+      <article key={item.id} className={`rounded-[18px] bg-card p-2 ring-1 transition ${on ? "ring-ink/70" : "opacity-60 ring-line"}`}>
+        <button type="button" onClick={() => toggle([item.id], !on)} className="print relative block w-full" aria-pressed={on}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={item.thumb} alt="" loading="lazy" className="aspect-square w-full object-cover" />
+          <span
+            className={`absolute end-2 top-2 flex h-6 w-6 items-center justify-center rounded-full ${on ? "bg-ink text-paper" : "bg-paper/80 ring-1 ring-line"}`}
+            aria-hidden="true"
+          >
+            {on && (
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M5 12.5l4.5 4.5L19 7.5" />
+              </svg>
+            )}
+          </span>
+          {(item.care || item.flag) && (
+            <span className={`absolute start-2 top-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${item.care ? "bg-glow text-glow-ink" : "bg-paper/90"}`}>
+              {item.care ? m.care[item.care] : m.flags[item.flag!]}
+            </span>
+          )}
+          {aiOn && !item.checked && !item.care && !item.flag && (
+            <span className="absolute start-2 top-2 rounded-full bg-paper/90 px-2 py-0.5 text-[11px] font-semibold text-soft">{m.checking}</span>
+          )}
+        </button>
+        <div className="px-1 pt-2">
+          {item.care && item.careReason && (
+            <p dir="auto" className="mb-1 text-[12px] font-medium leading-snug text-ink/80">
+              {item.careReason}
+            </p>
+          )}
+          {((item.dateSource && item.dateSource !== "camera") || item.chatFrom) && (
+            <p className="text-[11px] text-faint">
+              {[
+                item.dateSource && item.dateSource !== "camera" && item.date ? formatDate(parseDate(item.date, item.approx), lang) : null,
+                item.dateSource && item.dateSource !== "camera" ? m.dateFrom[item.dateSource] : null,
+                item.chatFrom,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          )}
+          <textarea
+            dir="auto"
+            rows={2}
+            value={words[item.id] ?? item.words}
+            onChange={(event) => setWords({ ...words, [item.id]: event.target.value })}
+            placeholder={m.wordsPlaceholder}
+            maxLength={4000}
+            className="mt-1.5 w-full resize-none rounded-lg bg-transparent px-1 py-1 text-sm outline-none placeholder:text-faint focus:bg-raised"
+          />
+        </div>
+      </article>
+    );
   };
 
   if (items.length === 0) {
@@ -112,7 +215,25 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
       )}
       {note && <p className="mt-6 font-medium">{note}</p>}
 
+      <p className="mt-4 text-sm text-soft">{m.keepNote}</p>
+      {!aiOn && <p className="mt-2 rounded-[14px] bg-raised px-4 py-3 text-sm font-medium">{m.noCareCheck}</p>}
+
       <div className="mt-8 space-y-12">
+        {careful.length > 0 && (
+          <section className="rounded-[24px] bg-glow-soft/60 p-4 ring-1 ring-glow/30 md:p-5">
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold tracking-tight">
+                  {m.careTitle}
+                  <span className="ms-2 text-sm font-normal text-soft">{m.found(careful.length)}</span>
+                </h2>
+                <p className="mt-1 max-w-xl text-sm text-soft">{m.careHelp}</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{careful.map(card)}</div>
+          </section>
+        )}
+
         {groups.map(([day, list]) => {
           const ids = list.map((item) => item.id);
           const all = ids.every((id) => selected.has(id));
@@ -127,57 +248,33 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
                   {all ? m.none : m.all}
                 </button>
               </div>
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-                {list.map((item) => {
-                  const on = selected.has(item.id);
-                  return (
-                    <article key={item.id} className={`rounded-[18px] bg-card p-2 ring-1 transition ${on ? "ring-ink/70" : "opacity-60 ring-line"}`}>
-                      <button type="button" onClick={() => toggle([item.id], !on)} className="print relative block w-full" aria-pressed={on}>
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={item.thumb} alt="" loading="lazy" className="aspect-square w-full object-cover" />
-                        <span
-                          className={`absolute end-2 top-2 flex h-6 w-6 items-center justify-center rounded-full ${on ? "bg-ink text-paper" : "bg-paper/80 ring-1 ring-line"}`}
-                          aria-hidden="true"
-                        >
-                          {on && (
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
-                              <path d="M5 12.5l4.5 4.5L19 7.5" />
-                            </svg>
-                          )}
-                        </span>
-                        {item.flag && (
-                          <span className="absolute start-2 top-2 rounded-full bg-paper/90 px-2 py-0.5 text-[11px] font-semibold">{m.flags[item.flag]}</span>
-                        )}
-                      </button>
-                      <div className="px-1 pt-2">
-                        {((item.dateSource && item.dateSource !== "camera") || item.chatFrom) && (
-                          <p className="text-[11px] text-faint">
-                            {[
-                              item.dateSource && item.dateSource !== "camera" && item.date ? formatDate(parseDate(item.date, item.approx), lang) : null,
-                              item.dateSource && item.dateSource !== "camera" ? m.dateFrom[item.dateSource] : null,
-                              item.chatFrom,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </p>
-                        )}
-                        <textarea
-                          dir="auto"
-                          rows={2}
-                          value={words[item.id] ?? item.words}
-                          onChange={(event) => setWords({ ...words, [item.id]: event.target.value })}
-                          placeholder={m.wordsPlaceholder}
-                          maxLength={4000}
-                          className="mt-1.5 w-full resize-none rounded-lg bg-transparent px-1 py-1 text-sm outline-none placeholder:text-faint focus:bg-raised"
-                        />
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{list.map(card)}</div>
             </section>
           );
         })}
+
+        {aside.length > 0 && (
+          <section className="rounded-[24px] bg-raised/60 p-4 ring-1 ring-line md:p-5">
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold tracking-tight">
+                  {m.asideTitle}
+                  <span className="ms-2 text-sm font-normal text-soft">{m.found(aside.length)}</span>
+                </h2>
+                <p className="mt-1 max-w-xl text-sm text-soft">{m.asideHelp}</p>
+              </div>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => hold(aside.map((item) => item.id), false)}
+                className="rounded-full px-4 py-2 text-sm font-medium text-soft ring-1 ring-line hover:text-ink disabled:opacity-50"
+              >
+                {m.bringBack}
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{aside.map(card)}</div>
+          </section>
+        )}
       </div>
 
       {/* The action bar stays at the bottom of the screen. */}
@@ -199,14 +296,22 @@ export function InboxReview({ lang, items, unsorted, aiOn }: { lang: Lang; items
               <button type="button" onClick={() => toggle(items.map((item) => item.id), true)} className="text-sm text-soft hover:text-ink">
                 {m.all}
               </button>
-              <button type="button" onClick={() => setSelected(new Set())} className="text-sm text-soft hover:text-ink">
+              <button type="button" onClick={() => choose(items.map((item) => item.id), false)} className="text-sm text-soft hover:text-ink">
                 {m.none}
               </button>
               <button
                 type="button"
                 disabled={pending || selected.size === 0}
-                onClick={() => setConfirming(true)}
+                onClick={() => hold([...selected].filter((id) => !items.find((item) => item.id === id)?.held), true)}
                 className="ms-auto rounded-full px-4 py-2 text-sm font-medium text-soft ring-1 ring-line hover:text-ink disabled:opacity-40"
+              >
+                {m.hold}
+              </button>
+              <button
+                type="button"
+                disabled={pending || selected.size === 0}
+                onClick={() => setConfirming(true)}
+                className="rounded-full px-4 py-2 text-sm font-medium text-soft ring-1 ring-line hover:text-ink disabled:opacity-40"
               >
                 {m.discard}
               </button>

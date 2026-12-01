@@ -116,6 +116,7 @@ ${about(context)}
 For each photo you get its index, the words the family already wrote (maybe none) and its date (maybe none).
 Write suggested words in ${LANG_NAME[lang]} only for photos without words: a few simple words about the moment (what is happening, where it seems to be), never names of people.
 Estimate a year only for photos without a date, and only when the photo gives a real basis.
+Also say whether the family may want to look at a photo before everyone sees it (illness, the last days, nudity, private papers, distress). You only point it out; the family decides, and nothing is hidden or deleted because of you.
 ${RULES}`;
   const parts: GenerateInput<unknown>["parts"] = [];
   for (const photo of photos) {
@@ -256,9 +257,17 @@ const sortSchema = z.object({
       estimated_year: z.number().int().nullable().describe("Only for photos without a date: the most likely year, from clothes, colours, film look, objects. Null without a real basis."),
       keywords: z.array(z.string()).describe("3 to 6 short keywords in the requested language: setting, activity, season, objects."),
       description: z.string().describe("One or two plain sentences in English describing what is visible, for search. No names, no guesses about who people are."),
+      care: z
+        .enum(["none", "illness", "last_days", "body", "private_info", "conflict", "other"])
+        .describe(
+          "Whether a grieving family may want to look at this photo before everyone in the album sees it. illness: a hospital, a sick bed, medical equipment, visible illness or injury. last_days: very near the end of life, a deathbed, a funeral, a coffin, a grave. body: nudity, underwear, an intimate moment. private_info: readable private details such as an ID, bank or medical papers, private messages. conflict: crying, anger, an argument, someone embarrassed or in distress. other: anything else a family might not want shown to all. none: an ordinary photo. When unsure between none and another, choose the other: the family decides.",
+        ),
+      care_reason: z.string().describe("When care is not none: a few plain words in the requested language saying what you saw, e.g. a hospital bed. Empty when care is none."),
     }),
   ),
 });
+
+export type CareKind = "illness" | "last_days" | "body" | "private_info" | "conflict" | "other";
 
 export type SortedPhoto = {
   index: number;
@@ -267,6 +276,9 @@ export type SortedPhoto = {
   estimatedYear: number | null;
   keywords: string[];
   description: string;
+  /** The AI's guess that the family may want to look first, with its few words why; null for an ordinary photo. */
+  care: CareKind | null;
+  careReason: string;
 };
 
 export type ImportedPhotoInput = {
@@ -293,6 +305,7 @@ For each photo you get its index, its date (maybe none) and, when it came from a
 Decide what kind of picture it is, and for real memories suggest a few words in ${LANG_NAME[lang]}.
 Use the chat message when it says what is happening; you may use a name from it, but never decide who someone is from their face.
 Estimate a year only for photos without a date, and only when the photo gives a real basis.
+Also say whether the family may want to look at a photo before everyone sees it (illness, the last days, nudity, private papers, distress). You only point it out; the family decides, and nothing is hidden or deleted because of you.
 ${RULES}`;
   const parts: GenerateInput<unknown>["parts"] = [];
   for (const photo of photos) {
@@ -310,5 +323,49 @@ ${RULES}`;
     estimatedYear: photo.estimated_year && photo.estimated_year >= 1850 && photo.estimated_year <= thisYear ? photo.estimated_year : null,
     keywords: photo.keywords.map((keyword) => keyword.trim()).filter(Boolean).slice(0, 8),
     description: photo.description.trim().slice(0, 1000),
+    care: photo.care === "none" ? null : photo.care,
+    careReason: photo.care === "none" ? "" : photo.care_reason.trim().slice(0, 200),
   }));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Names for days that belong together on the timeline (lib/events.ts): suggested from the
+// memories' own words, or the name a member wrote, in each language.
+
+const eventNamesSchema = z.object({
+  items: z.array(z.object({ key: z.string(), he: z.string(), de: z.string(), en: z.string() })),
+});
+
+export type EventToName = {
+  key: string;
+  /** The name a member wrote: only written in the other languages. Absent: suggest one. */
+  given?: string;
+  from: string;
+  to: string;
+  place: string | null;
+  words: string[];
+};
+
+export async function nameEvents(db: Db, items: EventToName[], context: PlaceContext, memberId: string | null): Promise<LocalNames[]> {
+  if (items.length === 0) return [];
+  const system = `You name groups of photos in a private family memorial album for ${context.name}, in Hebrew, German and English.
+${about(context)}
+Each group is a few days that belong together: a trip, a wedding, a holiday. You get its dates, its place when known and the words the family wrote under its photos.
+When a group comes with a given name, write that same name in each language: keep its meaning and keep names of people and places as the family wrote them, only in each language's letters.
+Otherwise suggest a short, plain name of two to five words, as a family member would say it ("Summer on Sylt", "Lena's wedding"). Use only what the words, the place and the dates show; never guess who someone is. Without enough to go on, use the place and the season, or the month.
+No quotes, no dates in numbers, no emoji. Answer for every key.`;
+  const text = items
+    .map((item) => {
+      const lines = [`<group key="${item.key}" from="${item.from}" to="${item.to}"${item.place ? ` place="${item.place}"` : ""}>`];
+      if (item.given) lines.push(`Given name: ${item.given}`);
+      else for (const words of item.words.slice(0, 12)) lines.push(`- ${words.replace(/\s+/g, " ").slice(0, 200)}`);
+      lines.push("</group>");
+      return lines.join("\n");
+    })
+    .join("\n");
+  const answer = await generate(db, "event_names", { name: "event_names", system, parts: [{ type: "text", text }], schema: eventNamesSchema, effort: "low" }, memberId);
+  const wanted = new Set(items.map((item) => item.key));
+  return answer.items
+    .filter((item) => wanted.has(item.key) && item.he.trim() && item.de.trim() && item.en.trim())
+    .map((item) => ({ key: item.key, names: { he: item.he.trim().slice(0, 80), de: item.de.trim().slice(0, 80), en: item.en.trim().slice(0, 80) } }));
 }

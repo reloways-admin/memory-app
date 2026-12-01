@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireMember } from "@/lib/auth";
 import { getDb } from "@/lib/db/client";
-import { inbox, memories, people, places } from "@/lib/db/schema";
+import { inbox, memories, memoryPeople, people, places } from "@/lib/db/schema";
 import { parseDate, type Lang } from "@/lib/dates";
 import { isLang } from "@/lib/i18n/messages";
 import { getSettings } from "@/lib/memories";
@@ -15,9 +15,11 @@ import { memoryRefs } from "@/lib/translate";
 import { translateLater } from "@/lib/translate-run";
 
 /**
- * Bringing in many photos at once (a selection, a folder, a Telegram export): they wait in the
- * bringer's own "To review" list, the AI sorts them a few at a time, and only what the person
- * publishes becomes memories the family sees.
+ * Bringing in many photos at once (a selection, a folder, a Telegram export, a shared Google
+ * album): they wait in the bringer's own "To review" list, the AI sorts them a few at a time and
+ * points out photos the family may want to look at first, and only what the person publishes
+ * becomes memories the family sees. Anything not published stays there, only for them, so they
+ * can stop and go on later; they can also keep a photo aside on purpose.
  */
 
 const HASH = /^[0-9a-f]{16}$/;
@@ -145,6 +147,8 @@ export async function sortNextInbox(lang: Lang): Promise<{ ok: true; sorted: num
           tags: answer?.keywords ?? row.tags,
           aiNote: answer?.description || row.aiNote,
           flag: row.flag ?? (answer && answer.kind !== "memory" ? answer.kind : null),
+          care: answer?.care ?? row.care,
+          careReason: answer?.care ? answer.careReason || null : row.careReason,
           ...(year ? { date: year, approx: true, dateSource: "ai" } : {}),
         })
         .where(eq(inbox.id, row.id));
@@ -204,12 +208,33 @@ export async function publishInbox(ids: unknown, changes: unknown = {}): Promise
       tags: row.tags,
       aiNote: row.aiNote,
       phash: row.phash,
+      placeId: row.placeId,
       authorId: viewer.id,
     });
+    // People chosen when bringing them in (a shared album), if they are still here.
+    const personIds = row.personIds.length
+      ? (await db.select({ id: people.id }).from(people).where(inArray(people.id, row.personIds))).map((person) => person.id)
+      : [];
+    if (personIds.length) await db.insert(memoryPeople).values(personIds.map((personId) => ({ memoryId: row.id, personId })));
     await db.delete(inbox).where(eq(inbox.id, row.id));
   }
   translateLater(rows.flatMap((row) => memoryRefs(row.id)), viewer.id);
   revalidatePath("/", "layout");
+  return { ok: true, count: rows.length };
+}
+
+/** Keeps waiting photos aside (or brings them back to the list): they stay unpublished, only for me. */
+export async function holdInbox(ids: unknown, held: boolean): Promise<{ ok: true; count: number } | { ok: false }> {
+  const viewer = await requireMember();
+  const parsed = z.array(z.string().regex(ID)).min(1).max(500).safeParse(ids);
+  if (!parsed.success) return { ok: false };
+  const db = await getDb();
+  const rows = await db
+    .update(inbox)
+    .set({ held: !!held })
+    .where(and(eq(inbox.ownerId, viewer.id), inArray(inbox.id, parsed.data)))
+    .returning({ id: inbox.id });
+  revalidatePath("/inbox");
   return { ok: true, count: rows.length };
 }
 
