@@ -12,6 +12,7 @@ import { googleMapsUrl } from "@/lib/maps";
 import { spotLabel } from "@/lib/geo-shape";
 import { parseVideoUrl } from "@/lib/video";
 import { findEvents, keptTitle } from "@/lib/events";
+import { countryName } from "@/lib/trips";
 import type { EventTitle, TimeItem, TimeLevel } from "@/lib/time-item";
 
 /** The zoom the reader last chose (components/TimeCanvas.tsx keeps it in a cookie), so a page drawn again opens at it. */
@@ -36,7 +37,7 @@ export async function timeItems(db: Db, lang: Lang): Promise<{ items: TimeItem[]
       .from(hearts)
       .innerJoin(members, eq(members.id, hearts.memberId))
       .orderBy(asc(hearts.createdAt)),
-    db.select({ day: eventTitles.day, title: eventTitles.title, names: eventTitles.names }).from(eventTitles),
+    db.select({ day: eventTitles.day, title: eventTitles.title, names: eventTitles.names, kind: eventTitles.kind }).from(eventTitles),
   ]);
   const heartsOf = new Map<string, { id: string; name: string }[]>();
   for (const row of heartRows) heartsOf.set(row.memoryId, [...(heartsOf.get(row.memoryId) ?? []), { id: row.id, name: row.name }]);
@@ -70,13 +71,14 @@ export async function timeItems(db: Db, lang: Lang): Promise<{ items: TimeItem[]
               exact: card.spot ? spotLabel(card.spot) : null,
             }
           : null,
+      country: card.spot?.country ?? null,
       author: card.authorId && card.authorName ? { id: card.authorId, name: card.authorName, face: card.authorFace } : null,
       hearts: heartsOf.get(card.id) ?? [],
       comments: card.comments,
       sim: false,
     };
   });
-  const titles = Object.fromEntries(titleRows.map((row) => [row.day, { title: row.title, names: row.names }]));
+  const titles = Object.fromEntries(titleRows.map((row) => [row.day, { title: row.title, names: row.names, kind: row.kind }]));
   return { items, titles };
 }
 
@@ -90,7 +92,7 @@ let lastNaming = 0;
 export function eventNamesLater(items: TimeItem[], titles: Record<string, EventTitle>, memberId: string | null): void {
   const now = Date.now();
   if (now - lastNaming < 10 * 60_000) return;
-  const unnamed = findEvents(items).filter((event) => !keptTitle(event, titles)).slice(0, 12);
+  const unnamed = findEvents(items, titles).filter((event) => !keptTitle(event, titles)).slice(0, 12);
   if (unnamed.length === 0) return;
   lastNaming = now;
   after(async () => {
@@ -111,7 +113,8 @@ export function eventNamesLater(items: TimeItem[], titles: Record<string, EventT
           key: event.key,
           from: event.from,
           to: event.to,
-          place: event.place,
+          // A trip away is named by its place, or else by its country.
+          place: event.place ?? (event.countries[0] ? countryName(event.countries[0], "en") : null),
           words: event.ids.map((id) => byId.get(id)).flatMap((item) => (item ? [[item.title, item.text].filter(Boolean).join(". ")] : [])).filter(Boolean),
         })),
         { name: settings.name, born: settings.born, died: settings.died, people: ppl.map((row) => row.name), places: plc.map((row) => row.name) },

@@ -15,8 +15,22 @@ export const spotSchema = z.object({
   url: z.string().max(600).regex(/^https:\/\/(www\.)?(google\.[a-z.]+|maps\.google\.[a-z.]+|maps\.app\.goo\.gl)\//),
   source: z.enum(["google", "osm"]),
   id: z.string().max(300).nullable().optional(),
+  /**
+   * The country (two letters, "DE", "IT"), to tell trips abroad from home (lib/trips.ts). Missing on
+   * spots found before it was kept: those get it later; null when the map service had none.
+   */
+  country: z
+    .string()
+    .regex(/^[A-Z]{2}$/)
+    .nullable()
+    .optional(),
 });
 export type Spot = z.infer<typeof spotSchema>;
+
+/** Two letters as a country code ("de" → "DE"), or null. */
+export function countryCode(value: unknown): string | null {
+  return typeof value === "string" && /^[a-z]{2}$/i.test(value.trim()) ? value.trim().toUpperCase() : null;
+}
 
 /** A point on Google Maps; with Google's place id, that place's own page. */
 export function mapsLink(lat: number, lng: number, placeId?: string | null): string {
@@ -54,7 +68,7 @@ export function spotFromNominatim(answer: unknown, lat: number, lng: number): Sp
   const address = parts.length ? parts.join(", ") : (data.display_name ?? "").split(", ").slice(0, 3).join(", ");
   if (!address) return null;
   const name = data.name?.trim() && data.name.trim() !== street ? data.name.trim() : null;
-  return { name, address, city, lat, lng, url: mapsLink(lat, lng), source: "osm", id: null };
+  return { name, address, city, lat, lng, url: mapsLink(lat, lng), source: "osm", id: null, country: countryCode(data.address?.country_code) };
 }
 
 /** A Photon search result (GeoJSON feature) as a spot. */
@@ -77,10 +91,25 @@ export function spotFromPhoton(feature: unknown): Spot | null {
   const parts = [street, area, isTown ? (props.county ?? props.state) : city, props.country].filter((part): part is string => !!part && part !== name);
   const address = isTown && name ? [name, ...parts].join(", ") : parts.join(", ") || name || "";
   if (!address) return null;
-  return { name: name && name !== street && !isTown ? name : null, address, city, lat, lng, url: mapsLink(lat, lng), source: "osm", id: null };
+  return {
+    name: name && name !== street && !isTown ? name : null,
+    address,
+    city,
+    lat,
+    lng,
+    url: mapsLink(lat, lng),
+    source: "osm",
+    id: null,
+    country: countryCode(props.countrycode),
+  };
 }
 
-type GoogleComponent = { long_name?: string; longText?: string; types?: string[] };
+type GoogleComponent = { long_name?: string; longText?: string; short_name?: string; shortText?: string; types?: string[] };
+
+function googleCountry(components: GoogleComponent[] | undefined): string | null {
+  const hit = components?.find((component) => component.types?.includes("country"));
+  return countryCode(hit?.short_name ?? hit?.shortText);
+}
 
 function googleCity(components: GoogleComponent[] | undefined): string | null {
   const find = (type: string) => components?.find((component) => component.types?.includes(type));
@@ -97,7 +126,7 @@ export function spotFromGeocoding(answer: unknown, lat: number, lng: number): Sp
           formatted_address: z.string(),
           place_id: z.string().optional(),
           types: z.array(z.string()).optional(),
-          address_components: z.array(z.object({ long_name: z.string(), types: z.array(z.string()) })).optional(),
+          address_components: z.array(z.object({ long_name: z.string(), short_name: z.string().optional(), types: z.array(z.string()) })).optional(),
         }),
       ),
     })
@@ -116,6 +145,7 @@ export function spotFromGeocoding(answer: unknown, lat: number, lng: number): Sp
     url: mapsLink(lat, lng, (venue ?? best).place_id),
     source: "google",
     id: (venue ?? best).place_id ?? null,
+    country: googleCountry(best.address_components) ?? googleCountry(results.flatMap((result) => result.address_components ?? [])),
   };
 }
 
@@ -128,7 +158,7 @@ export function spotFromGooglePlace(place: unknown): Spot | null {
       formattedAddress: z.string().optional(),
       location: z.object({ latitude: z.number(), longitude: z.number() }),
       googleMapsUri: z.string().optional(),
-      addressComponents: z.array(z.object({ longText: z.string(), types: z.array(z.string()) })).optional(),
+      addressComponents: z.array(z.object({ longText: z.string(), shortText: z.string().optional(), types: z.array(z.string()) })).optional(),
     })
     .safeParse(place).data;
   if (!data) return null;
@@ -146,5 +176,6 @@ export function spotFromGooglePlace(place: unknown): Spot | null {
     url,
     source: "google",
     id: data.id,
+    country: googleCountry(data.addressComponents),
   };
 }

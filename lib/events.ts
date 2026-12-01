@@ -1,11 +1,14 @@
 import type { EventTitle, TimeItem } from "@/lib/time-item";
+import { countryCounts, findTrips, homeCountry } from "@/lib/trips";
 
 /**
- * Days that belong together on the timeline: a trip, a wedding, a holiday. Found by the dates
- * alone, so photos that several people added from the same days fall into one group. A group is
- * at least MIN memories with a day each, never more than GAP days apart, lasting at most SPAN
- * days. Its name is kept under its first day (event_titles), suggested by the AI or written by a
- * member; until then it is called by its place, or by its dates.
+ * Days that belong together on the timeline: a trip, a wedding, a holiday. Days away from home
+ * (photos taken in another country, lib/trips.ts) are one group each, unless a member said that
+ * isn't a trip. The other days are grouped by the dates alone, so photos that several people added
+ * from the same days fall into one group: at least MIN memories with a day each, never more than
+ * GAP days apart, lasting at most SPAN days. A group's name is kept under its first day
+ * (event_titles), suggested by the AI or written by a member; until then it is called by its
+ * place (a trip: or its country), or by its dates.
  */
 export type TimeEvent = {
   /** The first day, "YYYY-MM-DD": the key its name is kept under. */
@@ -17,6 +20,8 @@ export type TimeEvent = {
   place: string | null;
   /** Who added its memories, the most first. */
   authors: { id: string; name: string; face: string | null }[];
+  /** A trip away from home: its countries, the most first. Empty for other groups. */
+  countries: string[];
 };
 
 const MIN = 6;
@@ -32,28 +37,46 @@ function dayNumber(key: string): number {
   return Date.UTC(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, Number(key.slice(8, 10))) / 86_400_000;
 }
 
-export function findEvents(items: TimeItem[]): TimeEvent[] {
+export function findEvents(items: TimeItem[], titles: Record<string, EventTitle> = {}): TimeEvent[] {
   const dated = items
     .map((item) => ({ item, key: dayKey(item) }))
     .filter((entry): entry is { item: TimeItem; key: string } => entry.key !== null)
     .sort((a, b) => a.key.localeCompare(b.key) || (a.item.takenAt ?? "").localeCompare(b.item.takenAt ?? "") || a.item.id.localeCompare(b.item.id));
 
   const events: TimeEvent[] = [];
+  // Trips away first: each is one group, whatever its size.
+  const notTrips = Object.entries(titles)
+    .filter(([, title]) => title.kind === "not_trip")
+    .map(([day]) => day);
+  const home = homeCountry(countryCounts(items.map((item) => ({ country: item.country ?? null }))));
+  const trips = findTrips(
+    dated.map(({ item, key }) => ({ id: item.id, day: key, country: item.country ?? null })),
+    home,
+  ).filter((trip) => !notTrips.some((day) => day >= trip.from && day <= trip.to));
+  const away = (key: string) => trips.some((trip) => key >= trip.from && key <= trip.to);
+  for (const trip of trips) {
+    events.push(describe(dated.filter(({ key }) => key >= trip.from && key <= trip.to), trip.countries));
+  }
+
   let run: { item: TimeItem; key: string }[] = [];
   const close = () => {
     if (run.length >= MIN) events.push(describe(run));
     run = [];
   };
   for (const entry of dated) {
+    if (away(entry.key)) {
+      close();
+      continue;
+    }
     const last = run[run.length - 1];
     if (last && (dayNumber(entry.key) - dayNumber(last.key) > GAP || dayNumber(entry.key) - dayNumber(run[0].key) > SPAN)) close();
     run.push(entry);
   }
   close();
-  return events;
+  return events.sort((a, b) => a.from.localeCompare(b.from));
 }
 
-function describe(run: { item: TimeItem; key: string }[]): TimeEvent {
+function describe(run: { item: TimeItem; key: string }[], countries: string[] = []): TimeEvent {
   const places = new Map<string, number>();
   const authors = new Map<string, { id: string; name: string; face: string | null; n: number }>();
   for (const { item } of run) {
@@ -71,12 +94,14 @@ function describe(run: { item: TimeItem; key: string }[]): TimeEvent {
     ids: run.map(({ item }) => item.id),
     place: topPlace && topCount * 2 >= run.length ? topPlace : null,
     authors: [...authors.values()].sort((a, b) => b.n - a.n).map(({ id, name, face }) => ({ id, name, face })),
+    countries,
   };
 }
 
 /** The name kept for a group: any name whose day falls inside it (the group may have grown since). */
 export function keptTitle(event: Pick<TimeEvent, "from" | "to">, titles: Record<string, EventTitle>): { day: string; title: EventTitle } | null {
   for (const [day, title] of Object.entries(titles)) {
+    if (title.kind === "not_trip") continue;
     if (day >= event.from && day <= event.to) return { day, title };
   }
   return null;

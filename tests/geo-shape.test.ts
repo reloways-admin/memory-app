@@ -77,3 +77,23 @@ describe("Google answers", () => {
     expect(spot?.url.startsWith("https://www.google.com/maps/")).toBe(true);
   });
 });
+
+describe("the country of a spot", () => {
+  it("is kept from every map service, as two capital letters", async () => {
+    const { spotFromNominatim, spotFromPhoton, spotFromGeocoding, spotFromGooglePlace, countryCode } = await import("@/lib/geo-shape");
+    expect(spotFromNominatim({ address: { road: "Via Roma", city: "Avola", country_code: "it" } }, 36.9, 15.1)?.country).toBe("IT");
+    expect(spotFromPhoton({ geometry: { coordinates: [15.28, 37.85] }, properties: { name: "Teatro Antico", city: "Taormina", countrycode: "IT" } })?.country).toBe("IT");
+    expect(
+      spotFromGeocoding(
+        { results: [{ formatted_address: "Avenida Estados Unidos, Maspalomas", types: ["street_address"], address_components: [{ long_name: "Spanien", short_name: "ES", types: ["country", "political"] }] }] },
+        27.76,
+        -15.58,
+      )?.country,
+    ).toBe("ES");
+    expect(
+      spotFromGooglePlace({ id: "abc", formattedAddress: "Warener Straße 7, Berlin", location: { latitude: 52.5, longitude: 13.5 }, addressComponents: [{ longText: "Deutschland", shortText: "DE", types: ["country"] }] })?.country,
+    ).toBe("DE");
+    expect(spotFromNominatim({ address: { road: "Somewhere" } }, 0, 0)?.country).toBeNull();
+    expect(countryCode("deu")).toBeNull();
+  });
+});

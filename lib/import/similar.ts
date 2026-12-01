@@ -27,9 +27,7 @@ export type SimilarInput = {
 export type SimilarPlace = { group: string; best: boolean; size: number };
 
 export function similarGroups(items: SimilarInput[]): Map<string, SimilarPlace> {
-  const photos = items
-    .filter((item) => !item.video && item.phash && isMeaningful(item.phash))
-    .sort((a, b) => (a.time !== null && b.time !== null ? a.time - b.time || a.order - b.order : a.order - b.order));
+  const photos = items.filter((item) => !item.video && item.phash && isMeaningful(item.phash));
   const parent = new Map<string, string>(photos.map((item) => [item.id, item.id]));
   const find = (id: string): string => {
     let root = id;
@@ -37,23 +35,33 @@ export function similarGroups(items: SimilarInput[]): Map<string, SimilarPlace> 
     parent.set(id, root);
     return root;
   };
-  for (let i = 0; i < photos.length; i++) {
-    for (let j = Math.max(0, i - LOOK_BACK); j < i; j++) {
-      const a = photos[i];
-      const b = photos[j];
-      const close = a.time !== null && b.time !== null ? Math.abs(a.time - b.time) <= WINDOW_MS : Math.abs(a.order - b.order) <= 3;
-      if (close && hashDistance(a.phash!, b.phash!) <= SIMILAR_DISTANCE) parent.set(find(a.id), find(b.id));
+  // Each photo is compared with the few just before it, in two orders that come out the same every
+  // time (so the groups never change from one look at the page to the next): those with the
+  // camera's time by that time, and all of them by their place in the import, for those without.
+  const join = (list: SimilarInput[], close: (a: SimilarInput, b: SimilarInput) => boolean) => {
+    for (let i = 0; i < list.length; i++) {
+      for (let j = Math.max(0, i - LOOK_BACK); j < i; j++) {
+        const a = list[i];
+        const b = list[j];
+        if (close(a, b) && hashDistance(a.phash!, b.phash!) <= SIMILAR_DISTANCE) parent.set(find(a.id), find(b.id));
+      }
     }
-  }
+  };
+  const byPlace = (a: SimilarInput, b: SimilarInput) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const timed = photos.filter((item) => item.time !== null).sort((a, b) => a.time! - b.time! || byPlace(a, b));
+  const all = [...photos].sort(byPlace);
+  join(timed, (a, b) => Math.abs(a.time! - b.time!) <= WINDOW_MS);
+  join(all, (a, b) => (a.time === null || b.time === null) && Math.abs(a.order - b.order) <= 3);
+
   const groups = new Map<string, SimilarInput[]>();
-  for (const item of photos) {
+  for (const item of all) {
     const root = find(item.id);
     groups.set(root, [...(groups.get(root) ?? []), item]);
   }
   const places = new Map<string, SimilarPlace>();
   for (const members of groups.values()) {
     if (members.length < 2) continue;
-    const best = [...members].sort((a, b) => (b.quality ?? 3) - (a.quality ?? 3) || b.bytes - a.bytes || a.order - b.order)[0];
+    const best = [...members].sort((a, b) => (b.quality ?? 3) - (a.quality ?? 3) || b.bytes - a.bytes || byPlace(a, b))[0];
     for (const item of members) places.set(item.id, { group: best.id, best: item.id === best.id, size: members.length });
   }
   return places;

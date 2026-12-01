@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { after } from "next/server";
 import { getDb, type Db } from "@/lib/db/client";
 import { geoCache, memories } from "@/lib/db/schema";
@@ -49,11 +49,10 @@ export async function spotAt(db: Db, lat: number, lng: number): Promise<Spot | n
   if (!provider) return null;
   const key = `${provider}:${lat.toFixed(4)},${lng.toFixed(4)}`;
   const cached = (await db.select().from(geoCache).where(eq(geoCache.key, key)).limit(1))[0];
-  if (cached) {
-    const spot = spotSchema.safeParse(cached.spot).data ?? null;
-    // The cached spot's point is the first photo's; this photo keeps its own point and link.
-    return spot ? { ...spot, lat, lng } : null;
-  }
+  const kept = cached ? (spotSchema.safeParse(cached.spot).data ?? null) : null;
+  // The cached spot's point is the first photo's; this photo keeps its own point and link. One kept
+  // before countries were kept is asked again once, for its country.
+  if (cached && (!kept || kept.country !== undefined)) return kept ? { ...kept, lat, lng } : null;
   let spot: Spot | null = null;
   try {
     if (provider === "google") {
@@ -68,10 +67,20 @@ export async function spotAt(db: Db, lat: number, lng: number): Promise<Spot | n
     }
   } catch (error) {
     console.error(`[geo] reverse: ${error instanceof Error ? error.message : "failed"}`);
-    return null;
+    return kept ? { ...kept, lat, lng } : null;
   }
-  await db.insert(geoCache).values({ key, spot }).onConflictDoNothing();
+  if (kept && !spot) return { ...kept, lat, lng, country: null };
+  await db.insert(geoCache).values({ key, spot }).onConflictDoUpdate({ target: geoCache.key, set: { spot } });
   return spot;
+}
+
+/**
+ * The country at a spot's point, for a spot kept before countries were: the two letters, null when
+ * the map service has none there, undefined when it can't be asked now (try again later).
+ */
+export async function countryAt(db: Db, lat: number, lng: number): Promise<string | null | undefined> {
+  const found = await spotAt(db, lat, lng);
+  return found ? found.country : undefined;
 }
 
 export type PlaceSuggestion = { id: string; main: string; secondary: string; spot: Spot | null };
@@ -135,6 +144,17 @@ export function spotsLater(ids: string[]): void {
         if (row.lat === null || row.lng === null) continue;
         const spot = await spotAt(db, row.lat, row.lng);
         if (spot) await db.update(memories).set({ spot }).where(and(eq(memories.id, row.id), isNull(memories.spot)));
+      }
+      // And the country for up to ten spots kept before countries were (to find trips abroad).
+      const noCountry = await db
+        .select({ id: memories.id, spot: memories.spot })
+        .from(memories)
+        .where(and(isNotNull(memories.spot), sql`${memories.spot} -> 'country' is null`))
+        .limit(10);
+      for (const row of noCountry) {
+        if (!row.spot) continue;
+        const country = await countryAt(db, row.spot.lat, row.spot.lng);
+        if (country !== undefined) await db.update(memories).set({ spot: { ...row.spot, country } }).where(eq(memories.id, row.id));
       }
     } catch (error) {
       console.error(`[geo] later: ${error instanceof Error ? error.message : "failed"}`);

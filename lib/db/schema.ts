@@ -290,6 +290,11 @@ export const eventTitles = pgTable("event_titles", {
   names: jsonb("names").$type<Partial<Record<"he" | "de" | "en", string>>>().notNull().default({}),
   /** "ai" when suggested, "member" when someone wrote it. */
   source: text("source").notNull().default("ai"),
+  /**
+   * For days away from home (lib/trips.ts): "trip" when a member kept them as one trip (its name
+   * above), "not_trip" when they said it isn't one (those days are then grouped by date only).
+   */
+  kind: text("kind"),
   updatedBy: text("updated_by").references(() => members.id, { onDelete: "set null" }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });

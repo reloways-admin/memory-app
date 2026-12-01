@@ -5,6 +5,16 @@ const base = "0f0f0f0f0f0f0f0f";
 const near = "0f0f0f0f0f0f0f0e"; // 1 bit away
 const other = "f0f0f0f0f0f0f0f0"; // far away
 const at = (minutes: number) => Date.UTC(2024, 4, 1, 12, minutes);
+// Pictures unlike each other and unlike the ones above: fingerprints far apart.
+const unlike = (i: number) => {
+  let x = 0x2545f491 + i * 0x9e3779b9;
+  let out = "";
+  for (let k = 0; k < 16; k++) {
+    x = (Math.imul(x, 1103515245) + 12345) >>> 0;
+    out += ((x >>> 16) & 15).toString(16);
+  }
+  return out;
+};
 const photo = (id: string, phash: string, time: number | null, extra: Partial<SimilarInput> = {}): SimilarInput => ({
   id,
   phash,
@@ -42,5 +52,39 @@ describe("near-identical photos", () => {
     ]);
     expect(places.get("p2")).toEqual({ group: "p2", best: true, size: 2 });
     expect(places.has("p9")).toBe(false);
+  });
+
+  it("comes out the same whatever order the photos arrive in", () => {
+    // A big import mixes photos with and without the camera's time, and their place in the import
+    // doesn't follow the time: two near-identical photos a minute apart, with photos without a time between.
+    const list = [
+      photo("p5", base, at(10)),
+      photo("p30", near, at(11)),
+      ...Array.from({ length: 12 }, (_, i) => photo(`p${10 + i}`, unlike(i), null)),
+      photo("p40", other, at(0)),
+    ];
+    const expected = [...similarGroups(list).entries()].sort();
+    expect(expected.length).toBe(2);
+    let seed = 7;
+    for (let round = 0; round < 40; round++) {
+      const shuffled = [...list].sort(() => ((seed = (seed * 9301 + 49297) % 233280) / 233280 < 0.5 ? -1 : 1));
+      expect([...similarGroups(shuffled).entries()].sort()).toEqual(expected);
+    }
+  });
+
+  it("groups photos a minute apart even when photos without a time lie between them in the import", () => {
+    const places = similarGroups([
+      photo("p1", base, at(0)),
+      ...Array.from({ length: 12 }, (_, i) => photo(`p${2 + i}`, unlike(i), null)),
+      photo("p20", near, at(1)),
+    ]);
+    expect(places.get("p1")?.group).toBe(places.get("p20")?.group);
+    expect(places.get("p1")?.size).toBe(2);
+  });
+
+  it("groups a photo without a time with the one beside it in the import", () => {
+    const places = similarGroups([photo("p1", base, at(0)), photo("p2", near, null), photo("p20", base, at(200))]);
+    expect(places.get("p1")?.group).toBe(places.get("p2")?.group);
+    expect(places.has("p20")).toBe(false);
   });
 });

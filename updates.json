@@ -2,6 +2,27 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.4.4",
+      "date": "2026-12-01",
+      "notes": {
+        "he": [
+          "קבוצות התמונות הדומות יוצאות אותו דבר בכל פעם שפותחים את העמוד, ותמונות שצולמו בהפרש של דקה מקובצות גם כשיש ביניהן תמונות בלי שעה.",
+          "ימים שבהם התמונות צולמו מחוץ לארץ הבית מוצעים בבדיקה כנסיעה אחת, עם שם שאפשר לשנות. נסיעה ששומרים מופיעה בציר הזמן כקבוצה אחת.",
+          "התוויות לתמונות רגישות עדינות יותר („רפואי”, „פרידה”), וה־AI מתאר רק את מה שרואים, בלי לנחש מחלה או אבחנה."
+        ],
+        "de": [
+          "Die Gruppen ähnlicher Fotos sind bei jedem Öffnen der Seite gleich, und Fotos, die eine Minute auseinander liegen, kommen zusammen, auch wenn Fotos ohne Uhrzeit dazwischen liegen.",
+          "Tage, an denen die Fotos außerhalb des Heimatlandes entstanden, werden beim Prüfen als eine Reise vorgeschlagen, mit einem Namen, den man ändern kann. Eine gespeicherte Reise ist auf der Zeitleiste eine Gruppe.",
+          "Sanftere Bezeichnungen für heikle Fotos („Medizinisch“, „Abschied“), und die KI beschreibt nur, was zu sehen ist, ohne eine Krankheit oder Diagnose zu raten."
+        ],
+        "en": [
+          "Groups of similar photos come out the same each time the page opens, and photos a minute apart are grouped even with photos without a time between them.",
+          "Days when the photos were taken outside the home country are suggested in review as one trip, with a name you can change. A kept trip is one group on the timeline.",
+          "Gentler labels for sensitive photos (“Medical”, “Farewell”), and the AI describes only what is seen, never guessing an illness or a diagnosis."
+        ]
+      }
+    },
+    {
       "version": "0.4.3",
       "date": "2026-12-01",
       "notes": {

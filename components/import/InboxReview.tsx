@@ -24,6 +24,7 @@ import { MESSAGES } from "@/lib/i18n/messages";
 import { ReviewViewer } from "./ReviewViewer";
 import { decide } from "@/lib/import/decide";
 import { importSteps, StepsCard, type StepKey } from "./Steps";
+import { TripsSection, type TripSuggestion } from "./TripsSection";
 
 type View = "days" | "similar" | "chosen" | "left" | "videos";
 
@@ -92,6 +93,8 @@ export function InboxReview({
   placeOptions,
   aiOn,
   geoOn,
+  trips = [],
+  home = "",
 }: {
   lang: Lang;
   items: InboxItem[];
@@ -102,6 +105,10 @@ export function InboxReview({
   aiOn: boolean;
   /** A map service is on (exact addresses). */
   geoOn: boolean;
+  /** Days away from home among these photos, suggested as trips (app/inbox/page.tsx). */
+  trips?: TripSuggestion[];
+  /** Home's country, in the reader's language. */
+  home?: string;
 }) {
   const t = MESSAGES[lang];
   const m = t.import;
@@ -598,6 +605,7 @@ export function InboxReview({
             <ol className="space-y-2.5">
               {[
                 ...(careful.length ? [m.steps.youCare(careful.length, m.careTitle)] : []),
+                ...(trips.some((trip) => !trip.saved) ? [m.trips.you] : []),
                 m.steps.youDays,
                 m.steps.youPublish(m.publish(selected.size)),
                 m.steps.youDelete,
@@ -657,6 +665,7 @@ export function InboxReview({
 
       {view === "days" ? (
       <div className="mt-8 space-y-12">
+        {trips.length > 0 && <TripsSection lang={lang} home={home} trips={trips} />}
         {careful.length > 0 && (
           <section className="rounded-[24px] bg-glow-soft/60 p-4 ring-1 ring-glow/30 md:p-5">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">

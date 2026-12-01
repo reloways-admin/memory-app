@@ -1338,6 +1338,38 @@ export async function aiSuggestGoogle(
 
 
 /**
+ * Days away from home suggested as one trip on "To review" (lib/trips.ts): kept as one trip with
+ * its name (written in the other languages afterwards, as with nameEvent), or marked as not a trip
+ * (null), or the mark taken back (an empty name). Kept under the trip's first day.
+ */
+export async function markTrip(day: string, title: string | null): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return { ok: false };
+  const db = await getDb();
+  if (title !== null && !title.trim()) {
+    await db.delete(eventTitles).where(and(eq(eventTitles.day, day), inArray(eventTitles.kind, ["trip", "not_trip"])));
+    refresh();
+    return { ok: true };
+  }
+  const clean = title === null ? "" : title.replace(/\s+/g, " ").trim().slice(0, 80);
+  const row = { title: clean, names: {}, source: title === null ? "none" : "member", kind: title === null ? "not_trip" : "trip", updatedBy: viewer.id, updatedAt: new Date() };
+  await db.insert(eventTitles).values({ day, ...row }).onConflictDoUpdate({ target: eventTitles.day, set: row });
+  if (clean) {
+    after(async () => {
+      try {
+        if (!aiEnabled()) return;
+        const named = await nameEvents(db, [{ key: day, given: clean, from: day, to: day, place: null, words: [] }], await placeContext(db), viewer.id);
+        if (named[0]) await db.update(eventTitles).set({ names: named[0].names }).where(and(eq(eventTitles.day, day), eq(eventTitles.title, clean)));
+      } catch (error) {
+        console.error("[trips] naming failed:", error instanceof Error ? error.message : "unknown");
+      }
+    });
+  }
+  refresh();
+  return { ok: true };
+}
+
+/**
  * Any member may name days that belong together on the timeline (lib/events.ts): a trip, a
  * wedding. The name is kept under the group's first day (or the day its name is already kept
  * under) and written in the other languages after the page has gone out. An empty name removes it.

@@ -1,0 +1,1 @@
+ALTER TABLE "event_titles" ADD COLUMN "kind" text;

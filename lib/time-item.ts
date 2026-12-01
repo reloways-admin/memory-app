@@ -26,6 +26,8 @@ export type TimeItem = {
   people: { id: string; name: string }[];
   /** The album place (or the exact spot's town), its link to Google Maps, and the exact spot's words. */
   place: { name: string; maps: string; exact: string | null } | null;
+  /** The country of its exact place ("DE", "IT"), to find trips away from home (lib/trips.ts). */
+  country?: string | null;
   author: { id: string; name: string; face: string | null } | null;
   hearts: { id: string; name: string }[];
   comments: number;
@@ -37,4 +39,9 @@ export type TimeItem = {
 export type TimeLevel = 0 | 1 | 2 | 3;
 
 /** A kept name for days that belong together (lib/events.ts), by the group's first day. */
-export type EventTitle = { title: string; names: Partial<Record<"he" | "de" | "en", string>> };
+export type EventTitle = {
+  title: string;
+  names: Partial<Record<"he" | "de" | "en", string>>;
+  /** "trip": kept as one trip away; "not_trip": not a trip (those days are grouped by date only). */
+  kind?: string | null;
+};

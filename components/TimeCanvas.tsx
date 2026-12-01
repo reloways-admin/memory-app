@@ -6,6 +6,7 @@ import { flushSync } from "react-dom";
 import { nameEvent } from "@/app/actions";
 import { formatDate, formatDayRange, monthName, type Lang } from "@/lib/dates";
 import { findEvents, keptTitle, type TimeEvent } from "@/lib/events";
+import { countryName } from "@/lib/trips";
 import { MESSAGES, type Messages } from "@/lib/i18n/messages";
 import type { EventTitle, TimeItem, TimeLevel } from "@/lib/time-item";
 import { Avatar } from "@/components/Avatar";
@@ -235,9 +236,9 @@ export function TimeCanvas({
   // Days that belong together, and the group each memory is in.
   const eventOf = useMemo(() => {
     const map = new Map<string, TimeEvent>();
-    for (const event of findEvents(items)) for (const id of event.ids) map.set(id, event);
+    for (const event of findEvents(items, titles)) for (const id of event.ids) map.set(id, event);
     return map;
-  }, [items]);
+  }, [items, titles]);
   const ordered = useMemo(() => rows.flatMap((row) => (row.kind === "gap" ? [] : row.items)), [rows]);
   const indexOf = useMemo(() => new Map(ordered.map((item, index) => [item.id, index])), [ordered]);
   const ageOf = useCallback((year: number | null) => (year !== null && born !== null && year >= born ? year - born : null), [born]);
@@ -944,7 +945,8 @@ function EventBlock({
   // An empty kept name means the AI was asked and found none: the group keeps its place or dates.
   const name = kept ? kept.title.names[lang] || kept.title.title || null : null;
   const range = formatDayRange(event.from, event.to, lang);
-  const label = name ?? event.place ?? range;
+  // A trip away without a name of its own is called by its place, or else by its country.
+  const label = name ?? event.place ?? (event.countries[0] ? countryName(event.countries[0], lang) : null) ?? range;
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(name ?? "");
   const [pending, start] = useTransition();

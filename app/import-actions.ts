@@ -1,6 +1,6 @@
 "use server";
 
-import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { sortedDate } from "@/lib/import/sorted-date";
@@ -15,7 +15,7 @@ import { AiError, aiEnabled, sortImportedPhotos, suggestPlaces } from "@/lib/ai"
 import { byTime, clueLine, findPlace, knownLine, type KnownPlace, type PlaceClue, type PlaceNames } from "@/lib/import/places";
 import { namesLater } from "@/lib/translate-run";
 import { newId } from "@/lib/ids";
-import { geoProvider, spotAt, spotsLater } from "@/lib/geo";
+import { countryAt, geoProvider, spotAt, spotsLater } from "@/lib/geo";
 import { spotLabel, spotSchema } from "@/lib/geo-shape";
 import { memoryRefs } from "@/lib/translate";
 import { translateLater } from "@/lib/translate-run";
@@ -104,6 +104,9 @@ export async function addToInbox(items: unknown): Promise<{ ok: boolean }> {
   return { ok: true };
 }
 
+/** A kept address without its country yet (found before countries were kept), when there is a map service. */
+const needsCountry = sql`(${inbox.spotDone} and ${inbox.spot} is not null and ${inbox.spot} -> 'country' is null and ${geoProvider() !== null})`;
+
 export async function inboxCounts(): Promise<{ waiting: number; unsorted: number; unplaced: number; unspotted: number }> {
   const viewer = await requireMember();
   const db = await getDb();
@@ -112,10 +115,11 @@ export async function inboxCounts(): Promise<{ waiting: number; unsorted: number
       waiting: sql<number>`count(*)::int`,
       unsorted: sql<number>`count(*) filter (where not ${inbox.aiDone})::int`,
       unplaced: sql<number>`count(*) filter (where ${inbox.aiDone} and not ${inbox.placeDone})::int`,
-      // Addresses wait for the AI's look (to skip photos of photos) only when there is an AI.
+      // Addresses wait for the AI's look (to skip photos of photos) only when there is an AI. An
+      // address found before countries were kept still waits for its country (lib/trips.ts).
       unspotted: aiEnabled()
-        ? sql<number>`count(*) filter (where ${inbox.aiDone} and not ${inbox.spotDone})::int`
-        : sql<number>`count(*) filter (where not ${inbox.spotDone})::int`,
+        ? sql<number>`count(*) filter (where ${inbox.aiDone} and (not ${inbox.spotDone} or ${needsCountry}))::int`
+        : sql<number>`count(*) filter (where not ${inbox.spotDone} or ${needsCountry})::int`,
     })
     .from(inbox)
     .where(eq(inbox.ownerId, viewer.id));
@@ -253,9 +257,27 @@ export async function spotNextInbox(): Promise<{ ok: true; spotted: number; left
     const spot = row.lat !== null && row.lng !== null ? await spotAt(db, row.lat, row.lng) : null;
     await db.update(inbox).set({ spot, spotDone: true }).where(eq(inbox.id, row.id));
   }
-  const left = await db.select({ n: sql<number>`count(*)::int` }).from(inbox).where(and(mine, eq(inbox.spotDone, false)));
-  if (batch.length) revalidatePath("/inbox");
-  return { ok: true, spotted: batch.length, left: left[0]?.n ?? 0 };
+  // Then the country of addresses found before countries were kept (only the country is added).
+  let countries = 0;
+  const size = geoProvider() === "google" ? 60 : 20;
+  if (geoProvider() && batch.length < size) {
+    const rows = await db
+      .select({ id: inbox.id, spot: inbox.spot })
+      .from(inbox)
+      .where(and(mine, needsCountry))
+      .orderBy(inbox.createdAt, inbox.id)
+      .limit(size - batch.length);
+    for (const row of rows) {
+      if (!row.spot) continue;
+      const country = await countryAt(db, row.spot.lat, row.spot.lng);
+      if (country === undefined) continue;
+      await db.update(inbox).set({ spot: { ...row.spot, country } }).where(eq(inbox.id, row.id));
+      countries++;
+    }
+  }
+  const left = await db.select({ n: sql<number>`count(*)::int` }).from(inbox).where(and(mine, sql`(not ${inbox.spotDone} or ${needsCountry})`));
+  if (batch.length || countries) revalidatePath("/inbox");
+  return { ok: true, spotted: batch.length + countries, left: left[0]?.n ?? 0 };
 }
 
 /**
@@ -405,7 +427,13 @@ const INBOX_SCREEN = 2000;
 export async function myInbox(limit = INBOX_SCREEN) {
   const viewer = await requireMember();
   const db = await getDb();
-  return db.select().from(inbox).where(eq(inbox.ownerId, viewer.id)).orderBy(desc(inbox.createdAt)).limit(Math.min(INBOX_SCREEN, limit));
+  // Photos brought in together share their time: the file name, then the id, keep them in one order.
+  return db
+    .select()
+    .from(inbox)
+    .where(eq(inbox.ownerId, viewer.id))
+    .orderBy(desc(inbox.createdAt), asc(inbox.fileName), asc(inbox.id))
+    .limit(Math.min(INBOX_SCREEN, limit));
 }
 
 const edits = z.record(z.string().regex(ID), z.object({ words: z.string().max(4000).optional() }));
