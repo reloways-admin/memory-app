@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { signOut } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
-import { InboxIcon, KeyIcon, MenuIcon, PlaceIcon, ShowsIcon, SignOutIcon, UserIcon } from "./Icons";
+import { HeartIcon, InboxIcon, KeyIcon, MenuIcon, PlaceIcon, ShowsIcon, SignOutIcon, UserIcon } from "./Icons";
 
 /** The viewer's own menu: my settings, places, the admin page (with waiting requests), signing out. */
 export function UserMenu({
@@ -23,7 +23,7 @@ export function UserMenu({
   pending: number;
   /** Photos of mine waiting for my review: a number on my picture and in the menu. */
   waiting?: number;
-  labels: { family: string; settings: string; review: string; places: string; shows: string; signOut: string; pending: string };
+  labels: { family: string; settings: string; mine: string; review: string; places: string; shows: string; signOut: string; pending: string };
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -75,6 +75,10 @@ export function UserMenu({
           <Link href="/me" onClick={() => setOpen(false)} className={item}>
             <UserIcon size={19} className={icon} />
             {labels.settings}
+          </Link>
+          <Link href="/mine" onClick={() => setOpen(false)} className={item}>
+            <HeartIcon size={19} className={icon} />
+            {labels.mine}
           </Link>
           <Link href="/inbox" onClick={() => setOpen(false)} className={item}>
             <InboxIcon size={19} className={icon} />

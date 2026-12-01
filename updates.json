@@ -2,6 +2,27 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.4.5",
+      "date": "2026-12-01",
+      "notes": {
+        "he": [
+          "כל אחד במשפחה יכול להוסיף תאריך או מקום לזיכרון שחסרים לו („יודעים משהו?”), גם אם לא הוא העלה אותו. מה שכבר כתוב נשאר כמו שהיה.",
+          "„לעזור לתארך”: הזיכרונות בלי תאריך, אחד אחרי השני, עם בחירת עשור בלחיצה אחת („שנות ה־80”) ומקום.",
+          "עמוד „שלי”: מה שהוספתי, מה שסימנתי בלב ומה שהגבתי עליו, וגם הפתקים שלי בקיר."
+        ],
+        "de": [
+          "Alle in der Familie können einer Erinnerung ein fehlendes Datum oder einen fehlenden Ort hinzufügen („Weißt du mehr?“), auch wenn sie sie nicht hochgeladen haben. Was schon da ist, bleibt.",
+          "„Beim Datieren helfen“: die Erinnerungen ohne Datum, eine nach der anderen, mit einem Jahrzehnt per Fingertipp („80er“) und einem Ort.",
+          "Seite „Meins“: was ich hinzugefügt, mit Herz versehen oder kommentiert habe, und meine Notizen an der Pinnwand."
+        ],
+        "en": [
+          "Anyone in the family can add a missing date or place to a memory (“Do you know more?”), even one they didn't add. What is already there stays.",
+          "“Help date them”: the memories without a date, one at a time, with a decade in one tap (“1980s”) and a place.",
+          "A “Mine” page: what I added, gave a heart to or commented on, and my notes on the wall."
+        ]
+      }
+    },
+    {
       "version": "0.4.4",
       "date": "2026-12-01",
       "notes": {

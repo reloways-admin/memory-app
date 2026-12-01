@@ -3,7 +3,8 @@ import { LivePhoto } from "@/components/LivePhoto";
 import { notFound } from "next/navigation";
 import { isAdmin } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
-import { getMemory, heartNames, memoryComments, neighbours } from "@/lib/memories";
+import { allPeopleAndPlaces, getMemory, heartNames, memoryComments, neighbours } from "@/lib/memories";
+import { KnowMore } from "@/components/KnowMore";
 import { mediaUrl, pageContext } from "@/lib/page";
 import { parseVideoUrl } from "@/lib/video";
 import { aiEnabled } from "@/lib/ai";
@@ -45,6 +46,10 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
   const video = card.kind === "video" ? parseVideoUrl(card.videoUrl) : null;
   const full = mediaUrl(card.fullPath);
   const aiOn = aiEnabled();
+  // Whoever can't edit it may still add a missing date (or a better one than "around") or place.
+  const needDate = card.precision === "none" || card.approx;
+  const needPlace = !card.placeId;
+  const fillPlaces = !canEdit && (needDate || needPlace) ? (await allPeopleAndPlaces(db)).places : null;
 
   // Back to the timeline, with this memory open over it (components/TimeCanvas.tsx).
   const back = { href: `/#m=${card.id}`, label: t.nav.timeline };
@@ -215,6 +220,11 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
               </p>
             )}
           </dl>
+          {fillPlaces && (
+            <div className="mt-6">
+              <KnowMore lang={lang} memoryId={card.id} needDate={needDate} needPlace={needPlace} places={fillPlaces} born={settings.born ?? null} />
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center gap-2">
             <HeartButton

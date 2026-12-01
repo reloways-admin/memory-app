@@ -116,3 +116,12 @@ export function ageIn(year: number, born: string | null): number | null {
   if (b === null || year < b) return null;
   return year - b;
 }
+
+/** The decades to pick a date from: from the one someone was born in (or 1940) to now. */
+export function decadesFrom(born: string | null | undefined, now = new Date().getFullYear()): number[] {
+  const year = Number(/\d{4}/.exec(born ?? "")?.[0]);
+  const first = Number.isFinite(year) && year >= 1850 ? Math.floor(year / 10) * 10 : 1940;
+  const list: number[] = [];
+  for (let decade = first; decade <= now; decade += 10) list.push(decade);
+  return list;
+}

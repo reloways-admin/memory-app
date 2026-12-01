@@ -373,6 +373,52 @@ const memoryEdit = dateInput.and(shared).and(
   }),
 );
 
+const memoryFill = z.object({
+  id: z.string().regex(/^[a-z0-9]{8,20}$/),
+  date: z.string().max(12).optional(),
+  approx: z.boolean().optional(),
+  placeId: z.string().max(40).nullable().optional(),
+  placeName: text(120).nullable().optional(),
+  spot: spotSchema.nullable().optional(),
+});
+
+/**
+ * Anyone in the family may add what a memory is missing: a date when it has none (or only an
+ * "around" year, a guess), a place when it has none. Old photos are often added by someone who
+ * doesn't know, and found out about by someone else. Changing what is already there stays with
+ * whoever added it and the admins (updateMemory).
+ */
+export async function fillMemory(input: unknown): Promise<{ ok: boolean; filled: ("date" | "place")[] }> {
+  const viewer = await requireMember();
+  const parsed = memoryFill.safeParse(input);
+  if (!parsed.success) return { ok: false, filled: [] };
+  const data = parsed.data;
+  const db = await getDb();
+  const row = (await db.select({ precision: memories.precision, approx: memories.approx, placeId: memories.placeId, spot: memories.spot }).from(memories).where(eq(memories.id, data.id)).limit(1))[0];
+  if (!row) return { ok: false, filled: [] };
+  const set: Partial<typeof memories.$inferInsert> = {};
+  const filled: ("date" | "place")[] = [];
+  if (data.date !== undefined && (row.precision === "none" || row.approx)) {
+    const date = parseDate(data.date, data.approx);
+    if (date.precision !== "none") {
+      Object.assign(set, { precision: date.precision, approx: date.approx, year: date.year, month: date.month, day: date.day });
+      filled.push("date");
+    }
+  }
+  if (!row.placeId && (data.placeId || data.placeName || data.spot)) {
+    const { validPlace } = await knownIds(db, [], data.placeId ?? null, { placeName: data.placeName ?? null, spot: data.spot ?? null, viewerId: viewer.id });
+    if (validPlace) {
+      set.placeId = validPlace;
+      if (data.spot && !row.spot) set.spot = data.spot;
+      filled.push("place");
+    }
+  }
+  if (!filled.length) return { ok: false, filled };
+  await db.update(memories).set({ ...set, updatedAt: new Date() }).where(eq(memories.id, data.id));
+  refresh();
+  return { ok: true, filled };
+}
+
 export async function updateMemory(input: unknown): Promise<{ ok: boolean; error?: "video" }> {
   const viewer = await requireMember();
   const parsed = memoryEdit.safeParse(input);

@@ -65,6 +65,7 @@ export function Shell({
               labels={{
                 family: t.nav.family,
                 settings: t.nav.settings,
+                mine: t.mine.title,
                 review: t.import.reviewTitle,
                 places: t.nav.places,
                 shows: t.nav.shows,

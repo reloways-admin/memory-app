@@ -3,6 +3,7 @@ import { maybeTranslated, pageContext } from "@/lib/page";
 import { MemoryTile } from "@/components/MemoryTile";
 
 import { TitleRow } from "@/components/BackButton";
+import Link from "next/link";
 
 export default async function UndatedPage() {
   const { db, lang, t } = await pageContext();
@@ -12,6 +13,11 @@ export default async function UndatedPage() {
       <header className="py-8">
         <TitleRow title={t.timeline.undatedTitle} className="font-display text-4xl font-medium md:text-5xl" back={{ href: "/", label: t.common.back }} />
         <p className="mt-3 max-w-prose text-soft">{t.timeline.undatedBody}</p>
+        {cards.length > 0 && (
+          <Link href="/undated/help" className="btn-primary mt-5 inline-block rounded-full px-6 py-3 font-medium">
+            {t.know.helpButton}
+          </Link>
+        )}
       </header>
       <div className="masonry pb-16">
         {cards.map((card) => (
