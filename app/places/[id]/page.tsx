@@ -34,8 +34,8 @@ export default async function PlacePage({ params }: PageProps<"/places/[id]">) {
       <header className="mb-10">
         <TitleRow title={name} className="font-display text-5xl font-medium" back={{ href: "/places", label: t.common.back }} />
         {name !== place.name && (
-          <p dir="auto" className="mt-1 text-sm text-faint">
-            {place.name}
+          <p className="mt-1 text-sm text-faint">
+            <bdi>{place.name}</bdi>
           </p>
         )}
         <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-faint">
@@ -56,23 +56,21 @@ export default async function PlacePage({ params }: PageProps<"/places/[id]">) {
           kept={kept}
           parts={[{ kind: "place.about", id: place.id, text: place.about ?? "", className: "words mt-5 max-w-prose text-lg leading-relaxed" }]}
         />
-        {cards.length > 0 && (
-          <div className="mt-5">
+        <div className="mt-6 flex flex-wrap items-start gap-2">
+          <EntityEditor kind="place" lang={lang} canDelete={isAdmin(viewer)} value={{ id: place.id, name: place.name, names: place.names, about: place.about }} />
+          {cards.length > 0 && (
             <MakeShowButton
               label={t.shows.fromHere}
               title={name}
               memoryIds={cards.filter((card) => card.kind !== "video").map((card) => card.id)}
             />
-          </div>
-        )}
+          )}
+        </div>
       </header>
       <div className="masonry">
         {cards.map((card) => (
           <MemoryTile key={card.id} card={card} lang={lang} showDate />
         ))}
-      </div>
-      <div className="mt-14 max-w-xl">
-        <EntityEditor kind="place" lang={lang} canDelete={isAdmin(viewer)} value={{ id: place.id, name: place.name, names: place.names, about: place.about }} />
       </div>
     </div>
   );

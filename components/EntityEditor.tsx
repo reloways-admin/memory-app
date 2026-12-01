@@ -4,11 +4,16 @@ import { useState, useTransition } from "react";
 import { deletePerson, deletePlace, updatePerson, updatePlace } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { LANGS, MESSAGES } from "@/lib/i18n/messages";
+import { roleIn } from "@/lib/roles";
+import { EditIcon } from "./Icons";
 import { RelationPicker } from "./RelationPicker";
 
 type Value = { id: string; name: string; names?: Partial<Record<Lang, string>>; relation?: string | null; about: string | null };
 
-/** Editing a person or a place, folded away until needed. */
+/**
+ * Editing a person or a place: a button in the row under the title, which opens the form in a card
+ * on its own line below that row (the row is a wrapping flex row; the card takes its full width).
+ */
 export function EntityEditor({
   kind,
   lang,
@@ -30,25 +35,39 @@ export function EntityEditor({
   const [namesEdited, setNamesEdited] = useState(false);
   const [relation, setRelation] = useState(value.relation ?? "");
   const [about, setAbout] = useState(value.about ?? "");
-  const [saved, setSaved] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
 
   return (
-    <details className="rounded-2xl border border-line bg-card/60 px-5 py-4">
-      <summary className="cursor-pointer text-sm text-soft">{t.common.edit}</summary>
+    <>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium ring-1 transition-colors ${
+          open ? "bg-ink text-paper ring-ink" : "bg-card text-ink ring-line hover:ring-ink/40"
+        }`}
+      >
+        <EditIcon size={14} />
+        {t.common.edit}
+      </button>
+      {open && (
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          setSaved(false);
+          setFailed(false);
           start(async () => {
             const result =
               kind === "person"
                 ? await updatePerson({ id: value.id, name, relation, about, names: namesEdited ? names : undefined })
                 : await updatePlace({ id: value.id, name, about, names: namesEdited ? names : undefined });
-            setSaved(result.ok);
+            // Saved: the page above shows the new words, so the card closes.
+            if (result.ok) setOpen(false);
+            else setFailed(true);
           });
         }}
-        className="mt-4 space-y-3"
+        className="order-last mt-2 max-w-xl basis-full space-y-3 rounded-[22px] bg-card p-5 ring-1 ring-line"
       >
         <input dir="auto" value={name} onChange={(event) => setName(event.target.value)} maxLength={120} className="field" aria-label={t.people.name} />
         <fieldset className="rounded-xl bg-raised/60 p-3">
@@ -88,7 +107,7 @@ export function EntityEditor({
             <div className="rounded-[18px] bg-raised/60 p-4">
               <p className="text-sm font-medium">{t.people.relation}</p>
               <p dir="auto" className="mt-1 text-[15px]">
-                {relation || "—"}
+                {roleIn(relation, lang) ?? (relation || "—")}
               </p>
               <p className="mt-2 text-xs text-soft">{t.people.roleLocked}</p>
             </div>
@@ -109,7 +128,10 @@ export function EntityEditor({
           <button type="submit" disabled={pending || !name.trim()} className="btn-primary rounded-full px-5 py-2 text-sm font-medium disabled:opacity-50">
             {pending ? t.common.saving : t.common.save}
           </button>
-          {saved && <span className="text-sm text-soft">{t.common.saved}</span>}
+          <button type="button" onClick={() => setOpen(false)} className="text-sm text-soft hover:text-ink">
+            {t.common.cancel}
+          </button>
+          {failed && <span className="text-sm text-red-600">{t.common.error}</span>}
           {canDelete && (
             <button
               type="button"
@@ -125,6 +147,7 @@ export function EntityEditor({
           )}
         </div>
       </form>
-    </details>
+      )}
+    </>
   );
 }

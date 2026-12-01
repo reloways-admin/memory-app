@@ -7,6 +7,8 @@ import { mediaUrl, pageContext } from "@/lib/page";
 import { activeProvider, aiEnabled, availableProviders } from "@/lib/ai";
 import { faceUrl } from "@/lib/face";
 import { nameFor } from "@/lib/names";
+import { membersWithNothing } from "@/lib/members";
+import { roleIn } from "@/lib/roles";
 import { keptTranslations } from "@/lib/translate-run";
 import { AiProviderChoice } from "@/components/AiProviderChoice";
 import { FamilyAdmin } from "@/components/FamilyAdmin";
@@ -22,7 +24,7 @@ const TABS = ["people", "requests", "place", "ai"] as const;
 type Tab = (typeof TABS)[number];
 
 /** Everyone who can come in, with their photo and who they are (in the reader's language where kept). */
-async function memberRows(db: Db, lang: Lang, viewerId: string) {
+async function memberRows(db: Db, lang: Lang, viewerId: string, mainLang: string) {
   const [list, devices] = await Promise.all([
     db
       .select({
@@ -42,6 +44,8 @@ async function memberRows(db: Db, lang: Lang, viewerId: string) {
     db.select({ memberId: sessions.memberId, n: count() }).from(sessions).groupBy(sessions.memberId),
   ]);
   const deviceCount = new Map(devices.map((row) => [row.memberId, Number(row.n)]));
+  // Who added nothing at all can be removed altogether; everyone else only blocked.
+  const removable = await membersWithNothing(db, list.map((row) => row.id));
   const kept = await keptTranslations(
     db,
     list.filter((row) => row.personId && row.relation?.trim()).map((row) => ({ kind: "person.relation" as const, id: row.personId! })),
@@ -57,7 +61,11 @@ async function memberRows(db: Db, lang: Lang, viewerId: string) {
     devices: deviceCount.get(member.id) ?? 0,
     face: faceUrl(member),
     personId: member.personId,
-    relation: member.personId && member.relation ? (kept[`person.relation:${member.personId}`] ?? member.relation) : null,
+    relation:
+      member.personId && member.relation
+        ? (roleIn(member.relation, lang, mainLang) ?? kept[`person.relation:${member.personId}`] ?? member.relation)
+        : null,
+    removable: removable.has(member.id),
   }));
 }
 
@@ -92,7 +100,7 @@ export default async function FamilyPage({ searchParams }: PageProps<"/family">)
         who={who}
         show="members"
         settings={settingsForm}
-        members={await memberRows(db, lang, viewer.id)}
+        members={await memberRows(db, lang, viewer.id, settings.defaultLang)}
       />
     );
   } else if (tab === "requests") {

@@ -7,6 +7,7 @@ import { TitleRow } from "@/components/BackButton";
 import { PageTabs } from "@/components/PageTabs";
 import { PeopleTree } from "@/components/PeopleTree";
 import { nameFor } from "@/lib/names";
+import { roleIn } from "@/lib/roles";
 
 /** Everyone here, as a list or as a tree around the person remembered (?view=tree). */
 export default async function PeoplePage({ searchParams }: PageProps<"/people">) {
@@ -49,7 +50,7 @@ export default async function PeoplePage({ searchParams }: PageProps<"/people">)
               id: person.id,
               name: person.name,
               relation: person.relation,
-              shown: person.relation ? (kept[`person.relation:${person.id}`] ?? person.relation) : null,
+              shown: person.relation ? (roleIn(person.relation, lang, settings.defaultLang) ?? kept[`person.relation:${person.id}`] ?? person.relation) : null,
               face: person.face ?? mediaUrl(person.thumb),
             }))}
           />
@@ -75,7 +76,7 @@ export default async function PeoplePage({ searchParams }: PageProps<"/people">)
                 <p className="mt-3 font-display text-lg leading-tight group-hover:text-glow">{person.name}</p>
                 {person.relation && (
                   <p dir="auto" className="text-sm text-soft">
-                    {kept[`person.relation:${person.id}`] ?? person.relation}
+                    {roleIn(person.relation, lang, settings.defaultLang) ?? kept[`person.relation:${person.id}`] ?? person.relation}
                   </p>
                 )}
                 <p className="text-xs text-faint">

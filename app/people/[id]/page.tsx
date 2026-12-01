@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { isAdmin } from "@/lib/auth";
 import { members } from "@/lib/db/schema";
-import { getPerson, oftenTogether, personMemories } from "@/lib/memories";
-import { maybeTranslated, pageContext } from "@/lib/page";
+import { getPerson, oftenTogether, personMemories, personPicture } from "@/lib/memories";
+import { maybeTranslated, mediaUrl, pageContext } from "@/lib/page";
 import { aiEnabled } from "@/lib/ai";
 import { cardRefs, personRefs } from "@/lib/translate";
 import { keptTranslations } from "@/lib/translate-run";
@@ -15,57 +15,79 @@ import { MemoryTile } from "@/components/MemoryTile";
 
 import { EntityEditor } from "@/components/EntityEditor";
 import { TitleRow } from "@/components/BackButton";
+import { Avatar } from "@/components/Avatar";
+import { roleIn } from "@/lib/roles";
 
 export default async function PersonPage({ params, searchParams }: PageProps<"/people/[id]">) {
   const { id } = await params;
   const translated = (await searchParams).tr !== "0";
-  const { db, viewer, lang, t } = await pageContext();
+  const { db, viewer, settings, lang, t } = await pageContext();
   const person = await getPerson(db, id);
   // Their own card: they may say who they are (lib: updatePerson allows only them or an admin).
   const own = (await db.select({ personId: members.personId }).from(members).where(eq(members.id, viewer.id)).limit(1))[0]?.personId === id;
   if (!person) notFound();
-  const [original, together] = await Promise.all([personMemories(db, id), oftenTogether(db, id)]);
+  const [original, together, picture] = await Promise.all([personMemories(db, id), oftenTogether(db, id), personPicture(db, id)]);
   const cards = await maybeTranslated(db, original, lang, translated);
   const years = cards.map((card) => card.year).filter((year): year is number => year !== null);
   // The name as the reader's language writes it, the original under it; relation and words translated.
   const name = nameFor(person, lang);
   const kept = await keptTranslations(db, personRefs(person.id), lang, viewer.id);
+  // A role chosen from the picker reads in every language as it is; other words are translated.
+  const role = roleIn(person.relation, lang, settings.defaultLang);
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
       <header className="mb-10">
-        <TitleRow title={name} className="font-display text-5xl font-medium" back={{ href: "/people", label: t.common.back }} />
-        {name !== person.name && (
-          <p dir="auto" className="mt-1 text-sm text-faint">
-            {person.name}
-          </p>
-        )}
-        <Translatable
-          lang={lang}
-          canTranslate={aiEnabled()}
-          kept={kept}
-          parts={[{ kind: "person.relation", id: person.id, text: person.relation ?? "", className: "mt-2 text-lg text-soft" }]}
-        />
-        <p className="mt-2 text-sm text-faint">
-          {t.count.memories(cards.length)}
-          {years.length ? ` · ${t.people.years(Math.min(...years), Math.max(...years))}` : ""}
-        </p>
+        <div className="flex items-center gap-4 sm:gap-6">
+          <Avatar name={name} src={picture.face ?? mediaUrl(picture.thumb)} size={96} className="h-20! w-20! sm:h-28! sm:w-28!" />
+          <div className="min-w-0 flex-1">
+            <TitleRow title={name} className="font-display text-4xl font-medium sm:text-5xl" back={{ href: "/people", label: t.common.back }} />
+            {name !== person.name && (
+              <p className="mt-1 text-sm text-faint">
+                <bdi>{person.name}</bdi>
+              </p>
+            )}
+            {role ? (
+              <p className="mt-1.5 text-lg text-soft">{role}</p>
+            ) : (
+              <Translatable
+                lang={lang}
+                canTranslate={aiEnabled()}
+                kept={kept}
+                parts={[{ kind: "person.relation", id: person.id, text: person.relation ?? "", className: "mt-1.5 text-lg text-soft" }]}
+              />
+            )}
+            <p className="mt-1.5 text-sm text-faint">
+              {t.count.memories(cards.length)}
+              {years.length ? ` · ${t.people.years(Math.min(...years), Math.max(...years))}` : ""}
+            </p>
+          </div>
+        </div>
         <Translatable
           lang={lang}
           canTranslate={aiEnabled()}
           kept={kept}
           parts={[{ kind: "person.about", id: person.id, text: person.about ?? "", className: "words mt-5 max-w-prose text-lg leading-relaxed" }]}
         />
-        {cards.length > 0 && (
-          <div className="mt-5 flex flex-wrap gap-2">
-            <MakeShowButton
-              label={t.shows.fromHere}
-              title={name}
-              memoryIds={original.filter((card) => card.kind !== "video").map((card) => card.id)}
-            />
-            {aiEnabled() && <PageTranslate lang={lang} refs={cardRefs(original)} active={translated} />}
-          </div>
-        )}
+        <div className="mt-6 flex flex-wrap items-start gap-2">
+          <EntityEditor
+            kind="person"
+            lang={lang}
+            canDelete={isAdmin(viewer)}
+            canEditRole={isAdmin(viewer) || own}
+            value={{ id: person.id, name: person.name, names: person.names, relation: person.relation, about: person.about }}
+          />
+          {cards.length > 0 && (
+            <>
+              <MakeShowButton
+                label={t.shows.fromHere}
+                title={name}
+                memoryIds={original.filter((card) => card.kind !== "video").map((card) => card.id)}
+              />
+              {aiEnabled() && <PageTranslate lang={lang} refs={cardRefs(original)} active={translated} />}
+            </>
+          )}
+        </div>
       </header>
 
       {together.length > 0 && (
@@ -91,15 +113,6 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
         </div>
       )}
 
-      <div className="mt-14 max-w-xl">
-        <EntityEditor
-          kind="person"
-          lang={lang}
-          canDelete={isAdmin(viewer)}
-          canEditRole={isAdmin(viewer) || own}
-          value={{ id: person.id, name: person.name, names: person.names, relation: person.relation, about: person.about }}
-        />
-      </div>
     </div>
   );
 }

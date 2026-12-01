@@ -266,6 +266,24 @@ export async function getPerson(db: Db, id: string) {
   return rows[0] ?? null;
 }
 
+/**
+ * The picture for a person's card, as on the People list: their own photo when they are a member
+ * here (or Google's), else the newest photo they are in, else none (an initial is shown).
+ */
+export async function personPicture(db: Db, personId: string): Promise<{ face: string | null; thumb: string | null }> {
+  const [member, latest] = await Promise.all([
+    db.select({ photo: members.photo, picture: members.picture }).from(members).where(eq(members.personId, personId)).limit(1),
+    db
+      .select({ thumb: memories.thumbPath })
+      .from(memoryPeople)
+      .innerJoin(memories, eq(memories.id, memoryPeople.memoryId))
+      .where(and(eq(memoryPeople.personId, personId), isNotNull(memories.thumbPath)))
+      .orderBy(sql`${memories.takenAt} desc nulls last`)
+      .limit(1),
+  ]);
+  return { face: member[0] ? faceUrl(member[0]) : null, thumb: latest[0]?.thumb ?? null };
+}
+
 export function personMemories(db: Db, personId: string) {
   return loadCards(
     db,

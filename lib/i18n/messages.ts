@@ -495,6 +495,9 @@ const en = {
     published: (n: number) => (n === 1 ? "1 photo published." : `${n} photos published.`),
   },
   family: {
+    remove: "Remove",
+    removeConfirm: (name: string) => `Remove ${name} altogether? They added nothing, so nothing else is lost. This can't be undone.`,
+    removeYes: "Yes, remove",
     helperNeedName: "Add the name too: the button says whom to write to.",
     helperTitle: "Help for the family",
     helperHelp: "Who people can write to on WhatsApp when they need help adding something. Shown on the “+” page, to members only. Leave the number empty to hide it.",
@@ -1115,6 +1118,9 @@ const de: Messages = {
     published: (n) => (n === 1 ? "1 Foto freigegeben." : `${n} Fotos freigegeben.`),
   },
   family: {
+    remove: "Entfernen",
+    removeConfirm: (name) => `${name} ganz entfernen? Es wurde nichts hinzugefügt, also geht sonst nichts verloren. Das lässt sich nicht rückgängig machen.`,
+    removeYes: "Ja, entfernen",
     helperNeedName: "Den Namen auch eintragen: Der Knopf sagt, wem man schreibt.",
     helperTitle: "Hilfe für die Familie",
     helperHelp: "Wem man auf WhatsApp schreiben kann, wenn man beim Hinzufügen Hilfe braucht. Steht auf der „+“-Seite, nur für Mitglieder. Ohne Nummer ist es ausgeblendet.",
@@ -1733,6 +1739,9 @@ const he: Messages = {
     published: (n: number) => (n === 1 ? "תמונה אחת אושרה." : `${n} תמונות אושרו.`),
   },
   family: {
+    remove: "להסיר",
+    removeConfirm: (name: string) => `להסיר את ${name} לגמרי? לא נוסף שום דבר, אז שום דבר אחר לא יאבד. אי אפשר לבטל את זה.`,
+    removeYes: "כן, להסיר",
     helperNeedName: "צריך גם שם: הכפתור אומר למי כותבים.",
     helperTitle: "עזרה למשפחה",
     helperHelp: "למי אפשר לכתוב בוואטסאפ כשצריכים עזרה להוסיף משהו. מופיע בעמוד הפלוס, רק למי שמחובר. בלי מספר, זה מוסתר.",

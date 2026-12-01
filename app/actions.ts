@@ -713,6 +713,31 @@ export async function setBlocked(memberId: string, blocked: boolean): Promise<vo
   refresh();
 }
 
+/**
+ * Removes someone altogether (admins), only when they added nothing (lib/members.ts): a test
+ * account, a wrong invitation. Their devices, links and own photo go with them, and so does their
+ * card on People when no memory names it (made by the invitation); a card in memories stays.
+ * Anyone who added something can only be blocked.
+ */
+export async function removeMember(memberId: string): Promise<{ ok: boolean; error?: "added" }> {
+  const viewer = await requireAdmin();
+  const db = await getDb();
+  if (memberId === viewer.id || !(await manageable(db, viewer, memberId))) return { ok: false };
+  const { membersWithNothing } = await import("@/lib/members");
+  if (!(await membersWithNothing(db, [memberId])).has(memberId)) return { ok: false, error: "added" };
+  const row = (await db.select({ photo: members.photo, personId: members.personId }).from(members).where(eq(members.id, memberId)).limit(1))[0];
+  if (!row) return { ok: false };
+  await db.delete(members).where(eq(members.id, memberId));
+  if (row.personId) {
+    const named = await db.select({ id: memoryPeople.memoryId }).from(memoryPeople).where(eq(memoryPeople.personId, row.personId)).limit(1);
+    const claimed = await db.select({ id: members.id }).from(members).where(eq(members.personId, row.personId)).limit(1);
+    if (named.length === 0 && claimed.length === 0) await db.delete(people).where(eq(people.id, row.personId));
+  }
+  await deleteMedia([row.photo]);
+  refresh();
+  return { ok: true };
+}
+
 export async function updateSettings(input: unknown): Promise<{ ok: boolean }> {
   await requireAdmin();
   const parsed = z

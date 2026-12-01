@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { inviteMember, newInviteLink, setBlocked, updateSettings } from "@/app/actions";
+import { inviteMember, newInviteLink, removeMember, setBlocked, updateSettings } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { LANGS, MESSAGES } from "@/lib/i18n/messages";
 import Link from "next/link";
@@ -19,6 +19,8 @@ type Row = {
   /** Their card on the People page and who they are there (in the reader's language), if any. */
   personId: string | null;
   relation: string | null;
+  /** Added nothing here, so can be removed altogether (not only blocked). */
+  removable: boolean;
 };
 
 type SettingsForm = {
@@ -93,6 +95,7 @@ export function FamilyAdmin({
   const [links, setLinks] = useState<Record<string, string>>({});
   const [form, setForm] = useState(settings);
   const [saved, setSaved] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const when = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "short", year: "numeric" });
 
@@ -154,9 +157,35 @@ export function FamilyAdmin({
                         {row.revoked ? t.family.restore : t.family.revoke}
                       </button>
                     )}
+                    {row.id !== viewer.id && row.removable && (
+                      <button type="button" disabled={pending} onClick={() => setRemoving(row.id)} className="text-faint hover:text-red-600">
+                        {t.family.remove}
+                      </button>
+                    )}
                   </span>
                 )}
               </div>
+              {removing === row.id && (
+                <div className="mt-3 flex flex-wrap items-center gap-3 rounded-[14px] bg-raised px-4 py-3 text-sm">
+                  <span className="font-medium">{t.family.removeConfirm(row.name)}</span>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() =>
+                      start(async () => {
+                        await removeMember(row.id);
+                        setRemoving(null);
+                      })
+                    }
+                    className="ms-auto rounded-full bg-red-600 px-4 py-1.5 font-medium text-white disabled:opacity-50"
+                  >
+                    {t.family.removeYes}
+                  </button>
+                  <button type="button" onClick={() => setRemoving(null)} className="text-soft hover:text-ink">
+                    {t.common.cancel}
+                  </button>
+                </div>
+              )}
               {links[row.id] && <LinkBox token={links[row.id]} name={row.name} lang={lang} />}
             </li>
           ))}
