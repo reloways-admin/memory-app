@@ -103,6 +103,13 @@ export function InboxReview({
       return next;
     });
   const [words, setWords] = useState<Record<string, string>>({});
+  // Photos that are gone (published or deleted) drop out of the choices; the rest keep theirs.
+  const forget = (ids: string[]) =>
+    setChoice((current) => {
+      const next = { ...current };
+      for (const id of ids) delete next[id];
+      return next;
+    });
   const [view, setView] = useState<View>("days");
   const [viewer, setViewer] = useState<{ list: InboxItem[]; index: number } | null>(null);
   const similar = useMemo(() => {
@@ -123,7 +130,8 @@ export function InboxReview({
               : items,
     [view, similar, items, selected],
   );
-  const [confirming, setConfirming] = useState(false);
+  // About to delete every photo left out (✗), after one more yes.
+  const [confirming, setConfirming] = useState<null | "left">(null);
   const [note, setNote] = useState<string | null>(null);
   const [sorting, setSorting] = useState(false);
   // The date being set: for one photo (its id) or for all those chosen ("all"), and its draft.
@@ -194,7 +202,7 @@ export function InboxReview({
         if (result.ok) count += result.count;
       }
       setNote(m.published(count));
-      setChoice({});
+      forget(ids);
       router.refresh();
     });
 
@@ -208,10 +216,10 @@ export function InboxReview({
 
   const discard = () =>
     start(async () => {
-      const ids = [...selected];
+      const ids = items.filter((item) => !selected.has(item.id)).map((item) => item.id);
       for (let i = 0; i < ids.length; i += 100) await discardInbox(ids.slice(i, i + 100));
-      setConfirming(false);
-      setChoice({});
+      setConfirming(null);
+      forget(ids);
       router.refresh();
     });
 
@@ -260,7 +268,8 @@ export function InboxReview({
   const card = (item: InboxItem) => {
     const on = selected.has(item.id);
     return (
-      <article key={item.id} className={`rounded-[18px] bg-card p-2 ring-1 transition ${on ? "ring-ink/70" : "opacity-60 ring-line"}`}>
+      <article key={item.id} className={`rounded-[18px] bg-card p-2 ring-1 transition ${on ? "ring-ink/70" : "ring-line"}`}>
+        <div className={`relative transition-opacity ${on ? "" : "opacity-60"}`}>
         <button
           type="button"
           onClick={() => {
@@ -272,16 +281,6 @@ export function InboxReview({
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={item.thumb} alt="" loading="lazy" className="aspect-square w-full object-cover" />
-          <span
-            className={`absolute end-2 top-2 flex h-6 w-6 items-center justify-center rounded-full ${on ? "bg-ink text-paper" : "bg-paper/80 ring-1 ring-line"}`}
-            aria-hidden="true"
-          >
-            {on && (
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M5 12.5l4.5 4.5L19 7.5" />
-              </svg>
-            )}
-          </span>
           {(item.care || item.flag || item.reprint) && (
             <span className={`absolute start-2 top-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${item.care ? "bg-glow text-glow-ink" : "bg-paper/90"}`}>
               {item.care ? m.care[item.care] : item.flag ? m.flags[item.flag] : m.reprint}
@@ -307,6 +306,25 @@ export function InboxReview({
             <span className="absolute start-2 top-2 rounded-full bg-paper/90 px-2 py-0.5 text-[11px] font-semibold text-soft">{m.checking}</span>
           )}
         </button>
+        {/* The circle is the photo's checkbox: a tap marks it or takes the mark away. */}
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={on}
+          aria-label={m.mark}
+          title={m.mark}
+          onClick={() => toggle([item.id], !on)}
+          className="absolute end-1 top-1 z-10 grid h-9 w-9 place-items-center rounded-full"
+        >
+          <span className={`flex h-6 w-6 items-center justify-center rounded-full shadow-sm ${on ? "bg-ink text-paper" : "bg-paper/90 ring-2 ring-white/90"}`}>
+            {on && (
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M5 12.5l4.5 4.5L19 7.5" />
+              </svg>
+            )}
+          </span>
+        </button>
+        </div>
         <div className="grid grid-cols-2 gap-1.5 px-0.5 pt-2">
           <button
             type="button"
@@ -610,7 +628,22 @@ export function InboxReview({
           ))}
         </div>
       ) : (
-        <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{listed.map(card)}</div>
+        <>
+          {view === "left" && listed.length > 0 && (
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-[18px] bg-raised/70 px-5 py-4">
+              <span className="text-sm text-soft">{m.leftHelp}</span>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => setConfirming("left")}
+                className="rounded-full bg-red-600 px-5 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                {m.discardLeft(listed.length)}
+              </button>
+            </div>
+          )}
+          <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{listed.map(card)}</div>
+        </>
       )}
 
       {viewer && (
@@ -683,11 +716,11 @@ export function InboxReview({
             </>
           ) : confirming ? (
             <>
-              <span className="text-sm font-medium">{m.discardConfirm(selected.size)}</span>
+              <span className="text-sm font-medium">{m.discardLeftConfirm(items.length - selected.size)}</span>
               <button type="button" disabled={pending} onClick={discard} className="ms-auto rounded-full bg-red-600 px-5 py-2 text-sm font-medium text-white disabled:opacity-50">
                 {m.discardYes}
               </button>
-              <button type="button" onClick={() => setConfirming(false)} className="rounded-full px-4 py-2 text-sm text-soft hover:text-ink">
+              <button type="button" onClick={() => setConfirming(null)} className="rounded-full px-4 py-2 text-sm text-soft hover:text-ink">
                 {m.cancel}
               </button>
             </>
@@ -724,13 +757,14 @@ export function InboxReview({
               >
                 {m.hold}
               </button>
+              {/* ✓ goes in ("publish"), ✗ is left out: "delete" takes exactly the ones left out. */}
               <button
                 type="button"
-                disabled={pending || selected.size === 0}
-                onClick={() => setConfirming(true)}
-                className="rounded-full px-4 py-2 text-sm font-medium text-soft ring-1 ring-line hover:text-ink disabled:opacity-40"
+                disabled={pending || items.length - selected.size === 0}
+                onClick={() => setConfirming("left")}
+                className="rounded-full px-4 py-2 text-sm font-medium text-red-700 ring-1 ring-red-600/40 hover:bg-red-50 disabled:text-soft disabled:ring-line disabled:opacity-40"
               >
-                {m.discard}
+                {m.discardLeftShort(items.length - selected.size)}
               </button>
               <button type="button" disabled={pending || selected.size === 0} onClick={publish} className="btn-primary rounded-full px-6 py-2.5 font-medium disabled:opacity-40">
                 {pending ? m.publishing : m.publish(selected.size)}

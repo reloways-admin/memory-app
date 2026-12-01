@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.3.1",
+      "date": "2026-12-01",
+      "notes": {
+        "he": [
+          "בבדיקה, העיגול בכל תמונה הוא תיבת סימון.",
+          "\"למחוק N שבחוץ\" מוחק בדיוק את התמונות המסומנות ✗, ושאר הסימונים נשמרים אחרי מחיקה או אישור."
+        ],
+        "de": [
+          "In „Zu prüfen“ ist der Kreis auf jedem Foto ein Kästchen zum Markieren.",
+          "„N weggelassene löschen“ löscht genau die Fotos mit ✗; die übrigen Markierungen bleiben nach dem Löschen oder Freigeben."
+        ],
+        "en": [
+          "In review, the circle on each photo is a checkbox.",
+          "“Delete N left out” deletes exactly the photos marked ✗, and the other marks stay after deleting or publishing."
+        ]
+      }
+    },
+    {
       "version": "0.3.0",
       "date": "2026-12-01",
       "notes": {
