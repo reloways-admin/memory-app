@@ -18,6 +18,25 @@ export async function fingerprints(image: Blob): Promise<{ hash: string | null; 
   }
 }
 
+/**
+ * A video's fingerprint from the file itself (its size and first 4 MB), 16 hex digits like a photo's:
+ * the same file gives the same one in every browser, whatever frame each browser shows. Only the
+ * very same video matches; near-identical photos are a matter for the picture fingerprints.
+ */
+export async function fileFingerprint(file: Blob): Promise<string | null> {
+  try {
+    const head = new Uint8Array(await file.slice(0, 4 * 1024 * 1024).arrayBuffer());
+    const size = new TextEncoder().encode(`:${file.size}`);
+    const data = new Uint8Array(head.length + size.length);
+    data.set(head);
+    data.set(size, head.length);
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+    return [...digest.slice(0, 8)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return null;
+  }
+}
+
 /** The fingerprint that is stored with a photo (the same in every browser). */
 export async function fingerprint(image: Blob): Promise<string | null> {
   return (await fingerprints(image)).hash;

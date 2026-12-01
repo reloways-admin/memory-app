@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.4.1",
+      "date": "2026-12-01",
+      "notes": {
+        "he": [
+          "סרטון שכבר עלה מזוהה לפי הקובץ עצמו, גם כשמעלים אותו שוב מדפדפן אחר."
+        ],
+        "de": [
+          "Ein Video, das schon da ist, wird an der Datei selbst erkannt, auch wenn es aus einem anderen Browser noch einmal kommt."
+        ],
+        "en": [
+          "A video that is already here is recognised by the file itself, also when it comes again from another browser."
+        ]
+      }
+    },
+    {
       "version": "0.4.0",
       "date": "2026-12-01",
       "notes": {

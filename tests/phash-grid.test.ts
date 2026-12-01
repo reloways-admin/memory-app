@@ -37,3 +37,16 @@ describe("gridGrey", () => {
     expect(hashDistance(a, b)).toBeGreaterThan(40);
   });
 });
+
+describe("fileFingerprint", () => {
+  it("gives the same 16 hex digits for the same file, in any browser, and another for another file", async () => {
+    const { fileFingerprint } = await import("@/lib/import/phash-browser");
+    const bytes = new Uint8Array(5000).map((_, i) => (i * 7) % 256);
+    const a = await fileFingerprint(new Blob([bytes]));
+    const b = await fileFingerprint(new Blob([bytes.slice()]));
+    const c = await fileFingerprint(new Blob([bytes.slice(1)]));
+    expect(a).toMatch(/^[0-9a-f]{16}$/);
+    expect(a).toBe(b);
+    expect(c).not.toBe(a);
+  });
+});

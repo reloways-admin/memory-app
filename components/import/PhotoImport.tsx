@@ -8,7 +8,7 @@ import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { dateFromFileName, looksLikeScreenshot } from "@/lib/import/filename-date";
 import { isDuplicate, isMeaningful } from "@/lib/import/phash";
-import { filesFromDrop, filesFromInput, fingerprints, isPhotoFile, type PickedFile } from "@/lib/import/phash-browser";
+import { fileFingerprint, filesFromDrop, filesFromInput, fingerprints, isPhotoFile, type PickedFile } from "@/lib/import/phash-browser";
 import { exportPath, readTelegramExport, type ChatPhoto } from "@/lib/import/telegram";
 import { clipTarget, isClipFile, pairClips, VIDEO_MAX_BYTES, videoTarget } from "@/lib/import/live-pairs";
 import { preparePhoto, prepareVideo, uploadFile, type PreparedVideo } from "@/components/add/photo-files";
@@ -154,12 +154,14 @@ export function PhotoImport({ lang, aiOn, waiting }: { lang: Lang; aiOn: boolean
         show();
         continue;
       }
-      // The stored fingerprint is the same in every browser (a video's from its first frame). The
-      // old kind, from this browser, still recognises what was brought in before that change.
+      // The stored fingerprint is the same in every browser: a photo's from its picture, a video's
+      // from the file itself (browsers show different frames). The other kinds made before, from
+      // this browser, still recognise what was brought in earlier.
       const prints = await fingerprints(prepared.thumb);
       const first = video ? (prepared as PreparedVideo).first : null;
-      const hash = first ? ((await fingerprints(first)).hash ?? prints.hash) : prints.hash;
-      const marks = [hash, prints.legacy].filter((mark): mark is string => !!mark && isMeaningful(mark));
+      const opening = first ? (await fingerprints(first)).hash : null;
+      const hash = video ? ((await fileFingerprint(item.file)) ?? opening ?? prints.hash) : prints.hash;
+      const marks = [hash, opening, prints.hash, prints.legacy].filter((mark, index, all): mark is string => !!mark && isMeaningful(mark) && all.indexOf(mark) === index);
       if (marks.some((mark) => isDuplicate(mark, known))) {
         counts.duplicates++;
         counts.toUpload--;
