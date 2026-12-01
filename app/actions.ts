@@ -43,8 +43,10 @@ import { parseVideoUrl } from "@/lib/video";
 import { getMemory, getSettings, loadCards } from "@/lib/memories";
 import { buildCorpus } from "@/lib/corpus";
 import { AiError, aiEnabled, askMemories, suggestForPhotos, translateBatch, type PhotoSuggestion } from "@/lib/ai";
-import { cachedTranslations, refKey, saveTranslations, sourceTexts, type TextRef } from "@/lib/translate";
+import { memoryRefs, personRefs, placeRefs, translateMissing, type TextRef } from "@/lib/translate";
+import { namesLater, translateLater } from "@/lib/translate-run";
 import { nameFor } from "@/lib/names";
+import { cardForInvitee, isUnclaimed } from "@/lib/my-card";
 import { appUrl } from "@/lib/google";
 import { emailSignInAvailable, sendInvitation, sendSignInLink } from "@/lib/mail";
 
@@ -258,6 +260,7 @@ export async function createPhotoMemories(input: unknown): Promise<{ ok: true; c
       await db.insert(memoryPeople).values(validPeople.map((personId) => ({ memoryId: item.id, personId })));
     }
   }
+  translateLater(items.flatMap((item) => memoryRefs(item.id)), viewer.id);
   refresh();
   return { ok: true, count: items.length };
 }
@@ -305,6 +308,7 @@ export async function createStoryOrVideo(input: unknown): Promise<{ ok: true; id
   if (validPeople.length) {
     await db.insert(memoryPeople).values(validPeople.map((personId) => ({ memoryId: id, personId })));
   }
+  translateLater(memoryRefs(id), viewer.id);
   refresh();
   return { ok: true, id };
 }
@@ -360,6 +364,7 @@ export async function updateMemory(input: unknown): Promise<{ ok: boolean; error
       updatedAt: new Date(),
     })
     .where(eq(memories.id, data.id));
+  translateLater(memoryRefs(data.id), viewer.id);
   await db.delete(memoryPeople).where(eq(memoryPeople.memoryId, data.id));
   if (validPeople.length) {
     await db.insert(memoryPeople).values(validPeople.map((personId) => ({ memoryId: data.id, personId })));
@@ -397,7 +402,9 @@ export async function addComment(memoryId: string, body: string): Promise<{ ok: 
   const db = await getDb();
   const exists = await db.select({ id: memories.id }).from(memories).where(eq(memories.id, memoryId)).limit(1);
   if (!exists[0]) return { ok: false };
-  await db.insert(comments).values({ id: newId(), memoryId, memberId: viewer.id, text: value });
+  const id = newId();
+  await db.insert(comments).values({ id, memoryId, memberId: viewer.id, text: value });
+  translateLater([{ kind: "comment", id }], viewer.id);
   refresh();
   return { ok: true };
 }
@@ -429,6 +436,22 @@ export async function toggleHeart(memoryId: string): Promise<{ hearted: boolean 
 // ---------------------------------------------------------------------------------------------
 // People and places (any member adds and edits; only admins remove)
 
+/** Names in each language as typed in the editor (only sent when someone changed them there). */
+const namesInput = z
+  .object({ he: text(120), de: text(120), en: text(120) })
+  .partial()
+  .optional();
+
+/**
+ * After an edit: names typed by hand are kept as typed (empty ones left out). A new name with no
+ * names typed starts over, so the AI writes it again in each language (namesLater).
+ */
+function namesAfterEdit(oldName: string, newName: string, typed: z.infer<typeof namesInput>): { names?: Partial<Record<Lang, string>> } {
+  if (typed) return { names: Object.fromEntries(Object.entries(typed).filter(([, value]) => value?.trim())) };
+  if (oldName !== newName) return { names: {} };
+  return {};
+}
+
 export async function createPerson(name: string, relation?: string | null): Promise<{ id: string; name: string } | null> {
   const viewer = await requireMember();
   const clean = name.trim().slice(0, 80);
@@ -442,21 +465,32 @@ export async function createPerson(name: string, relation?: string | null): Prom
   if (same[0]) return same[0];
   const id = newId();
   await db.insert(people).values({ id, name: clean, relation: relation?.trim().slice(0, 120) || null, createdBy: viewer.id });
+  namesLater(viewer.id);
+  translateLater(personRefs(id), viewer.id);
   refresh();
   return { id, name: clean };
 }
 
 export async function updatePerson(input: unknown): Promise<{ ok: boolean }> {
-  await requireMember();
+  const viewer = await requireMember();
   const parsed = z
-    .object({ id: z.string().max(20), name: text(80).min(1), relation: optionalText(120), about: optionalText(4000) })
+    .object({ id: z.string().max(20), name: text(80).min(1), names: namesInput, relation: optionalText(120), about: optionalText(4000) })
     .safeParse(input);
   if (!parsed.success) return { ok: false };
   const db = await getDb();
+  const before = await db.select({ name: people.name }).from(people).where(eq(people.id, parsed.data.id)).limit(1);
+  if (!before[0]) return { ok: false };
   await db
     .update(people)
-    .set({ name: parsed.data.name, relation: parsed.data.relation, about: parsed.data.about })
+    .set({
+      name: parsed.data.name,
+      relation: parsed.data.relation,
+      about: parsed.data.about,
+      ...namesAfterEdit(before[0].name, parsed.data.name, parsed.data.names),
+    })
     .where(eq(people.id, parsed.data.id));
+  namesLater(viewer.id);
+  translateLater(personRefs(parsed.data.id), viewer.id);
   refresh();
   return { ok: true };
 }
@@ -482,16 +516,18 @@ export async function createPlace(name: string): Promise<{ id: string; name: str
   if (same[0]) return same[0];
   const id = newId();
   await db.insert(places).values({ id, name: clean, createdBy: viewer.id });
+  namesLater(viewer.id);
   refresh();
   return { id, name: clean };
 }
 
 export async function updatePlace(input: unknown): Promise<{ ok: boolean }> {
-  await requireMember();
+  const viewer = await requireMember();
   const parsed = z
     .object({
       id: z.string().max(20),
       name: text(120).min(1),
+      names: namesInput,
       about: optionalText(4000),
       lat: z.number().min(-90).max(90).nullable().optional(),
       lng: z.number().min(-180).max(180).nullable().optional(),
@@ -499,10 +535,21 @@ export async function updatePlace(input: unknown): Promise<{ ok: boolean }> {
     .safeParse(input);
   if (!parsed.success) return { ok: false };
   const db = await getDb();
+  const before = await db.select({ name: places.name, lat: places.lat, lng: places.lng }).from(places).where(eq(places.id, parsed.data.id)).limit(1);
+  if (!before[0]) return { ok: false };
   await db
     .update(places)
-    .set({ name: parsed.data.name, about: parsed.data.about, lat: parsed.data.lat ?? null, lng: parsed.data.lng ?? null })
+    .set({
+      name: parsed.data.name,
+      about: parsed.data.about,
+      // The editor doesn't show the point on the map: keep it unless it is sent.
+      lat: parsed.data.lat !== undefined ? parsed.data.lat : before[0].lat,
+      lng: parsed.data.lng !== undefined ? parsed.data.lng : before[0].lng,
+      ...namesAfterEdit(before[0].name, parsed.data.name, parsed.data.names),
+    })
     .where(eq(places.id, parsed.data.id));
+  namesLater(viewer.id);
+  translateLater(placeRefs(parsed.data.id), viewer.id);
   refresh();
   return { ok: true };
 }
@@ -522,6 +569,7 @@ export async function inviteMember(
   name: string,
   role: "admin" | "member",
   email?: string | null,
+  relation?: string | null,
 ): Promise<{ id: string; token: string; emailed: boolean } | { error: "email" | "taken" } | null> {
   const viewer = await requireAdmin();
   const clean = name.trim().slice(0, 80);
@@ -543,11 +591,18 @@ export async function inviteMember(
   await db
     .insert(members)
     .values({ id, name: clean, role: safeRole, email: address, lang: settingsRow?.defaultLang ?? null, invitedBy: viewer.name });
+  // Who they are, when the inviter knows: their card on the People page (lib/my-card.ts).
+  const words = relation?.trim().slice(0, 120);
+  if (words) {
+    const personId = await cardForInvitee(db, id, clean, words, viewer.id);
+    namesLater(viewer.id);
+    translateLater(personRefs(personId), viewer.id);
+  }
   const token = await makeInvite(db, id);
   let emailed = false;
   if (address) {
     const lang = isLang(settingsRow?.defaultLang) ? settingsRow.defaultLang : DEFAULT_LANG;
-    emailed = await sendInvitation(address, lang, nameFor(settingsRow, lang), clean, `${await appUrl()}/join/${token}`).catch(() => false);
+    emailed = await sendInvitation(address, lang, nameFor(settingsRow, lang), clean, `${await appUrl()}/join/${token}`, viewer.name).catch(() => false);
   }
   refresh();
   return { id, token, emailed };
@@ -706,7 +761,9 @@ export async function addNote(body: string): Promise<{ ok: boolean }> {
   const value = body.trim().slice(0, 4000);
   if (!value) return { ok: false };
   const db = await getDb();
-  await db.insert(notes).values({ id: newId(), memberId: viewer.id, text: value });
+  const id = newId();
+  await db.insert(notes).values({ id, memberId: viewer.id, text: value });
+  translateLater([{ kind: "note", id }], viewer.id);
   refresh();
   return { ok: true };
 }
@@ -802,6 +859,92 @@ export async function updateMyName(name: string): Promise<{ ok: boolean }> {
   if (!clean) return { ok: false };
   const db = await getDb();
   await db.update(members).set({ name: clean }).where(eq(members.id, viewer.id));
+  // My own card on the People page carries my name, written again in each language.
+  const me = (await db.select({ personId: members.personId }).from(members).where(eq(members.id, viewer.id)).limit(1))[0];
+  if (me?.personId) {
+    await db.update(people).set({ name: clean, names: {} }).where(and(eq(people.id, me.personId), sql`${people.name} <> ${clean}`));
+    namesLater(viewer.id);
+  }
+  refresh();
+  return { ok: true };
+}
+
+/**
+ * How I knew the person remembered, on my own card on the People page (lib/my-card.ts). Claiming
+ * a card others already made for me ("this is me") links it; otherwise my card is made now.
+ */
+export async function saveMyRelation(input: unknown): Promise<{ ok: true; personId: string } | { ok: false }> {
+  const viewer = await requireMember();
+  const parsed = z.object({ relation: text(120), claim: z.string().regex(/^[a-z0-9]{8,20}$/).optional() }).safeParse(input);
+  if (!parsed.success) return { ok: false };
+  const relation = parsed.data.relation || null;
+  const db = await getDb();
+  const me = (await db.select({ personId: members.personId }).from(members).where(eq(members.id, viewer.id)).limit(1))[0];
+  let personId = me?.personId ?? null;
+  try {
+    if (!personId && parsed.data.claim) {
+      if (!(await isUnclaimed(db, parsed.data.claim))) return { ok: false };
+      personId = parsed.data.claim;
+      await db.update(members).set({ personId }).where(eq(members.id, viewer.id));
+      // A card made by others keeps its words until I write my own.
+      if (relation) await db.update(people).set({ relation }).where(eq(people.id, personId));
+    } else if (personId) {
+      await db.update(people).set({ relation }).where(eq(people.id, personId));
+    } else {
+      personId = newId();
+      await db.insert(people).values({ id: personId, name: viewer.name, relation, createdBy: viewer.id });
+      await db.update(members).set({ personId }).where(eq(members.id, viewer.id));
+      namesLater(viewer.id);
+    }
+  } catch {
+    // Someone else claimed the same card a moment ago (members.person_id is unique).
+    return { ok: false };
+  }
+  await db.update(members).set({ relationAskedAt: new Date() }).where(eq(members.id, viewer.id));
+  translateLater(personRefs(personId), viewer.id);
+  // No refresh of the page I am on: the home page's card stays to say it is done. The People
+  // pages read fresh on the next visit anyway.
+  return { ok: true, personId };
+}
+
+/** "Later" on the home page's card: asked once; My settings keeps the question. */
+export async function skipMyRelation(): Promise<void> {
+  const viewer = await requireMember();
+  const db = await getDb();
+  await db.update(members).set({ relationAskedAt: new Date() }).where(eq(members.id, viewer.id));
+}
+
+const MAX_FACE_BYTES = 400_000;
+
+/**
+ * My photo, chosen here (not only Google's): the browser crops it to a small square JPEG
+ * (components/MyPhoto.tsx). It is kept with the other photos, under a new address each time,
+ * and the old one is deleted.
+ */
+export async function setMyPhoto(form: FormData): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  const file = form.get("photo");
+  if (!(file instanceof File) || file.type !== "image/jpeg" || file.size === 0 || file.size > MAX_FACE_BYTES) return { ok: false };
+  const body = await file.arrayBuffer();
+  const head = new Uint8Array(body, 0, 3);
+  if (head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff) return { ok: false };
+  const path = `m/${newId()}/face.jpg`;
+  await saveMedia(path, body, "image/jpeg");
+  const db = await getDb();
+  const before = await db.select({ photo: members.photo }).from(members).where(eq(members.id, viewer.id)).limit(1);
+  await db.update(members).set({ photo: path }).where(eq(members.id, viewer.id));
+  await deleteMedia([before[0]?.photo ?? null]);
+  refresh();
+  return { ok: true };
+}
+
+/** Back to Google's photo (if there is one), or to the first letter of my name. */
+export async function removeMyPhoto(): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  const db = await getDb();
+  const before = await db.select({ photo: members.photo }).from(members).where(eq(members.id, viewer.id)).limit(1);
+  await db.update(members).set({ photo: null }).where(eq(members.id, viewer.id));
+  await deleteMedia([before[0]?.photo ?? null]);
   refresh();
   return { ok: true };
 }
@@ -811,7 +954,7 @@ export async function updateMyName(name: string): Promise<{ ok: boolean }> {
 // Translation: made once per text and language, kept for everyone.
 
 const refSchema = z.object({
-  kind: z.enum(["memory.title", "memory.text", "comment", "note"]),
+  kind: z.enum(["memory.title", "memory.text", "comment", "note", "person.relation", "person.about", "place.about"]),
   id: z.string().regex(/^[a-z0-9]{8,20}$/),
 });
 
@@ -824,38 +967,12 @@ export async function translateRefs(
   const parsed = z.array(refSchema).max(300).safeParse(refs);
   if (!parsed.success || !isLang(lang)) return { ok: false, error: "invalid" };
   const db = await getDb();
-  const done = await cachedTranslations(db, parsed.data, lang);
-  const sources = await sourceTexts(db, parsed.data);
-  const missing = parsed.data.filter((ref) => sources.has(refKey(ref)) && !done.has(refKey(ref)));
-  const settingsRow = await getSettings(db);
   try {
-    // In groups, so one answer never grows too long.
-    let group: TextRef[] = [];
-    let size = 0;
-    const flush = async () => {
-      if (group.length === 0) return;
-      const items = group.map((ref) => ({ key: refKey(ref), text: sources.get(refKey(ref))! }));
-      const result = await translateBatch(db, items, lang, nameFor(settingsRow, lang), viewer.id);
-      const byKey = new Map(group.map((ref) => [refKey(ref), ref]));
-      const save = result
-        .filter((item) => byKey.has(item.key))
-        .map((item) => ({ ref: byKey.get(item.key)!, source: sources.get(item.key)!, text: item.text, sourceLang: item.sourceLang }));
-      await saveTranslations(db, save, lang);
-      for (const item of save) done.set(refKey(item.ref), item.text);
-      group = [];
-      size = 0;
-    };
-    for (const ref of missing) {
-      const length = sources.get(refKey(ref))!.length;
-      if (group.length >= 40 || size + length > 12_000) await flush();
-      group.push(ref);
-      size += length;
-    }
-    await flush();
+    const done = await translateMissing(db, parsed.data, lang, (items, target, personName) => translateBatch(db, items, target, personName, viewer.id));
+    return { ok: true, texts: Object.fromEntries(done) };
   } catch (error) {
     return { ok: false, error: error instanceof AiError ? error.message : "failed" };
   }
-  return { ok: true, texts: Object.fromEntries(done) };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1047,6 +1164,7 @@ export async function importGoogleItems(input: unknown): Promise<{ ok: true; ids
   } catch {
     if (ids.length === 0) return { ok: false };
   }
+  translateLater(ids.flatMap(memoryRefs), viewer.id);
   refresh();
   return { ok: true, ids };
 }

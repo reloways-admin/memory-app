@@ -11,17 +11,21 @@ import type { TextKind, TextRef } from "@/lib/translate";
 export type Part = { kind: TextKind; id: string; text: string; className?: string; as?: "p" | "h1" | "h2" | "h3" };
 
 /**
- * The family's words, with a quiet "translate" under them: one call for all the parts, kept for
- * everyone, and "show original" to go back. Offered only when the words aren't already in the
- * viewer's language.
+ * The family's words in the reader's language. A translation kept already (made in the background
+ * when the words were saved, lib/translate-run.ts) shows at once, with "show original" under it.
+ * Without one yet, a quiet "translate" makes it now: one call for all the parts, kept for everyone.
+ * Offered only when the words aren't already in the reader's language.
  */
-export function Translatable({ lang, parts, canTranslate }: { lang: Lang; parts: Part[]; canTranslate: boolean }) {
+export function Translatable({ lang, parts, canTranslate, kept }: { lang: Lang; parts: Part[]; canTranslate: boolean; kept?: Record<string, string> }) {
   const t = MESSAGES[lang];
-  const [texts, setTexts] = useState<Record<string, string> | null>(null);
-  const [showing, setShowing] = useState(false);
+  const filled = parts.filter((part) => part.text.trim());
+  // Whether a set of translations changes anything here (a text already in this language maps to itself).
+  const changes = (map: Record<string, string> | null | undefined) =>
+    !!map && filled.some((part) => (map[`${part.kind}:${part.id}`]?.trim() ?? part.text.trim()) !== part.text.trim());
+  const [texts, setTexts] = useState<Record<string, string> | null>(() => (changes(kept) ? kept! : null));
+  const [showing, setShowing] = useState(() => changes(kept));
   const [failed, setFailed] = useState(false);
   const [pending, start] = useTransition();
-  const filled = parts.filter((part) => part.text.trim());
   const foreign = filled.some((part) => guessLang(part.text) !== lang);
   const source = filled.map((part) => guessLang(part.text)).find((code) => code && code !== lang) ?? null;
 
@@ -30,15 +34,15 @@ export function Translatable({ lang, parts, canTranslate }: { lang: Lang; parts:
       {parts.map((part) => {
         const Tag = part.as ?? "p";
         const key = `${part.kind}:${part.id}`;
-        const shown = showing && texts?.[key] ? texts[key] : part.text;
+        const translated = showing && texts?.[key] ? texts[key] : null;
         if (!part.text.trim()) return null;
         return (
-          <Tag key={key} className={part.className} lang={showing ? lang : undefined} dir="auto">
-            {shown}
+          <Tag key={key} className={part.className} lang={translated ? lang : undefined} dir="auto">
+            {translated ?? part.text}
           </Tag>
         );
       })}
-      {canTranslate && foreign && (
+      {(changes(texts) || (canTranslate && foreign)) && (
         <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-faint">
           {showing && source && <span>{t.translate.from(t.translate.langNames[source] ?? source)}</span>}
           <button
@@ -74,7 +78,10 @@ export function Translatable({ lang, parts, canTranslate }: { lang: Lang; parts:
   );
 }
 
-/** One button for a whole page: translates every text on it (once), then shows the page translated. */
+/**
+ * One button for a whole page of memories. The page shows kept translations by default; the button
+ * switches to the originals ("?tr=0"), and back, making any translation still missing first.
+ */
 export function PageTranslate({ lang, refs, active }: { lang: Lang; refs: TextRef[]; active: boolean }) {
   const t = MESSAGES[lang];
   const router = useRouter();
@@ -85,8 +92,8 @@ export function PageTranslate({ lang, refs, active }: { lang: Lang; refs: TextRe
 
   function go(on: boolean) {
     const next = new URLSearchParams(params.toString());
-    if (on) next.set("tr", "1");
-    else next.delete("tr");
+    if (on) next.delete("tr");
+    else next.set("tr", "0");
     const query = next.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }

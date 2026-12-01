@@ -1,36 +1,43 @@
 import Link from "next/link";
-import { ageIn, lifeSpan } from "@/lib/dates";
-import { getMemory, onThisDay, recentMemories, totalCount, undatedCount, yearBuckets, type Bucket } from "@/lib/memories";
-import { mediaUrl, pageContext } from "@/lib/page";
-import { CoverTile, MemoryTile } from "@/components/MemoryTile";
+import { lifeSpan, parseDate } from "@/lib/dates";
+import { getMemory, onThisDay, recentMemories, totalCount } from "@/lib/memories";
+import { maybeTranslated, mediaUrl, pageContext } from "@/lib/page";
+import { MemoryTile } from "@/components/MemoryTile";
+import { MyRelation } from "@/components/MyRelation";
+import { myCard } from "@/lib/my-card";
 import { nameFor } from "@/lib/names";
-import { ChevronIcon, PlusIcon } from "@/components/Icons";
+import { PlusIcon, QuoteIcon } from "@/components/Icons";
 import { FirstSteps } from "@/components/FirstSteps";
+import { TimeCanvas } from "@/components/TimeCanvas";
 import { isAdmin } from "@/lib/auth";
+import { isDemo } from "@/lib/demo";
+import { savedZoom, timeItems } from "@/lib/time";
+import { parseVideoUrl } from "@/lib/video";
 
+/**
+ * The home page: who this place is for, the first-visit cards, what happened on this day in other
+ * years, what was added lately, and then the timeline: the whole life on one canvas you zoom
+ * (components/TimeCanvas.tsx), instead of a year, then a month, then a memory.
+ */
 export default async function Home({ searchParams }: PageProps<"/">) {
-  const welcome = (await searchParams).welcome === "1";
+  const params = await searchParams;
+  const welcome = params.welcome === "1";
   const { db, viewer, settings, lang, t } = await pageContext();
-  const [years, undated, total, today, recent, cover] = await Promise.all([
-    yearBuckets(db),
-    undatedCount(db),
+  const [items, zoom, total, today, recent, cover] = await Promise.all([
+    timeItems(db, lang),
+    savedZoom(),
     totalCount(db),
-    onThisDay(db),
-    recentMemories(db, 8),
+    onThisDay(db).then((cards) => maybeTranslated(db, cards, lang, true)),
+    recentMemories(db, 8).then((cards) => maybeTranslated(db, cards, lang, true)),
     settings.coverMemoryId ? getMemory(db, settings.coverMemoryId) : Promise.resolve(null),
   ]);
+  // The first visit asks how I knew them, once (lib/my-card.ts).
+  const card = await myCard(db, viewer.id, viewer.name);
   const span = lifeSpan(settings.born, settings.died);
   const coverSrc = cover?.kind === "photo" ? mediaUrl(cover.fullPath) : null;
   const firstPhoto = recent.find((card) => card.kind === "photo");
   // The admins' First steps list carries the "add the first photos" step itself.
   const steps = isAdmin(viewer) && !settings.onboardingDismissed;
-
-  // Years grouped by decade, so a long life reads at a glance.
-  const decades = new Map<number, Bucket[]>();
-  for (const year of years) {
-    const decade = Math.floor(year.key / 10) * 10;
-    decades.set(decade, [...(decades.get(decade) ?? []), year]);
-  }
 
   const intro = (
     <>
@@ -60,7 +67,9 @@ export default async function Home({ searchParams }: PageProps<"/">) {
       )}
 
       <div className="px-4 md:px-0">
-        {settings.about && <p className="words mt-8 max-w-2xl text-lg text-ink/80 md:text-xl">{settings.about}</p>}
+        {settings.about && <p dir="auto" className="words mt-8 max-w-2xl text-lg text-ink/80 md:text-xl">{settings.about}</p>}
+
+        {!card.asked && <MyRelation lang={lang} who={nameFor(settings, lang)} card={card} variant="welcome" />}
 
         <FirstSteps
           db={db}
@@ -98,59 +107,49 @@ export default async function Home({ searchParams }: PageProps<"/">) {
           </section>
         )}
 
-        {years.length > 0 && (
-          <section className="mt-12">
-            <h2 className="mb-6 text-xl font-semibold tracking-tight">{t.home.years}</h2>
-            <div className="space-y-10">
-              {[...decades.entries()].map(([decade, list]) => (
-                <div key={decade}>
-                  <h3 className="mb-3 text-sm font-medium text-soft">{t.home.decade(decade)}</h3>
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-4 lg:grid-cols-4">
-                    {list.map((year) => {
-                      const age = ageIn(year.key, settings.born);
-                      return (
-                        <CoverTile
-                          key={year.key}
-                          href={`/year/${year.key}`}
-                          thumbs={year.thumbs}
-                          title={String(year.key)}
-                          lines={[age !== null ? t.timeline.age(age) : "", t.count.memories(year.count)]}
-                          tall
-                        />
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {undated > 0 && (
-          <Link
-            href="/undated"
-            className="mt-8 flex items-center justify-between rounded-[var(--radius)] bg-card px-5 py-4 ring-1 ring-line hover:shadow-[var(--shadow)]"
-          >
-            <span className="font-medium">{t.home.undated}</span>
-            <span className="flex items-center gap-1 text-sm text-soft">
-              {t.count.memories(undated)}
-              <ChevronIcon size={16} />
-            </span>
-          </Link>
-        )}
-
         {recent.length > 0 && total > 4 && (
-          <section className="mt-14">
-            <h2 className="mb-5 text-xl font-semibold tracking-tight">{t.home.recent}</h2>
-            <div className="masonry">
-              {recent.map((card) => (
-                <MemoryTile key={card.id} card={card} lang={lang} showDate />
-              ))}
+          <section className="mt-12">
+            <h2 className="mb-4 text-xl font-semibold tracking-tight">{t.home.recent}</h2>
+            {/* Each opens over the timeline below (#m=<id>, components/TimeCanvas.tsx). */}
+            <div className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
+              {recent.map((card) => {
+                const src = card.kind === "photo" ? mediaUrl(card.thumbPath) : card.kind === "video" ? (parseVideoUrl(card.videoUrl)?.thumbUrl ?? null) : null;
+                return (
+                  <a
+                    key={card.id}
+                    href={`#m=${card.id}`}
+                    aria-label={card.title ?? card.text.slice(0, 80)}
+                    className="zoom relative block aspect-square w-24 shrink-0 snap-start overflow-hidden rounded-[12px] bg-print md:w-28"
+                  >
+                    {src ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
+                    ) : (
+                      <span className="flex h-full w-full flex-col bg-glow-soft p-2.5 text-start ring-1 ring-inset ring-glow/30">
+                        <QuoteIcon size={12} className="mb-1 text-glow" />
+                        <span dir="auto" className="line-clamp-4 text-[11px] leading-[1.3] text-ink/85">
+                          {card.title ?? card.text}
+                        </span>
+                      </span>
+                    )}
+                  </a>
+                );
+              })}
             </div>
           </section>
         )}
-        <div className="h-12" />
       </div>
+
+      <TimeCanvas
+        lang={lang}
+        born={parseDate(settings.born).year}
+        died={parseDate(settings.died).year}
+        items={items}
+        initialLevel={zoom}
+        viewer={{ id: viewer.id, name: viewer.name }}
+        demo={isDemo()}
+        simulate={isDemo() && params.sim === "1"}
+      />
     </div>
   );
 }

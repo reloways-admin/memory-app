@@ -121,3 +121,19 @@ export const WallIcon = (p: Props) => (
     <rect x="4" y="14" width="7" height="6" rx="1.5" />
   </Svg>
 );
+
+export const StackIcon = (p: Props) => (
+  <Svg {...p}>
+    <rect x="7" y="7" width="13" height="13" rx="2.5" />
+    <path d="M4 16V6.5A2.5 2.5 0 0 1 6.5 4H16" />
+    <path d="m7 17 4-4 3 3 2-2 4 4" />
+  </Svg>
+);
+
+export const AlbumIcon = (p: Props) => (
+  <Svg {...p}>
+    <rect x="4" y="3.5" width="16" height="17" rx="2.5" />
+    <circle cx="10" cy="10" r="1.6" />
+    <path d="m4.5 17 5-4.5 3.5 3 2-1.5 4.5 3.5" />
+  </Svg>
+);

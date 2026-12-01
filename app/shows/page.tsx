@@ -3,6 +3,7 @@ import { listShows } from "@/lib/slideshows";
 import { mediaUrl, pageContext } from "@/lib/page";
 import { MakeShowButton } from "@/components/shows/MakeShowButton";
 import { PlayIcon } from "@/components/Icons";
+import { TitleRow } from "@/components/BackButton";
 
 /** All slideshows, with a way to start a new one. */
 export default async function ShowsPage() {
@@ -11,8 +12,8 @@ export default async function ShowsPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
       <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-5xl md:text-6xl">{t.shows.title}</h1>
+        <div className="min-w-0 flex-1">
+          <TitleRow title={t.shows.title} className="font-display text-5xl md:text-6xl" back={{ href: "/", label: t.common.back }} />
           <p className="mt-3 max-w-xl text-soft">{t.shows.intro}</p>
         </div>
         <MakeShowButton label={t.shows.new} title={t.shows.newTitle} primary />

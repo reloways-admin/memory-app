@@ -3,6 +3,7 @@ import { listPlaces } from "@/lib/memories";
 import { mediaUrl, pageContext } from "@/lib/page";
 import { AddPlaceForm } from "@/components/AddPersonForm";
 import { PlaceIcon } from "@/components/Icons";
+import { TitleRow } from "@/components/BackButton";
 
 export default async function PlacesPage() {
   const { db, lang, t } = await pageContext();
@@ -10,7 +11,7 @@ export default async function PlacesPage() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
       <header className="mb-8">
-        <h1 className="font-display text-4xl font-medium">{t.places.title}</h1>
+        <TitleRow title={t.places.title} back={{ href: "/", label: t.common.back }} />
         <p className="mt-2 text-soft">{t.places.intro}</p>
       </header>
       {places.length === 0 && <p className="mb-8 text-soft">{t.places.empty}</p>}

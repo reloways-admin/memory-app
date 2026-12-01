@@ -2,33 +2,36 @@ import { isAdmin } from "@/lib/auth";
 import { listNotes, noteTone } from "@/lib/wall";
 import { pageContext } from "@/lib/page";
 import { aiEnabled } from "@/lib/ai";
-import { cachedTranslations, type TextRef } from "@/lib/translate";
+import type { TextRef } from "@/lib/translate";
+import { keptTranslations } from "@/lib/translate-run";
 import { WallComposer } from "@/components/WallComposer";
 import { NoteActions } from "@/components/NoteActions";
-import { PageTranslate, Translatable } from "@/components/Translate";
+import { Translatable } from "@/components/Translate";
+import { TitleRow } from "@/components/BackButton";
+import { Avatar } from "@/components/Avatar";
+import { faceUrl } from "@/lib/face";
 
 const LOCALE = { he: "he-IL", de: "de-DE", en: "en-GB" } as const;
 
 /** The wall: words without a photo, newest first. Apart from the timeline. */
-export default async function WallPage({ searchParams }: PageProps<"/wall">) {
+export default async function WallPage() {
   const { db, viewer, lang, t } = await pageContext();
-  const translated = (await searchParams).tr === "1";
   const list = await listNotes(db);
+  // Each note in the reader's language where a translation is kept, with its original a tap away.
   const refs: TextRef[] = list.map((note) => ({ kind: "note", id: note.id }));
-  const map = translated ? await cachedTranslations(db, refs, lang) : new Map<string, string>();
+  const kept = await keptTranslations(db, refs, lang, viewer.id);
   const when = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "long", year: "numeric" });
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
       <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-5xl md:text-6xl">{t.wall.title}</h1>
+        <div className="min-w-0 flex-1">
+          <TitleRow title={t.wall.title} className="font-display text-5xl md:text-6xl" back={{ href: "/", label: t.common.back }} />
           <p className="mt-3 max-w-xl text-soft">{t.wall.intro}</p>
         </div>
-        {aiEnabled() && list.length > 0 && <PageTranslate lang={lang} refs={refs} active={translated} />}
       </header>
 
-      <WallComposer lang={lang} />
+      <WallComposer lang={lang} me={{ name: viewer.name, face: faceUrl(viewer) }} />
 
       {list.length === 0 ? (
         <p className="mt-10 text-soft">{t.wall.empty}</p>
@@ -38,12 +41,17 @@ export default async function WallPage({ searchParams }: PageProps<"/wall">) {
             <article key={note.id} className={`note-${noteTone(note.id)} rounded-[var(--radius)] p-5`}>
               <Translatable
                 lang={lang}
-                canTranslate={aiEnabled() && !translated}
-                parts={[{ kind: "note", id: note.id, text: map.get(`note:${note.id}`) ?? note.text, className: "words text-[17px] leading-relaxed" }]}
+                canTranslate={aiEnabled()}
+                kept={kept}
+                parts={[{ kind: "note", id: note.id, text: note.text, className: "words text-[17px] leading-relaxed" }]}
               />
               <footer className="mt-4 flex items-center justify-between gap-3 text-xs text-soft">
-                <span>
-                  <bdi className="font-medium text-ink/80">{note.memberName ?? "—"}</bdi> · {when.format(note.createdAt)}
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <Avatar name={note.memberName} src={note.memberFace} size={30} />
+                  <span className="min-w-0">
+                    <bdi className="block truncate font-medium text-ink/80">{note.memberName ?? "—"}</bdi>
+                    <span className="block">{when.format(note.createdAt)}</span>
+                  </span>
                 </span>
                 <NoteActions id={note.id} lang={lang} canDelete={note.memberId === viewer.id || isAdmin(viewer)} />
               </footer>

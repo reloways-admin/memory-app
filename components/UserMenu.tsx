@@ -74,7 +74,7 @@ export function UserMenu({
             {labels.shows}
           </Link>
           {admin && (
-            <Link href="/family" onClick={() => setOpen(false)} className={item}>
+            <Link href={pending > 0 ? "/family?tab=requests" : "/family"} onClick={() => setOpen(false)} className={item}>
               {labels.family}
               {pending > 0 && <span className="rounded-full bg-glow-soft px-2 py-0.5 text-xs font-medium text-ink">{labels.pending}</span>}
             </Link>

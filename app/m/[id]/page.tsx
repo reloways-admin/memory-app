@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isAdmin } from "@/lib/auth";
-import { formatDate, monthName } from "@/lib/dates";
+import { formatDate } from "@/lib/dates";
 import { getMemory, heartNames, memoryComments, neighbours } from "@/lib/memories";
 import { mediaUrl, pageContext } from "@/lib/page";
 import { parseVideoUrl } from "@/lib/video";
@@ -11,6 +11,12 @@ import { Translatable } from "@/components/Translate";
 import { Comments } from "@/components/Comments";
 import { MemoryActions } from "@/components/MemoryActions";
 import { ChevronIcon, EditIcon, PlaceIcon } from "@/components/Icons";
+import { BackButton } from "@/components/BackButton";
+import { Avatar } from "@/components/Avatar";
+import { faceUrl } from "@/lib/face";
+import { googleMapsUrl } from "@/lib/maps";
+import { keptTranslations } from "@/lib/translate-run";
+import type { TextRef } from "@/lib/translate";
 
 export async function generateMetadata({ params }: PageProps<"/m/[id]">) {
   const { db } = await pageContext();
@@ -24,26 +30,25 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
   const card = await getMemory(db, id);
   if (!card) notFound();
   const [around, notes, hearts] = await Promise.all([neighbours(db, id), memoryComments(db, id), heartNames(db, id)]);
+  // The words and comments in the reader's language where a translation is kept; the rest is made for next time.
+  const textRefs: TextRef[] = [
+    ...(card.title?.trim() ? [{ kind: "memory.title" as const, id: card.id }] : []),
+    ...(card.text.trim() ? [{ kind: "memory.text" as const, id: card.id }] : []),
+    ...notes.filter((note) => note.text.trim()).map((note) => ({ kind: "comment" as const, id: note.id })),
+  ];
+  const kept = await keptTranslations(db, textRefs, lang, viewer.id);
   const canEdit = card.authorId === viewer.id || isAdmin(viewer);
   const date = formatDate(card, lang);
   const video = card.kind === "video" ? parseVideoUrl(card.videoUrl) : null;
   const full = mediaUrl(card.fullPath);
   const aiOn = aiEnabled();
 
-  const back =
-    card.year === null
-      ? { href: "/undated", label: t.home.undated }
-      : card.month === null
-        ? { href: `/year/${card.year}`, label: String(card.year) }
-        : { href: `/year/${card.year}/${card.month}`, label: `${monthName(card.month, lang)} ${card.year}` };
+  // Back to the timeline, with this memory open over it (components/TimeCanvas.tsx).
+  const back = { href: `/#m=${card.id}`, label: t.nav.timeline };
 
   return (
     <article className="mx-auto max-w-5xl px-4 pb-16 md:px-8">
       <nav className="flex items-center justify-between pt-6 text-sm text-soft">
-        <Link href={back.href} className="inline-flex items-center gap-1 hover:text-ink">
-          <ChevronIcon dir="back" size={16} />
-          {back.label}
-        </Link>
         <div className="flex items-center gap-1" aria-label={t.memory.olderNewer}>
           {around.prev && (
             <Link href={`/m/${around.prev}`} aria-label={t.timeline.previous} className="rounded-full p-2 hover:bg-card hover:text-ink">
@@ -56,6 +61,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
             </Link>
           )}
         </div>
+        <BackButton href={back.href} label={back.label} />
       </nav>
 
       <div className="mt-6 grid gap-10 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
@@ -91,6 +97,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
               <Translatable
                 lang={lang}
                 canTranslate={aiOn}
+                kept={kept}
                 parts={[
                   { kind: "memory.title", id: card.id, text: card.title ?? "", as: "h1", className: "mb-6 font-display text-3xl leading-tight md:text-4xl" },
                   { kind: "memory.text", id: card.id, text: card.text, className: "words text-lg leading-[1.8]" },
@@ -107,6 +114,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
                 <Translatable
                   lang={lang}
                   canTranslate={aiOn}
+                  kept={kept}
                   parts={[
                     { kind: "memory.title", id: card.id, text: card.title ?? "", as: "h1", className: "mb-3 font-display text-3xl leading-tight" },
                     { kind: "memory.text", id: card.id, text: card.text, className: "words text-xl leading-relaxed" },
@@ -128,11 +136,19 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
             {card.placeName && card.placeId && (
               <div>
                 <dt className="sr-only">{t.memory.place}</dt>
-                <dd>
+                <dd className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <Link href={`/places/${card.placeId}`} className="inline-flex items-center gap-1.5 text-soft hover:text-ink">
                     <PlaceIcon size={16} />
-                    {card.placeName}
+                    <bdi>{card.placeName}</bdi>
                   </Link>
+                  <a
+                    href={googleMapsUrl({ lat: card.lat, lng: card.lng, name: card.placeOriginal ?? card.placeName })}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-faint underline-offset-2 hover:text-ink hover:underline"
+                  >
+                    {t.places.map}
+                  </a>
                 </dd>
               </div>
             )}
@@ -161,7 +177,12 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
                 ))}
               </div>
             )}
-            {card.authorName && <p className="text-xs text-faint">{t.memory.by(card.authorName)}</p>}
+            {card.authorName && (
+              <p className="flex items-center gap-2 text-xs text-faint">
+                <Avatar name={card.authorName} src={card.authorFace} size={26} />
+                <span>{t.memory.by(card.authorName)}</span>
+              </p>
+            )}
           </dl>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -202,10 +223,11 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
 
           <Comments
             memoryId={card.id}
-            viewerId={viewer.id}
+            viewer={{ id: viewer.id, name: viewer.name, face: faceUrl(viewer) }}
             admin={isAdmin(viewer)}
             lang={lang}
             canTranslate={aiOn}
+            kept={kept}
             comments={notes.map((note) => ({ ...note, createdAt: note.createdAt.toISOString() }))}
             labels={{ title: t.memory.comments, placeholder: t.memory.writeComment, send: t.memory.send, remove: t.memory.deleteComment }}
           />

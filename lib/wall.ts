@@ -1,17 +1,27 @@
 import { count, desc, eq } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
+import { faceUrl } from "@/lib/face";
 import { accessRequests, members, notes } from "@/lib/db/schema";
 
-export type NoteRow = { id: string; text: string; createdAt: Date; memberId: string | null; memberName: string | null };
+export type NoteRow = { id: string; text: string; createdAt: Date; memberId: string | null; memberName: string | null; memberFace: string | null };
 
 /** The wall, newest first. */
 export async function listNotes(db: Db, limit = 300): Promise<NoteRow[]> {
-  return db
-    .select({ id: notes.id, text: notes.text, createdAt: notes.createdAt, memberId: notes.memberId, memberName: members.name })
+  const rows = await db
+    .select({
+      id: notes.id,
+      text: notes.text,
+      createdAt: notes.createdAt,
+      memberId: notes.memberId,
+      memberName: members.name,
+      memberPhoto: members.photo,
+      memberPicture: members.picture,
+    })
     .from(notes)
     .leftJoin(members, eq(members.id, notes.memberId))
     .orderBy(desc(notes.createdAt), desc(notes.id))
     .limit(limit);
+  return rows.map(({ memberPhoto, memberPicture, ...row }) => ({ ...row, memberFace: faceUrl({ photo: memberPhoto, picture: memberPicture }) }));
 }
 
 export async function pendingRequestCount(db: Db): Promise<number> {

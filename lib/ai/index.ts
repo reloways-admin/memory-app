@@ -214,6 +214,34 @@ Answer for every key, with the language the text was written in.`;
 }
 
 // ---------------------------------------------------------------------------------------------
+// Names in each language: places by the name each language uses, people only in its letters.
+
+const namesSchema = z.object({
+  items: z.array(z.object({ key: z.string(), he: z.string(), de: z.string(), en: z.string() })),
+});
+
+export type LocalNames = { key: string; names: Record<Lang, string> };
+
+export async function localizeNames(
+  db: Db,
+  items: { key: string; kind: "person" | "place"; name: string }[],
+  memberId: string | null,
+): Promise<LocalNames[]> {
+  if (items.length === 0) return [];
+  const system = `You write the names of people and places from a private family memorial album in Hebrew, German and English.
+A place: the name that language usually uses for it (München: Munich in English, מינכן in Hebrew; Lübeck: ליבק in Hebrew). A place with no usual name in a language is written as it sounds, in that language's letters.
+A person: never a different name and never a translation of its meaning. Only the same name written as it sounds in that language's letters (Lena: לנה in Hebrew; שירה: Shira in German and English). German and English both use Latin letters, so a name already in Latin letters stays exactly as written in both.
+A family word that is not a name (Oma, Tante Lisa, סבתא) is translated as a family would say it (Oma: Grandma, סבתא).
+Keep the spelling the family used in its own language exactly. Add nothing and explain nothing. Answer for every key.`;
+  const text = items.map((item) => `<${item.kind} key="${item.key}">${item.name}</${item.kind}>`).join("\n");
+  const answer = await generate(db, "names", { name: "names", system, parts: [{ type: "text", text }], schema: namesSchema, effort: "low" }, memberId);
+  const wanted = new Set(items.map((item) => item.key));
+  return answer.items
+    .filter((item) => wanted.has(item.key) && item.he.trim() && item.de.trim() && item.en.trim())
+    .map((item) => ({ key: item.key, names: { he: item.he.trim().slice(0, 120), de: item.de.trim().slice(0, 120), en: item.en.trim().slice(0, 120) } }));
+}
+
+// ---------------------------------------------------------------------------------------------
 // Sorting photos brought in together (lib/import): words, a year when there is no date, and
 // whether it is a memory at all or a screenshot, a document or a failed shot.
 

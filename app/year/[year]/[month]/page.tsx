@@ -9,6 +9,7 @@ import { PageTranslate } from "@/components/Translate";
 import { MakeShowButton } from "@/components/shows/MakeShowButton";
 import { MemoryTile } from "@/components/MemoryTile";
 import { ChevronIcon } from "@/components/Icons";
+import { BackButton } from "@/components/BackButton";
 
 export async function generateMetadata({ params }: PageProps<"/year/[year]/[month]">) {
   const { year, month } = await params;
@@ -18,7 +19,7 @@ export async function generateMetadata({ params }: PageProps<"/year/[year]/[mont
 /** One month: its days, each with a header that stays while its photos scroll by. */
 export default async function MonthPage({ params, searchParams }: PageProps<"/year/[year]/[month]">) {
   const raw = await params;
-  const translated = (await searchParams).tr === "1";
+  const translated = (await searchParams).tr !== "0";
   const year = intParam(raw.year, 1800, 3000);
   const month = intParam(raw.month, 1, 12);
   if (year === null || month === null) notFound();
@@ -44,10 +45,6 @@ export default async function MonthPage({ params, searchParams }: PageProps<"/ye
   return (
     <div className="mx-auto max-w-6xl px-4 md:px-8">
       <nav className="flex items-center justify-between pt-5 text-sm font-medium text-soft">
-        <Link href={`/year/${year}`} className="inline-flex items-center gap-1 py-1 tabular-nums hover:text-ink">
-          <ChevronIcon dir="back" size={16} />
-          {year}
-        </Link>
         <div className="flex items-center gap-1">
           {prev && (
             <Link href={`/year/${year}/${prev}`} className="flex items-center gap-1 rounded-full bg-raised px-3 py-1 hover:text-ink">
@@ -62,6 +59,7 @@ export default async function MonthPage({ params, searchParams }: PageProps<"/ye
             </Link>
           )}
         </div>
+        <BackButton href={`/year/${year}`} label={String(year)} />
       </nav>
 
       <header className="rise pb-6 pt-8">

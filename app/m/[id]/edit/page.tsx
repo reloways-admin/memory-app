@@ -4,6 +4,7 @@ import { dateValue } from "@/lib/dates";
 import { allPeopleAndPlaces, getMemory } from "@/lib/memories";
 import { mediaUrl, pageContext } from "@/lib/page";
 import { MemoryEditor } from "@/components/MemoryEditor";
+import { TitleRow } from "@/components/BackButton";
 
 export default async function EditMemoryPage({ params }: PageProps<"/m/[id]/edit">) {
   const { id } = await params;
@@ -15,7 +16,9 @@ export default async function EditMemoryPage({ params }: PageProps<"/m/[id]/edit
   const thumb = mediaUrl(card.thumbPath);
   return (
     <div className="mx-auto max-w-2xl px-4 py-8 md:px-8">
-      <h1 className="mb-6 font-display text-3xl">{t.edit.title}</h1>
+      <div className="mb-6">
+        <TitleRow title={t.edit.title} className="font-display text-3xl" back={{ href: `/m/${id}`, label: t.common.back }} />
+      </div>
       {thumb && (
         <div className="print mb-8 w-40">
           {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -92,6 +92,27 @@
       "when": 1796077675131,
       "tag": "0012_import_inbox",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796079717628,
+      "tag": "0013_member_photo",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796080156428,
+      "tag": "0014_local_names",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796080908653,
+      "tag": "0015_member_card",
+      "breakpoints": true
     }
   ]
 }

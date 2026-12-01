@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ageIn, monthName } from "@/lib/dates";
 import { monthBuckets, yearBuckets, yearOnlyMemories } from "@/lib/memories";
-import { intParam, pageContext } from "@/lib/page";
+import { intParam, maybeTranslated, pageContext } from "@/lib/page";
 import { CoverTile, MemoryTile } from "@/components/MemoryTile";
 import { nameFor } from "@/lib/names";
 import { MakeShowButton } from "@/components/shows/MakeShowButton";
@@ -10,6 +10,7 @@ import { loadCards } from "@/lib/memories";
 import { and, eq, ne } from "drizzle-orm";
 import { memories } from "@/lib/db/schema";
 import { ChevronIcon } from "@/components/Icons";
+import { BackButton } from "@/components/BackButton";
 
 export async function generateMetadata({ params }: PageProps<"/year/[year]">) {
   return { title: (await params).year };
@@ -22,7 +23,7 @@ export default async function YearPage({ params }: PageProps<"/year/[year]">) {
   const { db, settings, lang, t } = await pageContext();
   const [months, yearOnly, years, all] = await Promise.all([
     monthBuckets(db, year),
-    yearOnlyMemories(db, year),
+    yearOnlyMemories(db, year).then((cards) => maybeTranslated(db, cards, lang, true)),
     yearBuckets(db),
     loadCards(db, and(eq(memories.year, year), ne(memories.kind, "video"))),
   ]);
@@ -37,10 +38,6 @@ export default async function YearPage({ params }: PageProps<"/year/[year]">) {
   return (
     <div className="mx-auto max-w-6xl px-4 md:px-8">
       <nav className="flex items-center justify-between pt-5 text-sm font-medium text-soft">
-        <Link href="/" className="inline-flex items-center gap-1 rounded-full py-1 hover:text-ink">
-          <ChevronIcon dir="back" size={16} />
-          {t.timeline.allYears}
-        </Link>
         <div className="flex items-center gap-1">
           {prev && (
             <Link href={`/year/${prev}`} className="flex items-center gap-1 rounded-full bg-raised px-3 py-1 tabular-nums hover:text-ink">
@@ -55,6 +52,7 @@ export default async function YearPage({ params }: PageProps<"/year/[year]">) {
             </Link>
           )}
         </div>
+        <BackButton href="/" label={t.timeline.allYears} />
       </nav>
 
       <header className="rise pb-8 pt-8">

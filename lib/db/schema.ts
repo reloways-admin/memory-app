@@ -1,4 +1,5 @@
 import {
+  type AnyPgColumn,
   boolean,
   doublePrecision,
   index,
@@ -56,6 +57,17 @@ export const members = pgTable("members", {
   invitedBy: text("invited_by"),
   /** The profile photo Google gave at the last Google sign-in (an address on Google's servers). */
   picture: text("picture"),
+  /** A photo the member chose here themselves ("m/<id>/face.jpg"); shown instead of Google's. */
+  photo: text("photo"),
+  /**
+   * The member's own card on the People page, where their relation lives ("granddaughter",
+   * "friend from school"). Set by the member (lib/my-card.ts), at the first visit or in My settings.
+   */
+  personId: text("person_id")
+    .unique()
+    .references((): AnyPgColumn => people.id, { onDelete: "set null" }),
+  /** When the member answered (or put off) "How do you know …?" at their first visit. */
+  relationAskedAt: timestamp("relation_asked_at", { withTimezone: true }),
   createdAt: createdAt(),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
 });
@@ -92,6 +104,8 @@ export const sessions = pgTable(
 export const people = pgTable("people", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
+  /** The name as each language writes it (lib/local-names.ts): suggested by the AI, fixable by hand. */
+  names: jsonb("names").$type<Partial<Record<"he" | "de" | "en", string>>>().notNull().default({}),
   relation: text("relation"),
   about: text("about"),
   createdBy: text("created_by").references(() => members.id, { onDelete: "set null" }),
@@ -101,6 +115,8 @@ export const people = pgTable("people", {
 export const places = pgTable("places", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
+  /** The place's name in each language (Lübeck, ליבק): suggested by the AI, fixable by hand. */
+  names: jsonb("names").$type<Partial<Record<"he" | "de" | "en", string>>>().notNull().default({}),
   about: text("about"),
   lat: doublePrecision("lat"),
   lng: doublePrecision("lng"),
@@ -283,7 +299,7 @@ export const accessRequests = pgTable(
 export const translations = pgTable(
   "translations",
   {
-    kind: text("kind", { enum: ["memory.title", "memory.text", "comment", "note"] }).notNull(),
+    kind: text("kind", { enum: ["memory.title", "memory.text", "comment", "note", "person.relation", "person.about", "place.about"] }).notNull(),
     sourceId: text("source_id").notNull(),
     lang: text("lang", { enum: ["he", "de", "en"] }).notNull(),
     sourceHash: text("source_hash").notNull(),

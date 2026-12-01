@@ -1,57 +1,120 @@
-import { asc, count, sql } from "drizzle-orm";
+import Link from "next/link";
+import { asc, count, eq, sql } from "drizzle-orm";
 import { requireAdmin } from "@/lib/auth";
-import { aiCalls, members, memories, sessions } from "@/lib/db/schema";
+import { aiCalls, members, memories, people, sessions } from "@/lib/db/schema";
+import type { Db } from "@/lib/db/client";
+import type { Lang } from "@/lib/dates";
 import { pageContext } from "@/lib/page";
 import { activeProvider, aiEnabled, availableProviders } from "@/lib/ai";
+import { faceUrl } from "@/lib/face";
+import { nameFor } from "@/lib/names";
+import { keptTranslations } from "@/lib/translate-run";
 import { AiProviderChoice } from "@/components/AiProviderChoice";
 import { FamilyAdmin } from "@/components/FamilyAdmin";
 import { FounderSwitch } from "@/components/FounderSwitch";
 import { RequestList } from "@/components/RequestList";
 import { pendingRequests } from "@/lib/wall";
+import { TitleRow } from "@/components/BackButton";
 
-export default async function FamilyPage() {
+const TABS = ["people", "requests", "place", "ai"] as const;
+type Tab = (typeof TABS)[number];
+
+/** Everyone who can come in, with their photo and who they are (in the reader's language where kept). */
+async function memberRows(db: Db, lang: Lang, viewerId: string) {
+  const [list, devices] = await Promise.all([
+    db
+      .select({
+        id: members.id,
+        name: members.name,
+        role: members.role,
+        revokedAt: members.revokedAt,
+        lastSeenAt: members.lastSeenAt,
+        photo: members.photo,
+        picture: members.picture,
+        personId: members.personId,
+        relation: people.relation,
+      })
+      .from(members)
+      .leftJoin(people, eq(people.id, members.personId))
+      .orderBy(asc(members.createdAt)),
+    db.select({ memberId: sessions.memberId, n: count() }).from(sessions).groupBy(sessions.memberId),
+  ]);
+  const deviceCount = new Map(devices.map((row) => [row.memberId, Number(row.n)]));
+  const kept = await keptTranslations(
+    db,
+    list.filter((row) => row.personId && row.relation?.trim()).map((row) => ({ kind: "person.relation" as const, id: row.personId! })),
+    lang,
+    viewerId,
+  );
+  return list.map((member) => ({
+    id: member.id,
+    name: member.name,
+    role: member.role,
+    revoked: !!member.revokedAt,
+    lastSeen: member.lastSeenAt?.toISOString() ?? null,
+    devices: deviceCount.get(member.id) ?? 0,
+    face: faceUrl(member),
+    personId: member.personId,
+    relation: member.personId && member.relation ? (kept[`person.relation:${member.personId}`] ?? member.relation) : null,
+  }));
+}
+
+/**
+ * Managing the place, in tabs across the whole width: who comes in (with their photo and who they
+ * are), requests to join, who this place is for, and the AI and storage. Each tab has its own
+ * address (?tab=…), so going back returns to it.
+ */
+export default async function FamilyPage({ searchParams }: PageProps<"/family">) {
   await requireAdmin();
   const { db, viewer, settings, lang, t } = await pageContext();
-  const [requests, list, devices, cost, storage] = await Promise.all([
-    pendingRequests(db),
-    db.select().from(members).orderBy(asc(members.createdAt)),
-    db.select({ memberId: sessions.memberId, n: count() }).from(sessions).groupBy(sessions.memberId),
-    db.select({ usd: sql<number>`coalesce(sum(${aiCalls.costUsd}), 0)`, n: count() }).from(aiCalls),
-    db.select({ bytes: sql<number>`coalesce(sum(${memories.bytes}), 0)` }).from(memories),
-  ]);
-  const provider = await activeProvider(db);
-  const deviceCount = new Map(devices.map((row) => [row.memberId, Number(row.n)]));
+  const raw = (await searchParams).tab;
+  const tab: Tab = TABS.find((name) => name === raw) ?? "people";
+  const requests = await pendingRequests(db);
+  const who = nameFor(settings, lang);
+  const settingsForm = {
+    name: settings.name,
+    names: { he: settings.names?.he ?? "", de: settings.names?.de ?? "", en: settings.names?.en ?? "" },
+    fullName: settings.fullName ?? "",
+    born: settings.born ?? "",
+    died: settings.died ?? "",
+    about: settings.about ?? "",
+    defaultLang: settings.defaultLang,
+  };
 
-  return (
-    <div className="mx-auto max-w-3xl px-4 py-8 md:px-8">
-      <h1 className="font-display text-4xl font-medium">{t.family.title}</h1>
-      <div className="mt-8">
-        <RequestList lang={lang} requests={requests.map((request) => ({ ...request, createdAt: request.createdAt.toISOString() }))} />
-      </div>
+  let content: React.ReactNode;
+  if (tab === "people") {
+    content = (
       <FamilyAdmin
         lang={lang}
         viewer={{ id: viewer.id, role: viewer.role }}
-        members={list.map((member) => ({
-          id: member.id,
-          name: member.name,
-          role: member.role,
-          revoked: !!member.revokedAt,
-          lastSeen: member.lastSeenAt?.toISOString() ?? null,
-          devices: deviceCount.get(member.id) ?? 0,
-        }))}
-        settings={{
-          name: settings.name,
-          names: { he: settings.names?.he ?? "", de: settings.names?.de ?? "", en: settings.names?.en ?? "" },
-          fullName: settings.fullName ?? "",
-          born: settings.born ?? "",
-          died: settings.died ?? "",
-          about: settings.about ?? "",
-          defaultLang: settings.defaultLang,
-        }}
+        who={who}
+        show="members"
+        settings={settingsForm}
+        members={await memberRows(db, lang, viewer.id)}
       />
-      {viewer.role === "owner" && <FounderSwitch lang={lang} name={viewer.name} on={settings.founderPublic} />}
-      <section className="mt-12 space-y-2 border-t border-line pt-6 text-sm text-soft">
-        <h2 className="font-medium text-ink">{t.family.ai}</h2>
+    );
+  } else if (tab === "requests") {
+    content = (
+      <div className="mt-8">
+        <RequestList lang={lang} requests={requests.map((request) => ({ ...request, createdAt: request.createdAt.toISOString() }))} />
+      </div>
+    );
+  } else if (tab === "place") {
+    content = (
+      <>
+        <FamilyAdmin lang={lang} viewer={{ id: viewer.id, role: viewer.role }} who={who} show="settings" settings={settingsForm} members={[]} />
+        {viewer.role === "owner" && <FounderSwitch lang={lang} name={viewer.name} on={settings.founderPublic} />}
+      </>
+    );
+  } else {
+    const [cost, storage] = await Promise.all([
+      db.select({ usd: sql<number>`coalesce(sum(${aiCalls.costUsd}), 0)`, n: count() }).from(aiCalls),
+      db.select({ bytes: sql<number>`coalesce(sum(${memories.bytes}), 0)` }).from(memories),
+    ]);
+    const provider = await activeProvider(db);
+    content = (
+      <section className="mt-8 space-y-2 text-sm text-soft">
+        <h2 className="text-lg font-medium text-ink">{t.family.ai}</h2>
         {aiEnabled() && provider ? (
           <>
             <AiProviderChoice lang={lang} available={availableProviders()} active={provider} />
@@ -60,9 +123,41 @@ export default async function FamilyPage() {
         ) : (
           <p>{t.family.aiOff}</p>
         )}
-        <h2 className="pt-4 font-medium text-ink">{t.family.storage}</h2>
+        <h2 className="pt-6 text-lg font-medium text-ink">{t.family.storage}</h2>
         <p>{t.family.storageUsed((Number(storage[0]?.bytes ?? 0) / 1_000_000).toFixed(1))}</p>
       </section>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl px-4 py-8 md:px-8">
+      <TitleRow title={t.family.title} back={{ href: "/", label: t.common.back }} />
+
+      <nav aria-label={t.family.title} className="mt-6 grid grid-cols-4 gap-1 rounded-full bg-card p-1 ring-1 ring-line">
+        {TABS.map((name) => {
+          const active = name === tab;
+          return (
+            <Link
+              key={name}
+              href={name === "people" ? "/family" : `/family?tab=${name}`}
+              data-nav="tab"
+              aria-current={active ? "page" : undefined}
+              className={`flex min-w-0 items-center justify-center gap-1.5 rounded-full px-2 py-2.5 text-[13px] font-medium transition-colors sm:text-sm ${
+                active ? "bg-ink text-paper" : "text-soft hover:bg-raised hover:text-ink"
+              }`}
+            >
+              <span className="truncate">{t.family.tabs[name]}</span>
+              {name === "requests" && requests.length > 0 && (
+                <span className={`grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] tabular-nums ${active ? "bg-paper text-ink" : "bg-glow text-glow-ink"}`}>
+                  {requests.length}
+                </span>
+              )}
+            </Link>
+          );
+        })}
+      </nav>
+
+      {content}
     </div>
   );
 }

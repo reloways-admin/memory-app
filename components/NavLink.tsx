@@ -24,6 +24,7 @@ export function NavLink({
     return (
       <Link
         href={href}
+        data-nav="tab"
         aria-current={active ? "page" : undefined}
         className={`flex flex-col items-center gap-0.5 py-1 font-medium ${active ? "text-ink" : "text-faint"}`}
       >
@@ -35,6 +36,7 @@ export function NavLink({
   return (
     <Link
       href={href}
+      data-nav="tab"
       aria-current={active ? "page" : undefined}
       className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
         active ? "bg-ink text-paper" : "text-soft hover:bg-raised hover:text-ink"

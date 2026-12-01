@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { RouteTransition } from "./RouteTransition";
 import type { Viewer } from "@/lib/auth";
 import { isAdmin } from "@/lib/auth";
 import type { Lang } from "@/lib/dates";
@@ -6,6 +8,7 @@ import type { Messages } from "@/lib/i18n/messages";
 import { NavLink } from "./NavLink";
 import { UserMenu } from "./UserMenu";
 import { AskIcon, PeopleIcon, PlusIcon, TimelineIcon, WallIcon } from "./Icons";
+import { faceUrl } from "@/lib/face";
 
 /** The frame of every signed-in page: a glass top bar, and on phones a floating bar below. */
 export function Shell({
@@ -51,7 +54,7 @@ export function Shell({
             <UserMenu
               lang={lang}
               name={viewer.name}
-              picture={viewer.picture}
+              picture={faceUrl(viewer)}
               admin={isAdmin(viewer)}
               pending={isAdmin(viewer) ? pendingRequests : 0}
               labels={{
@@ -68,7 +71,11 @@ export function Shell({
         </div>
       </header>
 
-      <main>{children}</main>
+      <main className="overflow-x-clip">
+        <Suspense fallback={children}>
+          <RouteTransition>{children}</RouteTransition>
+        </Suspense>
+      </main>
 
       <nav className="safe-bottom fixed inset-x-3 bottom-3 z-30 min-[1120px]:hidden" aria-label={t.nav.timeline}>
         <div className="glass mx-auto grid h-16 max-w-md grid-cols-5 items-center rounded-[22px] border border-line/70 px-1 text-[10.5px] shadow-[var(--shadow-lift)]">

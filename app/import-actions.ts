@@ -11,6 +11,8 @@ import { isLang } from "@/lib/i18n/messages";
 import { getSettings } from "@/lib/memories";
 import { deleteMedia, isSafeMediaPath, readMedia } from "@/lib/storage";
 import { AiError, aiEnabled, sortImportedPhotos } from "@/lib/ai";
+import { memoryRefs } from "@/lib/translate";
+import { translateLater } from "@/lib/translate-run";
 
 /**
  * Bringing in many photos at once (a selection, a folder, a Telegram export): they wait in the
@@ -206,6 +208,7 @@ export async function publishInbox(ids: unknown, changes: unknown = {}): Promise
     });
     await db.delete(inbox).where(eq(inbox.id, row.id));
   }
+  translateLater(rows.flatMap((row) => memoryRefs(row.id)), viewer.id);
   revalidatePath("/", "layout");
   return { ok: true, count: rows.length };
 }

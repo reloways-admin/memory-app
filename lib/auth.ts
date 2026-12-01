@@ -19,7 +19,7 @@ export const SESSION_COOKIE = "memory_session";
 export const REQUEST_COOKIE = "memory_request";
 const SESSION_DAYS = 365;
 
-export type Viewer = Pick<Member, "id" | "name" | "role" | "lang" | "picture">;
+export type Viewer = Pick<Member, "id" | "name" | "role" | "lang" | "picture" | "photo">;
 
 export function isAdmin(viewer: Pick<Member, "role">): boolean {
   return viewer.role === "owner" || viewer.role === "admin";
@@ -38,6 +38,7 @@ export async function currentMember(): Promise<Viewer | null> {
       role: members.role,
       lang: members.lang,
       picture: members.picture,
+      photo: members.photo,
       sessionId: sessions.id,
       lastSeenAt: sessions.lastSeenAt,
     })
@@ -54,14 +55,14 @@ export async function currentMember(): Promise<Viewer | null> {
     await db.update(sessions).set({ lastSeenAt: now }).where(eq(sessions.id, row.sessionId));
     await db.update(members).set({ lastSeenAt: now }).where(eq(members.id, row.id));
   }
-  return { id: row.id, name: row.name, role: row.role, lang: row.lang, picture: row.picture };
+  return { id: row.id, name: row.name, role: row.role, lang: row.lang, picture: row.picture, photo: row.photo };
 }
 
 /** In demo mode, a visitor without a session is the demo's owner. */
 async function demoMember(): Promise<Viewer | null> {
   const db = await getDb();
   const rows = await db
-    .select({ id: members.id, name: members.name, role: members.role, lang: members.lang, picture: members.picture })
+    .select({ id: members.id, name: members.name, role: members.role, lang: members.lang, picture: members.picture, photo: members.photo })
     .from(members)
     .where(eq(members.id, DEMO_MEMBER_ID))
     .limit(1);

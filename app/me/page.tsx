@@ -4,16 +4,24 @@ import { eq } from "drizzle-orm";
 import { members } from "@/lib/db/schema";
 import { pageContext } from "@/lib/page";
 import { MySettings } from "@/components/MySettings";
+import { MyPhoto } from "@/components/MyPhoto";
+import { MyRelation } from "@/components/MyRelation";
+import { myCard } from "@/lib/my-card";
+import { nameFor } from "@/lib/names";
+import { faceUrl } from "@/lib/face";
 import { signOut } from "@/app/actions";
+import { TitleRow } from "@/components/BackButton";
 
-/** My settings: my name as others see it, the language of the interface, and my ways in. */
+/** My settings: my photo and name as others see them, the language of the interface, and my ways in. */
 export default async function MePage({ searchParams }: PageProps<"/me">) {
   const googleResult = (await searchParams).google;
-  const { db, viewer, lang, t } = await pageContext();
+  const { db, viewer, settings, lang, t } = await pageContext();
   const me = (await db.select({ email: members.email }).from(members).where(eq(members.id, viewer.id)).limit(1))[0];
   return (
     <div className="mx-auto max-w-xl px-4 py-8 md:px-8">
-      <h1 className="font-display text-5xl">{t.me.title}</h1>
+      <TitleRow title={t.me.title} className="font-display text-5xl" back={{ href: "/", label: t.common.back }} />
+      <MyPhoto lang={lang} name={viewer.name} face={faceUrl(viewer)} own={!!viewer.photo} />
+      <MyRelation lang={lang} who={nameFor(settings, lang)} card={await myCard(db, viewer.id, viewer.name)} variant="settings" />
       <MySettings lang={lang} name={viewer.name} email={me?.email ?? ""} />
       {googleEnabled() && (
         <section className="mt-10">

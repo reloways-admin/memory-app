@@ -1,6 +1,8 @@
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Db } from "@/lib/db/client";
+import { faceUrl } from "@/lib/face";
+import { localName } from "@/lib/local-names";
 import { comments, hearts, memories, memoryPeople, members, people, places, settings } from "@/lib/db/schema";
 
 /** Everything a card or a memory page shows, read in a few queries. */
@@ -26,8 +28,12 @@ export type MemoryCard = {
   lng: number | null;
   placeId: string | null;
   placeName: string | null;
+  /** The place's name as the family wrote it (placeName is in the reader's language). */
+  placeOriginal: string | null;
   authorId: string | null;
   authorName: string | null;
+  /** The author's photo address (lib/face.ts), or null. */
+  authorFace: string | null;
   createdAt: Date;
   people: { id: string; name: string }[];
   hearts: number;
@@ -72,9 +78,12 @@ export async function loadCards(
       lat: memories.lat,
       lng: memories.lng,
       placeId: memories.placeId,
-      placeName: places.name,
+      placeName: localName(places),
+      placeOriginal: places.name,
       authorId: memories.authorId,
       authorName: members.name,
+      authorPhoto: members.photo,
+      authorPicture: members.picture,
       createdAt: memories.createdAt,
     })
     .from(memories)
@@ -88,7 +97,7 @@ export async function loadCards(
 
   const [tagged, heartCounts, commentCounts] = await Promise.all([
     db
-      .select({ memoryId: memoryPeople.memoryId, id: people.id, name: people.name })
+      .select({ memoryId: memoryPeople.memoryId, id: people.id, name: localName(people) })
       .from(memoryPeople)
       .innerJoin(people, eq(people.id, memoryPeople.personId))
       .where(inArray(memoryPeople.memoryId, ids))
@@ -112,8 +121,9 @@ export async function loadCards(
   }
   const heartsOf = new Map(heartCounts.map((row) => [row.memoryId, Number(row.n)]));
   const commentsOf = new Map(commentCounts.map((row) => [row.memoryId, Number(row.n)]));
-  return rows.map((row) => ({
+  return rows.map(({ authorPhoto, authorPicture, ...row }) => ({
     ...row,
+    authorFace: faceUrl({ photo: authorPhoto, picture: authorPicture }),
     tags: row.tags ?? [],
     people: peopleOf.get(row.id) ?? [],
     hearts: heartsOf.get(row.id) ?? 0,
@@ -220,26 +230,35 @@ export type PersonRow = {
   firstYear: number | null;
   lastYear: number | null;
   thumb: string | null;
+  /** When the person is a member here: the photo they chose (or Google's), their card's picture. */
+  face: string | null;
 };
 
 export async function listPeople(db: Db): Promise<PersonRow[]> {
   const rows = await db
     .select({
       id: people.id,
-      name: people.name,
+      name: localName(people),
       relation: people.relation,
       about: people.about,
       count: sql<number>`count(${memoryPeople.memoryId})::int`,
       firstYear: sql<number | null>`min(${memories.year})`,
       lastYear: sql<number | null>`max(${memories.year})`,
       thumb: sql<string | null>`(array_agg(${memories.thumbPath} order by ${memories.takenAt} desc nulls last) filter (where ${memories.thumbPath} is not null))[1]`,
+      memberPhoto: sql<string | null>`max(${members.photo})`,
+      memberPicture: sql<string | null>`max(${members.picture})`,
     })
     .from(people)
+    .leftJoin(members, eq(members.personId, people.id))
     .leftJoin(memoryPeople, eq(memoryPeople.personId, people.id))
     .leftJoin(memories, eq(memories.id, memoryPeople.memoryId))
     .groupBy(people.id)
     .orderBy(sql`count(${memoryPeople.memoryId}) desc`, asc(people.name));
-  return rows.map((row) => ({ ...row, count: Number(row.count) }));
+  return rows.map(({ memberPhoto, memberPicture, ...row }) => ({
+    ...row,
+    count: Number(row.count),
+    face: faceUrl({ photo: memberPhoto, picture: memberPicture }),
+  }));
 }
 
 export async function getPerson(db: Db, id: string) {
@@ -261,7 +280,7 @@ export function personMemories(db: Db, personId: string) {
 export async function oftenTogether(db: Db, personId: string, limit = 8) {
   const other = alias(memoryPeople, "other");
   const rows = await db
-    .select({ id: people.id, name: people.name, count: count() })
+    .select({ id: people.id, name: localName(people), count: count() })
     .from(memoryPeople)
     .innerJoin(other, and(eq(other.memoryId, memoryPeople.memoryId), ne(other.personId, memoryPeople.personId)))
     .innerJoin(people, eq(people.id, other.personId))
@@ -276,7 +295,7 @@ export async function listPlaces(db: Db) {
   const rows = await db
     .select({
       id: places.id,
-      name: places.name,
+      name: localName(places),
       about: places.about,
       lat: places.lat,
       lng: places.lng,
@@ -303,8 +322,8 @@ export function placeMemories(db: Db, placeId: string) {
 
 export async function allPeopleAndPlaces(db: Db) {
   const [ppl, plc] = await Promise.all([
-    db.select({ id: people.id, name: people.name, relation: people.relation }).from(people).orderBy(asc(people.name)),
-    db.select({ id: places.id, name: places.name }).from(places).orderBy(asc(places.name)),
+    db.select({ id: people.id, name: localName(people), relation: people.relation }).from(people).orderBy(asc(people.name)),
+    db.select({ id: places.id, name: localName(places) }).from(places).orderBy(asc(places.name)),
   ]);
   return { people: ppl, places: plc };
 }
@@ -315,18 +334,21 @@ export async function getSettings(db: Db) {
 }
 
 export async function memoryComments(db: Db, memoryId: string) {
-  return db
+  const rows = await db
     .select({
       id: comments.id,
       text: comments.text,
       createdAt: comments.createdAt,
       memberId: comments.memberId,
       memberName: members.name,
+      memberPhoto: members.photo,
+      memberPicture: members.picture,
     })
     .from(comments)
     .leftJoin(members, eq(members.id, comments.memberId))
     .where(eq(comments.memoryId, memoryId))
     .orderBy(asc(comments.createdAt));
+  return rows.map(({ memberPhoto, memberPicture, ...row }) => ({ ...row, memberFace: faceUrl({ photo: memberPhoto, picture: memberPicture }) }));
 }
 
 /** Who left a heart on a memory: names, never a count. */

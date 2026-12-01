@@ -150,6 +150,27 @@ body {
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 .field::placeholder { color: var(--ink-faint); }
+
+/* Dropdowns: our own arrow, with room, on the side where the line ends (left in Hebrew). */
+select.field {
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  padding-inline-end: 2.75rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235f5f5c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-size: 16px 16px;
+  background-position: right 1rem center;
+}
+[dir="rtl"] select.field,
+select.field[dir="rtl"] {
+  background-position: left 1rem center;
+}
+@media (prefers-color-scheme: dark) {
+  select.field {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a3a3a0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+}
 .field:focus {
   outline: none;
   border-color: var(--ink);
@@ -200,3 +221,24 @@ body {
 @keyframes kenburns-1 { from { transform: scale(1.08) translate(1.5%, 1%); } to { transform: scale(1) translate(0, 0); } }
 @keyframes kenburns-2 { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.08) translate(1.5%, -1%); } }
 @keyframes kenburns-3 { from { transform: scale(1.08) translate(-1.5%, 1%); } to { transform: scale(1) translate(0, 0); } }
+
+/*
+ * Inner pages slide in like an iPhone's (components/RouteTransition.tsx): fast, from the side, no
+ * fade. --pan turns the side around in Hebrew: going in, a page moves to the right there.
+ */
+:root { --pan: 1; }
+:root[dir="rtl"] { --pan: -1; }
+@keyframes page-in {
+  from { transform: translateX(calc(var(--pan) * var(--from))); }
+  to { transform: none; }
+}
+.page-in-forward { --from: 100%; animation: page-in 380ms cubic-bezier(0.4, 0, 0.2, 1) backwards; }
+.page-in-back { --from: -100%; animation: page-in 380ms cubic-bezier(0.4, 0, 0.2, 1) backwards; }
+
+/* The timeline (components/TimeCanvas.tsx): tiles glide between the zoom levels, a memory grows into its sheet. */
+::view-transition-group(*) { animation-duration: 360ms; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+::view-transition-old(root),
+::view-transition-new(root) { animation-duration: 240ms; }
+@keyframes time-fade { from { opacity: 0; transform: scale(.985); } to { opacity: 1; transform: none; } }
+.time-fade { animation: time-fade 220ms ease both; }
+@media (prefers-reduced-motion: reduce) { .time-fade { animation: none; } }

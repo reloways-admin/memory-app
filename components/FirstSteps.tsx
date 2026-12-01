@@ -41,7 +41,7 @@ export async function FirstSteps({
   const steps = [
     { key: "memories", done: total > 0, href: "/import", label: f.memories, hint: f.memoriesHint },
     { key: "cover", done: !!settings.coverMemoryId, href: coverHref ?? "/add", label: f.cover, hint: f.coverHint },
-    { key: "names", done: LANGS.every((code) => !!settings.names?.[code]), href: "/family", label: f.names, hint: f.namesHint },
+    { key: "names", done: LANGS.every((code) => !!settings.names?.[code]), href: "/family?tab=place", label: f.names, hint: f.namesHint },
     { key: "invite", done: (others[0]?.n ?? 0) > 0, href: "/family", label: f.invite, hint: f.inviteHint },
     { key: "email", done: !!me[0]?.email, href: "/me", label: f.email, hint: f.emailHint },
   ];

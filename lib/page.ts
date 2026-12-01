@@ -7,6 +7,8 @@ import type { Lang } from "@/lib/dates";
 import { messagesFor, viewerLang } from "@/lib/i18n";
 import type { Messages } from "@/lib/i18n/messages";
 import { getSettings } from "@/lib/memories";
+import { setNamesLang } from "@/lib/local-names";
+import { namesLater } from "@/lib/translate-run";
 
 export type PageContext = {
   db: Db;
@@ -23,10 +25,16 @@ export async function pageContext(): Promise<PageContext> {
   const settings = await getSettings(db);
   if (!settings) redirect("/setup");
   const lang = await viewerLang(viewer.lang, settings.defaultLang);
+  // Names of people and places in the reader's language (lib/local-names.ts); older ones filled in now and then.
+  setNamesLang(lang);
+  namesLater(null, false);
   return { db, viewer, settings, lang, t: messagesFor(lang) };
 }
 
-/** On "?tr=1", the cards' words in the viewer's language, from kept translations (no call). */
+/**
+ * The cards' words in the reader's language, where a translation is kept (no call while the page
+ * waits); the missing ones are made after the page has gone out. Off ("?tr=0"): the originals.
+ */
 export async function maybeTranslated<T extends { id: string; title: string | null; text: string }>(
   db: Db,
   cards: T[],
@@ -34,8 +42,10 @@ export async function maybeTranslated<T extends { id: string; title: string | nu
   on: boolean,
 ): Promise<T[]> {
   if (!on || cards.length === 0) return cards;
-  const { applyToCards, cachedTranslations, cardRefs } = await import("@/lib/translate");
-  return applyToCards(cards, await cachedTranslations(db, cardRefs(cards), lang));
+  const { applyToCards, cardRefs } = await import("@/lib/translate");
+  const { keptTranslations } = await import("@/lib/translate-run");
+  const kept = await keptTranslations(db, cardRefs(cards), lang, null);
+  return applyToCards(cards, new Map(Object.entries(kept)));
 }
 
 export function mediaUrl(path: string | null | undefined): string | null {

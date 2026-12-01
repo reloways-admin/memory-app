@@ -1,0 +1,1105 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { formatDate, monthName, type Lang } from "@/lib/dates";
+import { MESSAGES, type Messages } from "@/lib/i18n/messages";
+import type { TimeItem, TimeLevel } from "@/lib/time-item";
+import { Avatar } from "@/components/Avatar";
+import { HeartButton } from "@/components/HeartButton";
+import { ChevronIcon, CommentIcon, PlaceIcon, PlayIcon, QuoteIcon } from "@/components/Icons";
+
+/**
+ * The timeline: the whole life as one canvas, zoomed like a
+ * phone's gallery, instead of going into a year, then a month, then a memory.
+ *
+ * Four distances: the whole life (each year a strip of small squares), the years, the months, the
+ * moments. Two fingers, a trackpad pinch, the bar at the bottom or + / − move between them, and the
+ * memory under the fingers stays where it was; the tiles glide to their new places (View
+ * Transitions). Tapping a year goes closer to it. The rail at the side is the life itself: drag it
+ * to fly through the years. A memory opens over the canvas with everything known about it, and
+ * its full page (comments, editing) is one tap further. The open memory sits in the address
+ * (#m=<id>), so the phone's back closes it and a link opens it.
+ */
+type Row =
+  | { kind: "year"; year: number; items: TimeItem[]; months: { month: number | null; items: TimeItem[] }[] }
+  | { kind: "gap"; from: number; to: number }
+  | { kind: "undated"; items: TimeItem[] };
+type Anchor = { key: string; y: number };
+type TransitionDoc = Document & { startViewTransition?: (update: () => void) => { finished: Promise<void> } };
+
+/** How many squares in a row, per distance (phone, then wider screens). */
+const GRID: Record<TimeLevel, string> = {
+  0: "grid-cols-10 gap-[3px] md:grid-cols-[repeat(20,minmax(0,1fr))] lg:grid-cols-[repeat(26,minmax(0,1fr))]",
+  1: "grid-cols-4 gap-1 md:grid-cols-8 md:gap-1.5",
+  2: "grid-cols-3 gap-1.5 md:grid-cols-5 md:gap-2",
+  3: "grid-cols-1 items-start gap-9 md:grid-cols-2 md:gap-x-6 lg:grid-cols-3",
+};
+const ROUND: Record<TimeLevel, string> = { 0: "rounded-[4px]", 1: "rounded-[8px]", 2: "rounded-[12px]", 3: "rounded-[var(--radius)]" };
+const NONE = new Set<string>();
+/** Read by lib/time.ts, so the page is drawn at the zoom the reader left it. */
+const ZOOM_COOKIE = "memory_zoom";
+
+function byTime(a: TimeItem, b: TimeItem): number {
+  return (a.year ?? 1e9) - (b.year ?? 1e9) || (a.month ?? 0) - (b.month ?? 0) || (a.day ?? 0) - (b.day ?? 0) || a.id.localeCompare(b.id);
+}
+
+/** A seeded random, so the server and the browser make the same simulation. */
+function seeded(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** The demo only (?sim=1): copies of its photos and notes spread over the life, more in later years, to feel many photos. */
+function simulated(items: TimeItem[], born: number | null, died: number | null): TimeItem[] {
+  const photos = items.filter((item) => item.kind === "photo");
+  const stories = items.filter((item) => item.kind === "story");
+  if (photos.length === 0) return items;
+  const rand = seeded(7);
+  const from = (born ?? 1940) + 4;
+  const to = died ?? 2020;
+  const out = [...items];
+  for (let i = 0; i < 520; i++) {
+    const year = Math.round(from + Math.pow(rand(), 0.55) * (to - from));
+    const source = stories.length > 0 && rand() < 0.12 ? stories[Math.floor(rand() * stories.length)] : photos[Math.floor(rand() * photos.length)];
+    const month = rand() < 0.85 ? 1 + Math.floor(rand() * 12) : null;
+    const day = month !== null && rand() < 0.6 ? 1 + Math.floor(rand() * 28) : null;
+    out.push({
+      ...source,
+      id: `sim${i}-${source.id}`,
+      year,
+      month,
+      day,
+      precision: day !== null ? "day" : month !== null ? "month" : "year",
+      approx: false,
+      sim: true,
+    });
+  }
+  return out;
+}
+
+/** The life as rows: a row per year with memories, one quiet row for each stretch of empty years, the undated last. */
+function buildRows(items: TimeItem[], born: number | null, died: number | null) {
+  const byYear = new Map<number, TimeItem[]>();
+  const undated: TimeItem[] = [];
+  for (const item of items) {
+    if (item.year === null) undated.push(item);
+    else byYear.set(item.year, [...(byYear.get(item.year) ?? []), item]);
+  }
+  const years = [...byYear.keys()].sort((a, b) => a - b);
+  const ends = [born, died, years[0], years[years.length - 1]].filter((y): y is number => y !== null && y !== undefined);
+  const from = ends.length ? Math.min(...ends) : 2000;
+  const to = ends.length ? Math.max(...ends) : from;
+  const rows: Row[] = [];
+  let gap: number | null = null;
+  for (let year = from; year <= to; year++) {
+    const list = byYear.get(year);
+    if (!list) {
+      gap ??= year;
+      continue;
+    }
+    if (gap !== null) rows.push({ kind: "gap", from: gap, to: year - 1 });
+    gap = null;
+    const months = new Map<number | null, TimeItem[]>();
+    for (const item of list) months.set(item.month, [...(months.get(item.month) ?? []), item]);
+    rows.push({ kind: "year", year, items: list, months: [...months.entries()].map(([month, monthItems]) => ({ month, items: monthItems })) });
+  }
+  if (gap !== null) rows.push({ kind: "gap", from: gap, to });
+  if (undated.length) rows.push({ kind: "undated", items: undated });
+  return { rows, from, to };
+}
+
+function reducedMotion(): boolean {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/**
+ * The open memory lives in the address's #m=<id>: the phone's back closes it and a link opens it,
+ * and the page itself is not drawn again (RouteTransition starts a new page when the path or the query changes).
+ */
+function urlWith(id: string | null): string {
+  const url = new URL(window.location.href);
+  url.hash = id ? `m=${encodeURIComponent(id)}` : "";
+  return url.pathname + url.search + url.hash;
+}
+
+function idInAddress(): string | null {
+  return new URLSearchParams(window.location.hash.slice(1)).get("m");
+}
+
+/** What sits under a point (or nearest to it), and where it is now, to keep it there after zooming. */
+function anchorAt(x: number, y: number): Anchor | null {
+  const hit = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-anchor]");
+  if (hit?.dataset.anchor) return { key: hit.dataset.anchor, y: hit.getBoundingClientRect().top };
+  let best: Anchor | null = null;
+  let bestDistance = Infinity;
+  for (const el of document.querySelectorAll<HTMLElement>("[data-anchor]")) {
+    const rect = el.getBoundingClientRect();
+    if (rect.bottom < 0 || rect.top > window.innerHeight) continue;
+    const distance = Math.abs(rect.top + rect.height / 2 - y);
+    if (distance < bestDistance && el.dataset.anchor) {
+      bestDistance = distance;
+      best = { key: el.dataset.anchor, y: rect.top };
+    }
+  }
+  return best;
+}
+
+/** The memories on screen now: only these glide to their new places (the rest fade). */
+function visibleIds(): Set<string> {
+  const out = new Set<string>();
+  for (const el of document.querySelectorAll<HTMLElement>("[data-tid]")) {
+    const rect = el.getBoundingClientRect();
+    if (rect.top > window.innerHeight + 150) break;
+    if (rect.bottom > -150 && el.dataset.tid) out.add(el.dataset.tid);
+    if (out.size >= 220) break;
+  }
+  return out;
+}
+
+const vtName = (id: string) => `m-${id.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+
+export function TimeCanvas({
+  lang,
+  born,
+  died,
+  items: real,
+  initialLevel,
+  viewer,
+  demo,
+  simulate,
+}: {
+  lang: Lang;
+  born: number | null;
+  died: number | null;
+  items: TimeItem[];
+  initialLevel: TimeLevel;
+  viewer: { id: string; name: string };
+  /** The demo place: offers the simulation of many photos. */
+  demo: boolean;
+  simulate: boolean;
+}) {
+  const t = MESSAGES[lang];
+  const rtl = lang === "he";
+  const items = useMemo(() => (simulate ? simulated(real, born, died) : real).slice().sort(byTime), [real, simulate, born, died]);
+  const { rows, from, to } = useMemo(() => buildRows(items, born, died), [items, born, died]);
+  const ordered = useMemo(() => rows.flatMap((row) => (row.kind === "gap" ? [] : row.items)), [rows]);
+  const indexOf = useMemo(() => new Map(ordered.map((item, index) => [item.id, index])), [ordered]);
+  const ageOf = useCallback((year: number | null) => (year !== null && born !== null && year >= born ? year - born : null), [born]);
+
+  const [level, setLevel] = useState<TimeLevel>(initialLevel);
+  const [named, setNamed] = useState<Set<string>>(NONE);
+  const [open, setOpen] = useState<number | null>(null);
+  const [moved, setMoved] = useState(false);
+  const [where, setWhere] = useState<{ label: string; year: number; pill: boolean } | null>(null);
+  const [active, setActive] = useState(false);
+  const [drag, setDrag] = useState<{ year: number; top: number } | null>(null);
+
+  const levelRef = useRef<TimeLevel>(initialLevel);
+  const openRef = useRef<number | null>(open);
+  const pushed = useRef(false);
+  const busy = useRef(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const railRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
+
+  // A link with #m=<id> (from "Recently added", or back from a memory's page) opens that memory.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const id = idInAddress();
+      const index = id ? indexOf.get(id) : undefined;
+      if (index !== undefined) setOpen(index);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [indexOf]);
+
+  /** Move to another distance, keeping the anchor where it was, the tiles gliding there. */
+  const zoomTo = useCallback((next: number, anchor: Anchor | null) => {
+    if (busy.current || next < 0 || next > 3 || next === levelRef.current) return;
+    const target = next as TimeLevel;
+    const keep = anchor ?? anchorAt(window.innerWidth / 2, window.innerHeight / 2);
+    const apply = () => {
+      flushSync(() => setLevel(target));
+      levelRef.current = target;
+      document.cookie = `${ZOOM_COOKIE}=${target}; path=/; max-age=31536000; samesite=lax`;
+      if (!keep) return;
+      const el = document.querySelector<HTMLElement>(`[data-anchor="${CSS.escape(keep.key)}"]`);
+      if (el) window.scrollBy(0, el.getBoundingClientRect().top - keep.y);
+    };
+    const doc = document as TransitionDoc;
+    if (!doc.startViewTransition || reducedMotion()) {
+      apply();
+      return;
+    }
+    busy.current = true;
+    flushSync(() => setNamed(visibleIds()));
+    doc
+      .startViewTransition(apply)
+      .finished.catch(() => {})
+      .finally(() => {
+        busy.current = false;
+        setNamed(NONE);
+      });
+  }, []);
+
+  const zoomYear = useCallback(
+    (year: number) => {
+      const el = document.querySelector<HTMLElement>(`[data-anchor="y-${year}"]`);
+      zoomTo(Math.max(levelRef.current + 1, 1), el ? { key: `y-${year}`, y: Math.min(el.getBoundingClientRect().top, 110) } : null);
+    },
+    [zoomTo],
+  );
+
+  // Pinching: two fingers on a phone, a trackpad (ctrl + wheel in Chrome, gesture events in Safari).
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const wrap = wrapRef.current;
+    if (!canvas || !wrap) return;
+    let start = 0;
+    let cx = 0;
+    let cy = 0;
+    let pinching = false;
+    let wheel = 0;
+    let wheelTimer = 0;
+    let lastStep = 0;
+    let gestureBase = 1;
+    const inside = (target: EventTarget | null) => target instanceof Node && canvas.contains(target);
+
+    const live = (scale: number) => {
+      const rect = wrap.getBoundingClientRect();
+      wrap.style.transition = "none";
+      wrap.style.transformOrigin = `${cx - rect.left}px ${cy - rect.top}px`;
+      wrap.style.transform = `scale(${scale})`;
+    };
+    const settle = (animate: boolean) => {
+      wrap.style.transition = animate ? "transform 240ms cubic-bezier(.2,.8,.2,1)" : "none";
+      wrap.style.transform = "";
+    };
+    const step = (dir: 1 | -1, x: number, y: number) => {
+      const now = performance.now();
+      if (busy.current || now - lastStep < 420) return false;
+      lastStep = now;
+      settle(false);
+      zoomTo(levelRef.current + dir, anchorAt(x, y));
+      return true;
+    };
+    const distance = (e: TouchEvent) =>
+      Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 2 || openRef.current !== null) return;
+      pinching = true;
+      start = distance(e);
+      cx = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+      cy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (!pinching || e.touches.length !== 2) return;
+      e.preventDefault();
+      const ratio = distance(e) / start;
+      if (ratio > 1.3 || ratio < 0.77) {
+        if (step(ratio > 1 ? 1 : -1, cx, cy)) start = distance(e);
+        return;
+      }
+      const atEnd = (levelRef.current === 3 && ratio > 1) || (levelRef.current === 0 && ratio < 1);
+      live(1 + (ratio - 1) * (atEnd ? 0.12 : 0.55));
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      if (pinching && e.touches.length < 2) {
+        pinching = false;
+        settle(true);
+      }
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey || openRef.current !== null || !inside(e.target)) return;
+      e.preventDefault();
+      wheel -= e.deltaY;
+      window.clearTimeout(wheelTimer);
+      wheelTimer = window.setTimeout(() => (wheel = 0), 240);
+      if (Math.abs(wheel) > 30 && step(wheel > 0 ? 1 : -1, e.clientX, e.clientY)) wheel = 0;
+    };
+    type Gesture = Event & { scale: number; clientX: number; clientY: number };
+    let gesturing = false;
+    const onGestureStart = (e: Event) => {
+      gesturing = inside(e.target) && openRef.current === null;
+      if (!gesturing) return;
+      e.preventDefault();
+      gestureBase = 1;
+      cx = (e as Gesture).clientX;
+      cy = (e as Gesture).clientY;
+    };
+    const onGestureChange = (e: Event) => {
+      if (!gesturing) return;
+      e.preventDefault();
+      const scale = (e as Gesture).scale / gestureBase;
+      if ((scale > 1.3 || scale < 0.77) && step(scale > 1 ? 1 : -1, cx, cy)) gestureBase = (e as Gesture).scale;
+    };
+
+    canvas.addEventListener("touchstart", onTouchStart, { passive: true });
+    canvas.addEventListener("touchmove", onTouchMove, { passive: false });
+    canvas.addEventListener("touchend", onTouchEnd);
+    canvas.addEventListener("touchcancel", onTouchEnd);
+    window.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("gesturestart", onGestureStart);
+    window.addEventListener("gesturechange", onGestureChange);
+    return () => {
+      canvas.removeEventListener("touchstart", onTouchStart);
+      canvas.removeEventListener("touchmove", onTouchMove);
+      canvas.removeEventListener("touchend", onTouchEnd);
+      canvas.removeEventListener("touchcancel", onTouchEnd);
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("gesturestart", onGestureStart);
+      window.removeEventListener("gesturechange", onGestureChange);
+      window.clearTimeout(wheelTimer);
+    };
+  }, [zoomTo]);
+
+  // Where you are: the year (and month) at the top of the screen, for the pill and the rail; the
+  // rail and the zoom bar show only once the timeline fills the screen.
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const canvas = canvasRef.current;
+      setActive(!!canvas && canvas.getBoundingClientRect().top < window.innerHeight * 0.3);
+      let current: HTMLElement | null = null;
+      for (const el of document.querySelectorAll<HTMLElement>("[data-when]")) {
+        if (el.getBoundingClientRect().top <= 104) current = el;
+        else break;
+      }
+      // The pill shows once the year's own heading has gone up under the bar (in the life view, as soon as it scrolls).
+      const gone = current ? current.getBoundingClientRect().top < (levelRef.current === 0 ? 200 : -40) : false;
+      const next = current?.dataset.when ? { label: current.dataset.when, year: Number(current.dataset.year), pill: gone } : null;
+      setWhere((prev) => (prev?.label === next?.label && prev?.pill === next?.pill ? prev : next));
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    frame = requestAnimationFrame(update);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, [level, rows]);
+
+  /** Open a memory over the canvas; the tapped photo grows into place. */
+  const openItem = useCallback(
+    (id: string, from: HTMLElement | null) => {
+      const index = indexOf.get(id);
+      if (index === undefined) return;
+      window.history.pushState(null, "", urlWith(id));
+      pushed.current = true;
+      setMoved(false);
+      const media = from?.querySelector<HTMLElement>("[data-media]") ?? from;
+      const doc = document as TransitionDoc;
+      const show = () => {
+        if (media) media.style.viewTransitionName = "";
+        flushSync(() => setOpen(index));
+      };
+      if (!media || !doc.startViewTransition || reducedMotion()) {
+        show();
+        return;
+      }
+      media.style.viewTransitionName = "open-media";
+      doc.startViewTransition(show);
+    },
+    [indexOf],
+  );
+
+  /** Close it, the photo going back to its place in the canvas (scrolled into view if needed). */
+  const closeVisual = useCallback(() => {
+    const index = openRef.current;
+    if (index === null) return;
+    const id = ordered[index]?.id;
+    pushed.current = false;
+    let media: HTMLElement | null = null;
+    const hide = () => {
+      flushSync(() => setOpen(null));
+      const tile = id ? document.querySelector<HTMLElement>(`[data-tid="${CSS.escape(id)}"]`) : null;
+      if (!tile) return;
+      const rect = tile.getBoundingClientRect();
+      if (rect.top < 90 || rect.bottom > window.innerHeight - 130) window.scrollBy(0, rect.top - window.innerHeight / 2 + rect.height / 2);
+      media = tile.querySelector<HTMLElement>("[data-media]") ?? tile;
+      media.style.viewTransitionName = "open-media";
+    };
+    const clear = () => {
+      if (media) (media as HTMLElement).style.viewTransitionName = "";
+    };
+    const doc = document as TransitionDoc;
+    if (!doc.startViewTransition || reducedMotion()) {
+      hide();
+      clear();
+      return;
+    }
+    doc.startViewTransition(hide).finished.catch(() => {}).finally(clear);
+  }, [ordered]);
+
+  const close = useCallback(() => {
+    if (pushed.current) window.history.back();
+    else {
+      window.history.replaceState(window.history.state, "", urlWith(null));
+      closeVisual();
+    }
+  }, [closeVisual]);
+
+  const move = useCallback(
+    (dir: 1 | -1) => {
+      const index = openRef.current;
+      if (index === null) return;
+      const next = index + dir;
+      if (next < 0 || next >= ordered.length) return;
+      window.history.replaceState(window.history.state, "", urlWith(ordered[next].id));
+      setMoved(true);
+      setOpen(next);
+    },
+    [ordered],
+  );
+
+  // The phone's back button closes the memory (and forward, or a #m= link, opens one).
+  useEffect(() => {
+    const onPop = () => {
+      const id = idInAddress();
+      const index = id ? indexOf.get(id) : undefined;
+      if (index === undefined) closeVisual();
+      else {
+        pushed.current = true;
+        setMoved(openRef.current !== null);
+        setOpen(index);
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [indexOf, closeVisual]);
+
+  // Keys: + and − zoom; with a memory open, Esc closes and the arrows move through time.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      if (openRef.current !== null) {
+        if (e.key === "Escape") close();
+        else if (e.key === "ArrowRight") move(rtl ? -1 : 1);
+        else if (e.key === "ArrowLeft") move(rtl ? 1 : -1);
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "+" || e.key === "=") zoomTo(levelRef.current + 1, null);
+      else if (e.key === "-" || e.key === "_") zoomTo(levelRef.current - 1, null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [close, move, rtl, zoomTo]);
+
+  // Nothing scrolls behind an open memory.
+  useEffect(() => {
+    if (open === null) return;
+    const root = document.documentElement;
+    const before = root.style.overflow;
+    root.style.overflow = "hidden";
+    return () => {
+      root.style.overflow = before;
+    };
+  }, [open]);
+
+  // The rail: drag along the life to fly through the years.
+  const share = (year: number) => (to === from ? 0 : (year - from) / (to - from));
+  const yearAt = (clientY: number) => {
+    const rect = railRef.current!.getBoundingClientRect();
+    const p = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
+    return { year: Math.round(from + p * (to - from)), top: p * rect.height };
+  };
+  const jump = (year: number) => {
+    let target: HTMLElement | null = null;
+    for (const el of document.querySelectorAll<HTMLElement>("[data-from]")) {
+      if (Number(el.dataset.from) <= year) target = el;
+      else break;
+    }
+    if (target) window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 76 });
+  };
+  const decades: number[] = [];
+  for (let d = Math.ceil(from / 10) * 10; d <= to; d += 10) decades.push(d);
+  const filled = rows.flatMap((row) => (row.kind === "year" ? [row.year] : []));
+  const current = open !== null ? ordered[open] : null;
+  const showTools = active && open === null;
+
+  if (items.length === 0) return null;
+
+  return (
+    <section ref={canvasRef} aria-label={t.nav.timeline} className="relative mt-14" style={{ touchAction: "pan-y" }}>
+      <div className="px-4 pb-44 pe-12 md:px-0 md:pe-16">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+          <h2 className="text-xl font-semibold tracking-tight">{t.nav.timeline}</h2>
+          {demo && (
+            <Link
+              href={simulate ? "/" : "/?sim=1"}
+              scroll={false}
+              className="rounded-full bg-raised px-2.5 py-1 text-xs font-medium text-soft hover:text-ink"
+            >
+              {simulate ? t.time.simOff : t.time.simOn}
+            </Link>
+          )}
+        </div>
+        <p className="mt-1 max-w-md text-xs text-faint">{t.time.hint}</p>
+
+        <div ref={wrapRef} className={level === 0 ? "mt-6" : "mt-2"}>
+          {rows.map((row) =>
+            row.kind === "gap" ? (
+              <GapRow key={`g${row.from}`} from={row.from} to={row.to} level={level} t={t} />
+            ) : row.kind === "undated" ? (
+              <section key="undated" data-from={to + 1} data-year={to + 1} data-when={t.time.undated} className={level === 0 ? "pt-5" : "pt-14"}>
+                <h3 data-anchor="undated" className={level === 0 ? "mb-2 text-xs font-semibold text-soft" : "mb-3 text-2xl font-semibold tracking-tight"}>
+                  {t.time.undated}
+                </h3>
+                <div className={`grid ${GRID[level]}`}>
+                  {row.items.map((item) => (
+                    <Tile key={item.id} item={item} level={level} named={named.has(item.id)} lang={lang} onOpen={openItem} />
+                  ))}
+                </div>
+              </section>
+            ) : (
+              <YearRow key={row.year} row={row} level={level} age={ageOf(row.year)} t={t} lang={lang} named={named} onOpen={openItem} onYear={zoomYear} />
+            ),
+          )}
+        </div>
+      </div>
+
+      {/* Where you are. */}
+      <div
+        aria-hidden={!where?.pill}
+        className={`glass pointer-events-none fixed left-1/2 top-[66px] z-20 -translate-x-1/2 rounded-full px-3.5 py-1.5 text-[13px] font-semibold shadow-[var(--shadow)] ring-1 ring-line/70 transition-opacity duration-200 ${
+          showTools && where?.pill ? "opacity-100" : "opacity-0"
+        }`}
+      >
+        {where?.label}
+      </div>
+
+      {/* The life rail. */}
+      <div
+        ref={railRef}
+        role="slider"
+        aria-label={t.time.rail}
+        aria-valuemin={from}
+        aria-valuemax={to}
+        aria-valuenow={where?.year ?? from}
+        aria-hidden={!showTools}
+        tabIndex={showTools ? 0 : -1}
+        onKeyDown={(e) => {
+          const now = where?.year ?? from;
+          if (e.key === "ArrowDown" || e.key === "PageDown") jump(Math.min(to, now + (e.key === "PageDown" ? 10 : 1)));
+          else if (e.key === "ArrowUp" || e.key === "PageUp") jump(Math.max(from, now - (e.key === "PageUp" ? 10 : 1)));
+          else return;
+          e.preventDefault();
+        }}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          const at = yearAt(e.clientY);
+          setDrag(at);
+          jump(at.year);
+        }}
+        onPointerMove={(e) => {
+          if (!drag) return;
+          const at = yearAt(e.clientY);
+          if (at.year !== drag.year) jump(at.year);
+          setDrag(at);
+        }}
+        onPointerUp={() => setDrag(null)}
+        onPointerCancel={() => setDrag(null)}
+        className={`fixed bottom-[124px] end-0 top-[84px] z-20 w-11 cursor-ns-resize touch-none select-none outline-none transition-opacity duration-300 min-[1120px]:bottom-10 md:w-16 ${
+          showTools ? "opacity-100" : "pointer-events-none opacity-0"
+        }`}
+      >
+        <span className="absolute inset-y-0 end-4 w-px bg-gradient-to-b from-line via-faint/50 to-glow md:end-6" />
+        {filled.map((year) => (
+          <span key={year} className="absolute end-[15px] h-[3px] w-[3px] -translate-y-1/2 rounded-full bg-ink/45 md:end-[23px]" style={{ top: `${share(year) * 100}%` }} />
+        ))}
+        {decades.map((decade) => (
+          <span key={decade} className="absolute end-6 -translate-y-1/2 text-[9.5px] font-medium tabular-nums text-faint md:end-9 md:text-[10.5px]" style={{ top: `${share(decade) * 100}%` }}>
+            {decade}
+          </span>
+        ))}
+        {died !== null && (
+          <span className="absolute end-[13px] h-2 w-2 -translate-y-1/2 rounded-full bg-glow shadow-[0_0_12px_3px_var(--glow)] md:end-[21px]" style={{ top: `${share(died) * 100}%` }} />
+        )}
+        {where && (
+          <span className="absolute end-2.5 h-[2px] w-3.5 -translate-y-1/2 rounded-full bg-ink transition-[top] duration-150 md:end-4" style={{ top: `${share(where.year) * 100}%` }} />
+        )}
+        {drag && (
+          <span
+            className="glass absolute end-12 -translate-y-1/2 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold shadow-[var(--shadow-lift)] ring-1 ring-line/70 md:end-16"
+            style={{ top: drag.top }}
+          >
+            <span className="tabular-nums">{drag.year}</span>
+            {ageOf(drag.year) !== null && <span className="font-medium text-soft"> · {t.timeline.age(ageOf(drag.year)!)}</span>}
+          </span>
+        )}
+      </div>
+
+      {/* The distances. */}
+      <div
+        className={`safe-bottom fixed bottom-[92px] left-1/2 z-30 -translate-x-1/2 transition-[opacity,transform] duration-300 min-[1120px]:bottom-6 ${
+          showTools ? "opacity-100" : "pointer-events-none translate-y-3 opacity-0"
+        }`}
+        aria-hidden={!showTools}
+      >
+        <div className="glass flex items-center gap-0.5 rounded-full p-1 shadow-[var(--shadow-lift)] ring-1 ring-line/70">
+          <button
+            type="button"
+            aria-label={t.time.zoomOut}
+            disabled={level === 0}
+            tabIndex={showTools ? 0 : -1}
+            onClick={() => zoomTo(level - 1, null)}
+            className="grid h-9 w-9 place-items-center rounded-full text-lg font-medium text-ink hover:bg-raised disabled:opacity-30"
+          >
+            −
+          </button>
+          {t.time.levels.map((name, index) => (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={level === index}
+              tabIndex={showTools ? 0 : -1}
+              onClick={() => zoomTo(index, null)}
+              className={`whitespace-nowrap rounded-full px-2.5 py-1.5 text-[13px] font-medium transition-colors md:px-3.5 ${
+                level === index ? "bg-ink text-paper" : "text-soft hover:text-ink"
+              }`}
+            >
+              {name}
+            </button>
+          ))}
+          <button
+            type="button"
+            aria-label={t.time.zoomIn}
+            disabled={level === 3}
+            tabIndex={showTools ? 0 : -1}
+            onClick={() => zoomTo(level + 1, null)}
+            className="grid h-9 w-9 place-items-center rounded-full text-lg font-medium text-ink hover:bg-raised disabled:opacity-30"
+          >
+            +
+          </button>
+        </div>
+      </div>
+
+      {current && (
+        <Sheet
+          item={current}
+          index={open!}
+          total={ordered.length}
+          age={ageOf(current.year)}
+          lang={lang}
+          t={t}
+          rtl={rtl}
+          fade={moved}
+          viewer={viewer}
+          onClose={close}
+          onMove={move}
+        />
+      )}
+    </section>
+  );
+}
+
+function YearRow({
+  row,
+  level,
+  age,
+  t,
+  lang,
+  named,
+  onOpen,
+  onYear,
+}: {
+  row: Extract<Row, { kind: "year" }>;
+  level: TimeLevel;
+  age: number | null;
+  t: Messages;
+  lang: Lang;
+  named: Set<string>;
+  onOpen: (id: string, from: HTMLElement | null) => void;
+  onYear: (year: number) => void;
+}) {
+  const when = age !== null ? `${row.year} · ${t.timeline.age(age)}` : String(row.year);
+  const tiles = (list: TimeItem[]) =>
+    list.map((item) => <Tile key={item.id} item={item} level={level} named={named.has(item.id)} lang={lang} onOpen={onOpen} />);
+
+  if (level === 0) {
+    return (
+      <div data-from={row.year} data-year={row.year} data-when={when} className="flex items-start gap-3 py-[2px]">
+        <button
+          type="button"
+          data-anchor={`y-${row.year}`}
+          onClick={() => onYear(row.year)}
+          className="w-10 shrink-0 pt-[3px] text-start leading-none tabular-nums hover:text-glow md:w-12"
+        >
+          <span className="block text-[12px] font-semibold">{row.year}</span>
+          {age !== null && <span className="mt-0.5 block text-[10px] text-faint">{age}</span>}
+        </button>
+        <div className={`grid min-w-0 flex-1 ${GRID[0]}`}>{tiles(row.items)}</div>
+      </div>
+    );
+  }
+
+  return (
+    <section data-from={row.year} data-year={row.year} data-when={when} className="pt-10">
+      <button type="button" data-anchor={`y-${row.year}`} onClick={() => onYear(row.year)} disabled={level === 3} className="group mb-3 flex items-baseline gap-3 text-start">
+        <span className="font-display text-[44px] leading-none tabular-nums group-enabled:group-hover:text-glow md:text-6xl">{row.year}</span>
+        <span className="text-sm font-medium text-soft">{[age !== null ? t.timeline.age(age) : "", t.count.memories(row.items.length)].filter(Boolean).join(" · ")}</span>
+      </button>
+      {level === 1 ? (
+        <div className={`grid ${GRID[1]}`}>{tiles(row.items)}</div>
+      ) : level === 2 ? (
+        // One grid for the year, the month written on its first memory: months don't break the rows.
+        <div className={`grid ${GRID[2]}`}>
+          {row.months.flatMap(({ month, items }) =>
+            items.map((item, index) => (
+              <Tile
+                key={item.id}
+                item={item}
+                level={level}
+                named={named.has(item.id)}
+                lang={lang}
+                onOpen={onOpen}
+                chip={index === 0 ? (month !== null ? monthName(month, lang, "short") : "?") : undefined}
+              />
+            )),
+          )}
+        </div>
+      ) : (
+        row.months.map(({ month, items }) => (
+          <div
+            key={month ?? "none"}
+            data-year={row.year}
+            data-when={month !== null ? `${monthName(month, lang)} ${row.year}${age !== null ? ` · ${t.timeline.age(age)}` : ""}` : when}
+            className="mt-5 first-of-type:mt-2"
+          >
+            <h3 className="mb-2 text-sm font-semibold text-soft">{month !== null ? monthName(month, lang) : t.timeline.sometimeInYear(row.year)}</h3>
+            <div className={`grid ${GRID[level]}`}>{tiles(items)}</div>
+          </div>
+        ))
+      )}
+    </section>
+  );
+}
+
+function GapRow({ from, to, level, t }: { from: number; to: number; level: TimeLevel; t: Messages }) {
+  const range = from === to ? String(from) : `${from}–${to}`;
+  if (level === 0) {
+    return (
+      <div data-from={from} data-year={from} className="flex items-center gap-3 py-2">
+        <span data-anchor={`g-${from}`} dir="ltr" className="w-10 shrink-0 text-start text-[10px] tabular-nums text-faint md:w-12">
+          {from === to ? from : `${from}–${String(to).slice(2)}`}
+        </span>
+        <span className="h-0 flex-1 border-t border-dashed border-line" />
+      </div>
+    );
+  }
+  return (
+    <div data-from={from} data-year={from} className="mt-10 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-faint">
+      <span data-anchor={`g-${from}`} dir="ltr" className="font-medium tabular-nums">
+        {range}
+      </span>
+      <span className="h-0 min-w-8 flex-1 border-t border-dashed border-line" />
+      <span>{t.time.nothing}</span>
+      <Link href="/add" className="rounded-full bg-raised px-3 py-1 font-medium text-soft hover:text-ink">
+        {t.time.add}
+      </Link>
+    </div>
+  );
+}
+
+function Tile({
+  item,
+  level,
+  named,
+  lang,
+  onOpen,
+  chip,
+}: {
+  item: TimeItem;
+  level: TimeLevel;
+  named: boolean;
+  lang: Lang;
+  onOpen: (id: string, from: HTMLElement | null) => void;
+  /** The month, on the first memory of each month (months distance). */
+  chip?: string;
+}) {
+  const vt = named ? { viewTransitionName: vtName(item.id) } : undefined;
+  const label = item.title ?? item.text.slice(0, 80);
+  const open = (e: React.MouseEvent<HTMLElement>) => onOpen(item.id, e.currentTarget);
+
+  if (level < 3) {
+    if (item.kind === "story") {
+      return (
+        <button
+          type="button"
+          data-tid={item.id}
+          data-anchor={`t-${item.id}`}
+          onClick={open}
+          aria-label={label}
+          style={vt}
+          className={`${ROUND[level]} relative block aspect-square overflow-hidden bg-glow-soft text-start ring-1 ring-glow/30 ${level === 0 ? "" : "p-2 md:p-2.5"}`}
+        >
+          {level === 0 && <span className="absolute inset-0 m-auto h-[5px] w-[5px] rounded-full bg-glow" />}
+          {level > 0 && (
+            <>
+              {chip ? (
+                <span className="mb-1 block text-[10.5px] font-semibold text-ink">{chip}</span>
+              ) : (
+                <QuoteIcon size={level === 1 ? 11 : 14} className="mb-1 text-glow" />
+              )}
+              <span dir="auto" className={`block overflow-hidden text-ink/85 ${level === 1 ? "line-clamp-4 text-[10px] leading-[1.3] md:text-[11px]" : "line-clamp-5 text-[12px] leading-snug md:text-[13px]"}`}>
+                {item.title ?? item.text}
+              </span>
+            </>
+          )}
+        </button>
+      );
+    }
+    return (
+      <button
+        type="button"
+        data-tid={item.id}
+        data-anchor={`t-${item.id}`}
+        onClick={open}
+        aria-label={label}
+        style={vt}
+        className={`${ROUND[level]} relative block aspect-square overflow-hidden bg-print`}
+      >
+        {item.thumb && (
+          // Our own thumbnails (or a video's still): a plain img, no optimizer needed.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={item.thumb} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+        )}
+        {item.kind === "video" && level > 0 && (
+          <span className="absolute inset-0 m-auto grid h-7 w-7 place-items-center rounded-full bg-black/50 text-white">
+            <PlayIcon size={12} />
+          </span>
+        )}
+        {chip && (
+          <span className="absolute start-1.5 top-1.5 rounded-full bg-black/45 px-2 py-0.5 text-[10.5px] font-semibold text-white backdrop-blur-md">
+            {chip}
+          </span>
+        )}
+      </button>
+    );
+  }
+
+  const date = formatDate(item, lang);
+  const names = item.people.map((person) => person.name).join(", ");
+  const meta = (
+    <span className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-faint">
+      {date && <span className="text-soft">{date}</span>}
+      {names && <bdi className="truncate">{names}</bdi>}
+      {item.place && <bdi className="truncate">{item.place.name}</bdi>}
+      {item.comments > 0 && <CommentIcon size={13} />}
+    </span>
+  );
+
+  if (item.kind === "story") {
+    return (
+      <button
+        type="button"
+        data-tid={item.id}
+        data-anchor={`t-${item.id}`}
+        data-media
+        onClick={open}
+        style={vt}
+        className="block w-full rounded-[var(--radius)] bg-glow-soft p-5 text-start ring-1 ring-glow/25 transition-shadow hover:shadow-[var(--shadow-lift)]"
+      >
+        <QuoteIcon size={20} className="mb-3 text-glow" />
+        {item.title && <span dir="auto" className="mb-1.5 block text-lg font-semibold leading-snug tracking-tight">{item.title}</span>}
+        <span dir="auto" className="words line-clamp-[8] block text-[15px] text-ink/85">
+          {item.text}
+        </span>
+        {meta}
+      </button>
+    );
+  }
+
+  return (
+    <button type="button" data-tid={item.id} onClick={open} className="group block w-full text-start">
+      <span data-anchor={`t-${item.id}`} data-media style={{ ...vt, aspectRatio: String(item.ratio) }} className="relative block overflow-hidden rounded-[var(--radius)] bg-print">
+        {item.thumb && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={item.thumb} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]" />
+        )}
+        {item.kind === "video" && (
+          <span className="absolute inset-0 m-auto grid h-12 w-12 place-items-center rounded-full bg-black/50 text-white backdrop-blur-md">
+            <PlayIcon size={20} />
+          </span>
+        )}
+      </span>
+      {(item.title || item.text) && (
+        <span dir="auto" className="words mt-2.5 line-clamp-3 block text-[14.5px] leading-snug text-ink/90">
+          {item.title && <span className="font-semibold">{item.title}{item.text ? " · " : ""}</span>}
+          {item.text}
+        </span>
+      )}
+      {meta}
+    </button>
+  );
+}
+
+/** One memory over the canvas: the photo (or the words) large, and everything known about it. */
+function Sheet({
+  item,
+  index,
+  total,
+  age,
+  lang,
+  t,
+  rtl,
+  fade,
+  viewer,
+  onClose,
+  onMove,
+}: {
+  item: TimeItem;
+  index: number;
+  total: number;
+  age: number | null;
+  lang: Lang;
+  t: Messages;
+  rtl: boolean;
+  fade: boolean;
+  viewer: { id: string; name: string };
+  onClose: () => void;
+  onMove: (dir: 1 | -1) => void;
+}) {
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const date = formatDate(item, lang);
+  const story = item.kind === "story";
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => closeRef.current?.focus({ preventScroll: true }), []);
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label={item.title ?? date ?? t.time.open} className="fixed inset-0 z-50 flex flex-col bg-[#0b0b0c] md:flex-row">
+      <div
+        className="relative flex min-h-0 flex-1 items-center justify-center px-3 pb-3 pt-16 md:px-16 md:py-10"
+        style={{ touchAction: "pan-y" }}
+        onPointerDown={(e) => (start.current = { x: e.clientX, y: e.clientY })}
+        onPointerUp={(e) => {
+          const s = start.current;
+          start.current = null;
+          if (!s) return;
+          const dx = e.clientX - s.x;
+          if (Math.abs(dx) > 50 && Math.abs(e.clientY - s.y) < 80) onMove(dx < 0 !== rtl ? 1 : -1);
+        }}
+      >
+        {story ? (
+          <div key={item.id} style={{ viewTransitionName: "open-media" }} className={`max-h-full w-full max-w-xl overflow-y-auto rounded-[22px] bg-glow-soft p-7 text-ink md:p-10 ${fade ? "time-fade" : ""}`}>
+            <QuoteIcon size={24} className="mb-4 text-glow" />
+            {item.title && <h2 dir="auto" className="mb-3 text-2xl font-semibold leading-snug tracking-tight">{item.title}</h2>}
+            <p dir="auto" className="words text-lg leading-relaxed">{item.text}</p>
+          </div>
+        ) : item.full ? (
+          <div key={item.id} className={`relative flex h-full w-full items-center justify-center ${fade ? "time-fade" : ""}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={item.full}
+              alt={item.title ?? item.text.slice(0, 120)}
+              style={{ viewTransitionName: "open-media", aspectRatio: String(item.ratio) }}
+              className="max-h-full max-w-full rounded-[14px] object-contain"
+            />
+            {item.kind === "video" && (
+              <Link
+                href={`/m/${item.memoryId}`}
+                aria-label={t.time.play}
+                className="absolute inset-0 m-auto grid h-16 w-16 place-items-center rounded-full bg-black/55 text-white backdrop-blur-md hover:bg-black/70"
+              >
+                <PlayIcon size={26} />
+              </Link>
+            )}
+          </div>
+        ) : (
+          <Link href={`/m/${item.memoryId}`} aria-label={t.time.play} className="grid h-20 w-20 place-items-center rounded-full bg-white/10 text-white">
+            <PlayIcon size={28} />
+          </Link>
+        )}
+
+        <button
+          ref={closeRef}
+          type="button"
+          onClick={onClose}
+          aria-label={t.common.close}
+          className="absolute start-3 top-3 grid h-11 w-11 place-items-center rounded-full bg-white/12 text-2xl leading-none text-white backdrop-blur-md hover:bg-white/20 md:start-5 md:top-5"
+        >
+          ×
+        </button>
+        <span className="absolute left-1/2 top-6 -translate-x-1/2 text-xs font-medium tabular-nums text-white/55" dir="ltr">
+          {index + 1} / {total}
+        </span>
+        <button
+          type="button"
+          onClick={() => onMove(-1)}
+          disabled={index === 0}
+          aria-label={t.time.prev}
+          className="absolute start-4 top-1/2 hidden h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20 disabled:opacity-0 md:grid"
+        >
+          <ChevronIcon dir="back" size={20} />
+        </button>
+        <button
+          type="button"
+          onClick={() => onMove(1)}
+          disabled={index === total - 1}
+          aria-label={t.time.next}
+          className="absolute end-4 top-1/2 hidden h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20 disabled:opacity-0 md:grid"
+        >
+          <ChevronIcon size={20} />
+        </button>
+      </div>
+
+      <aside className="max-h-[46dvh] shrink-0 overflow-y-auto rounded-t-[24px] bg-card px-5 pb-8 pt-5 text-ink md:max-h-none md:w-[400px] md:rounded-none md:px-8 md:pt-10">
+        <p className="text-sm font-medium text-soft">{[date, age !== null ? t.timeline.age(age) : null].filter(Boolean).join(" · ")}</p>
+        {!story && item.title && <h2 dir="auto" className="mt-1.5 text-2xl font-semibold leading-snug tracking-tight">{item.title}</h2>}
+        {!story && item.text && <p dir="auto" className="words mt-3 text-[15.5px] leading-relaxed text-ink/90">{item.text}</p>}
+        {item.people.length > 0 && (
+          <div className="mt-5 flex flex-wrap gap-1.5">
+            {item.people.map((person) => (
+              <Link key={person.id} href={`/people/${person.id}`} className="rounded-full bg-raised px-3 py-1.5 text-sm font-medium hover:bg-line">
+                <bdi>{person.name}</bdi>
+              </Link>
+            ))}
+          </div>
+        )}
+        {item.place && (
+          <a href={item.place.maps} target="_blank" rel="noopener noreferrer" className="mt-4 flex items-center gap-2 text-sm">
+            <PlaceIcon size={16} className="text-soft" />
+            <bdi className="font-medium">{item.place.name}</bdi>
+            <span className="text-soft underline underline-offset-2">{t.time.maps}</span>
+          </a>
+        )}
+        {item.author && (
+          <div className="mt-4 flex items-center gap-2.5 text-sm text-soft">
+            <Avatar name={item.author.name} src={item.author.face} size={28} />
+            <span>{t.time.by(item.author.name)}</span>
+          </div>
+        )}
+        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
+          {item.sim ? null : (
+            <HeartButton key={item.memoryId} memoryId={item.memoryId} viewer={viewer} hearts={item.hearts} labels={{ heart: t.memory.heart, remove: t.memory.removeHeart }} />
+          )}
+          <Link href={`/m/${item.memoryId}`} className="inline-flex items-center gap-1.5 text-sm text-soft hover:text-ink">
+            <CommentIcon size={16} />
+            {item.comments}
+          </Link>
+        </div>
+        <Link href={`/m/${item.memoryId}`} className="btn-primary mt-6 inline-flex rounded-full px-5 py-2.5 text-[15px] font-medium">
+          {t.time.open}
+        </Link>
+        {item.sim && <p className="mt-3 text-xs text-faint">{t.time.simNote}</p>}
+      </aside>
+    </div>
+  );
+}

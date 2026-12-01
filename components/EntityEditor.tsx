@@ -3,9 +3,9 @@
 import { useState, useTransition } from "react";
 import { deletePerson, deletePlace, updatePerson, updatePlace } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
-import { MESSAGES } from "@/lib/i18n/messages";
+import { LANGS, MESSAGES } from "@/lib/i18n/messages";
 
-type Value = { id: string; name: string; relation?: string | null; about: string | null };
+type Value = { id: string; name: string; names?: Partial<Record<Lang, string>>; relation?: string | null; about: string | null };
 
 /** Editing a person or a place, folded away until needed. */
 export function EntityEditor({
@@ -21,6 +21,9 @@ export function EntityEditor({
 }) {
   const t = MESSAGES[lang];
   const [name, setName] = useState(value.name);
+  // Sent only when changed here, so a renamed person or place gets fresh names from the AI.
+  const [names, setNames] = useState<Partial<Record<Lang, string>>>(value.names ?? {});
+  const [namesEdited, setNamesEdited] = useState(false);
   const [relation, setRelation] = useState(value.relation ?? "");
   const [about, setAbout] = useState(value.about ?? "");
   const [saved, setSaved] = useState(false);
@@ -36,14 +39,39 @@ export function EntityEditor({
           start(async () => {
             const result =
               kind === "person"
-                ? await updatePerson({ id: value.id, name, relation, about })
-                : await updatePlace({ id: value.id, name, about });
+                ? await updatePerson({ id: value.id, name, relation, about, names: namesEdited ? names : undefined })
+                : await updatePlace({ id: value.id, name, about, names: namesEdited ? names : undefined });
             setSaved(result.ok);
           });
         }}
         className="mt-4 space-y-3"
       >
-        <input value={name} onChange={(event) => setName(event.target.value)} maxLength={120} className="field" aria-label={t.people.name} />
+        <input dir="auto" value={name} onChange={(event) => setName(event.target.value)} maxLength={120} className="field" aria-label={t.people.name} />
+        <fieldset className="rounded-xl bg-raised/60 p-3">
+          <legend className="sr-only">{t.common.namesTitle}</legend>
+          <p className="text-xs font-medium text-soft" aria-hidden="true">
+            {t.common.namesTitle}
+          </p>
+          <p className="mt-0.5 text-xs text-faint">{t.common.namesHelp}</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+            {LANGS.map((code) => (
+              <label key={code} className="block text-xs text-faint">
+                {MESSAGES[code].langName}
+                <input
+                  dir={code === "he" ? "rtl" : "ltr"}
+                  lang={code}
+                  value={names[code] ?? ""}
+                  onChange={(event) => {
+                    setNames({ ...names, [code]: event.target.value });
+                    setNamesEdited(true);
+                  }}
+                  maxLength={120}
+                  className="field mt-1 py-2 text-sm"
+                />
+              </label>
+            ))}
+          </div>
+        </fieldset>
         {kind === "person" && (
           <input
             value={relation}

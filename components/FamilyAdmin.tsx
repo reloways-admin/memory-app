@@ -4,6 +4,9 @@ import { useState, useTransition } from "react";
 import { inviteMember, newInviteLink, setBlocked, updateSettings } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { LANGS, MESSAGES } from "@/lib/i18n/messages";
+import Link from "next/link";
+import { Avatar } from "./Avatar";
+import { RelationPicker } from "./RelationPicker";
 
 type Row = {
   id: string;
@@ -12,6 +15,10 @@ type Row = {
   revoked: boolean;
   lastSeen: string | null;
   devices: number;
+  face: string | null;
+  /** Their card on the People page and who they are there (in the reader's language), if any. */
+  personId: string | null;
+  relation: string | null;
 };
 
 type SettingsForm = {
@@ -61,22 +68,28 @@ function LinkBox({ token, name, lang }: { token: string; name: string; lang: Lan
   );
 }
 
+/** The management page's two forms, one per tab: who comes in ("members"), and who this place is for ("settings"). */
 export function FamilyAdmin({
   lang,
   viewer,
   members,
   settings,
+  who,
+  show,
 }: {
   lang: Lang;
   viewer: { id: string; role: "owner" | "admin" | "member" };
   members: Row[];
   settings: SettingsForm;
+  who: string;
+  show: "members" | "settings";
 }) {
   const t = MESSAGES[lang];
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [note, setNote] = useState<string | null>(null);
   const [role, setRole] = useState<"member" | "admin">("member");
+  const [relation, setRelation] = useState("");
   const [links, setLinks] = useState<Record<string, string>>({});
   const [form, setForm] = useState(settings);
   const [saved, setSaved] = useState(false);
@@ -88,21 +101,34 @@ export function FamilyAdmin({
 
   return (
     <div className="mt-8 space-y-12">
+      {show === "members" && (
       <section>
         <h2 className="text-lg font-medium">{t.family.members}</h2>
         <p className="mb-5 text-sm text-soft">{t.family.membersHelp}</p>
         <ul className="divide-y divide-line rounded-2xl border border-line bg-card">
           {members.map((row) => (
             <li key={row.id} className="p-4">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                <span className={`font-display text-lg ${row.revoked ? "text-faint line-through" : ""}`}>{row.name}</span>
-                <span className="text-xs text-soft">{t.family.roles[row.role]}</span>
-                <span className="text-xs text-faint">
-                  {row.lastSeen ? `${t.family.lastSeen}: ${when.format(new Date(row.lastSeen))}` : t.family.never}
-                  {row.devices > 0 ? ` · ${t.family.devices(row.devices)}` : ""}
-                </span>
+              <div className="flex items-start gap-3">
+                <Avatar name={row.name} src={row.face} size={44} className={row.revoked ? "opacity-40" : ""} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-baseline gap-x-2.5">
+                    <bdi className={`font-display text-lg ${row.revoked ? "text-faint line-through" : ""}`}>{row.name}</bdi>
+                    {row.relation && row.personId ? (
+                      <Link href={`/people/${row.personId}`} dir="auto" className="text-sm text-soft hover:text-ink">
+                        {row.relation}
+                      </Link>
+                    ) : (
+                      <span className="text-sm text-faint">{t.family.noRelation}</span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-xs text-faint">
+                    {t.family.access}: {t.family.roles[row.role]} ·{" "}
+                    {row.lastSeen ? `${t.family.lastSeen}: ${when.format(new Date(row.lastSeen))}` : t.family.never}
+                    {row.devices > 0 ? ` · ${t.family.devices(row.devices)}` : ""}
+                  </p>
+                </div>
                 {canManage(row) && (
-                  <span className="ms-auto flex gap-3 text-sm">
+                  <span className="flex shrink-0 flex-col items-end gap-1 text-sm sm:flex-row sm:gap-3">
                     {!row.revoked && (
                       <button
                         type="button"
@@ -141,7 +167,7 @@ export function FamilyAdmin({
             event.preventDefault();
             start(async () => {
               setNote(null);
-              const result = await inviteMember(name, role, email);
+              const result = await inviteMember(name, role, email, relation);
               if (!result) return;
               if ("error" in result) {
                 setNote(result.error === "taken" ? t.me.emailTaken : t.signin.invalidEmail);
@@ -151,39 +177,58 @@ export function FamilyAdmin({
               if (result.emailed) setNote(t.family.emailed);
               setName("");
               setEmail("");
+              setRelation("");
             });
           }}
-          className="mt-5 flex flex-wrap gap-2"
+          className="mt-6 space-y-5 rounded-[22px] bg-card p-5 ring-1 ring-line md:p-6"
         >
-          <input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder={t.family.name}
-            maxLength={80}
-            className="field min-w-40 flex-1"
-          />
-          <input
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder={t.family.email}
-            type="email"
-            dir="ltr"
-            maxLength={200}
-            className="field min-w-48 flex-1"
-          />
+          <h3 className="text-lg font-semibold tracking-tight">{t.family.invite}</h3>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <input
+              dir="auto"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder={t.family.name}
+              aria-label={t.family.name}
+              maxLength={80}
+              className="field"
+            />
+            <input
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder={t.family.email}
+              aria-label={t.family.email}
+              type="email"
+              dir="ltr"
+              maxLength={200}
+              className="field"
+            />
+          </div>
+          <div>
+            <p className="text-sm font-medium">{t.family.relationLabel(who)}</p>
+            <p className="mb-3 mt-0.5 text-xs text-faint">{t.family.relationHelp}</p>
+            <RelationPicker lang={lang} value={relation} onChange={setRelation} label={t.family.relationLabel(who)} />
+          </div>
           {viewer.role === "owner" && (
-            <select value={role} onChange={(event) => setRole(event.target.value as "member" | "admin")} className="field w-auto">
-              <option value="member">{t.family.roles.member}</option>
-              <option value="admin">{t.family.roles.admin}</option>
-            </select>
+            <label className="block max-w-xs">
+              <span className="mb-1 block text-sm text-soft">{t.family.access}</span>
+              <select value={role} onChange={(event) => setRole(event.target.value as "member" | "admin")} className="field">
+                <option value="member">{t.family.roles.member}</option>
+                <option value="admin">{t.family.roles.admin}</option>
+              </select>
+            </label>
           )}
-          <button type="submit" disabled={pending || !name.trim()} className="btn-primary rounded-full px-5 py-2 font-medium disabled:opacity-50">
-            {t.family.invite}
-          </button>
-          {note && <p className="w-full text-sm text-soft">{note}</p>}
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="submit" disabled={pending || !name.trim()} className="btn-primary rounded-full px-6 py-2.5 font-medium disabled:opacity-50">
+              {t.family.invite}
+            </button>
+            {note && <p className="text-sm text-soft">{note}</p>}
+          </div>
         </form>
       </section>
+      )}
 
+      {show === "settings" && (
       <section>
         <h2 className="mb-5 text-lg font-medium">{t.family.settings}</h2>
         <form
@@ -249,6 +294,7 @@ export function FamilyAdmin({
           </div>
         </form>
       </section>
+      )}
     </div>
   );
 }
