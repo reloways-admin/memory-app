@@ -1,6 +1,6 @@
 import { asc, count, eq, sql } from "drizzle-orm";
 import { requireAdmin } from "@/lib/auth";
-import { aiCalls, members, memories, people, sessions } from "@/lib/db/schema";
+import { aiCalls, faceScans, faces, members, memories, people, sessions } from "@/lib/db/schema";
 import type { Db } from "@/lib/db/client";
 import type { Lang } from "@/lib/dates";
 import { mediaUrl, pageContext } from "@/lib/page";
@@ -23,6 +23,7 @@ import { pendingRequests } from "@/lib/wall";
 import { TitleRow } from "@/components/BackButton";
 import { PageTabs } from "@/components/PageTabs";
 import { UpdateNotice } from "@/components/UpdateNotice";
+import { FacesSettings } from "@/components/faces/FacesSettings";
 import { APP_VERSION } from "@/lib/updates";
 import { Suspense } from "react";
 
@@ -136,9 +137,13 @@ export default async function FamilyPage({ searchParams }: PageProps<"/family">)
       </>
     );
   } else {
-    const [cost, storage] = await Promise.all([
+    const [cost, storage, [scannedPhotos], [foundFaces], [namedFaces], optedOut] = await Promise.all([
       db.select({ usd: sql<number>`coalesce(sum(${aiCalls.costUsd}), 0)`, n: count() }).from(aiCalls),
       db.select({ bytes: sql<number>`coalesce(sum(${memories.bytes}), 0)` }).from(memories),
+      db.select({ n: count() }).from(faceScans),
+      db.select({ n: count() }).from(faces),
+      db.select({ n: count(faces.personId) }).from(faces),
+      db.select({ name: people.name }).from(people).where(eq(people.faceOptOut, true)),
     ]);
     const provider = await activeProvider(db);
     content = (
@@ -152,6 +157,12 @@ export default async function FamilyPage({ searchParams }: PageProps<"/family">)
         ) : (
           <p>{t.family.aiOff}</p>
         )}
+        <FacesSettings
+          lang={lang}
+          on={settings.facesOn}
+          stats={{ photos: Number(scannedPhotos?.n ?? 0), faces: Number(foundFaces?.n ?? 0), named: Number(namedFaces?.n ?? 0) }}
+          optedOut={optedOut.map((row) => row.name)}
+        />
         <h2 className="pt-6 text-lg font-medium text-ink">{t.family.storage}</h2>
         <p>{t.family.storageUsed((Number(storage[0]?.bytes ?? 0) / 1_000_000).toFixed(1))}</p>
         <h2 className="pt-6 text-lg font-medium text-ink">{t.family.update.version}</h2>

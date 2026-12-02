@@ -55,6 +55,11 @@ export const settings = pgTable("settings", {
   newsOn: boolean("news_on").notNull().default(false),
   /** When it last went out (or found nothing new), so it goes at most once a week. */
   newsSentAt: timestamp("news_sent_at", { withTimezone: true }),
+  /**
+   * Finding people in the photos by their faces (lib/faces.ts): off until an admin turns it on.
+   * Turning it off deletes every face pattern kept.
+   */
+  facesOn: boolean("faces_on").notNull().default(false),
   /** Show "Set up by <owner>" on the door page (chosen on setup). */
   founderPublic: boolean("founder_public").notNull().default(true),
   /** The owner hid the "First steps" list on the home page. */
@@ -136,6 +141,8 @@ export const people = pgTable("people", {
   names: jsonb("names").$type<Partial<Record<"he" | "de" | "en", string>>>().notNull().default({}),
   relation: text("relation"),
   about: text("about"),
+  /** "Don't find me by my face": their face is left out, and what was learned of it deleted. */
+  faceOptOut: boolean("face_opt_out").notNull().default(false),
   createdBy: text("created_by").references(() => members.id, { onDelete: "set null" }),
   createdAt: createdAt(),
 });
@@ -514,6 +521,52 @@ export const peopleNotIn = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.memoryId, t.personId] })],
+);
+
+/**
+ * A face found on a photo (lib/faces.ts), by the browser of whoever looked: where it is on the
+ * photo (0 to 1 of its width and height) and its pattern (128 numbers), which is never shown and
+ * never leaves this place. `personId` once a member said who it is.
+ */
+export const faces = pgTable(
+  "faces",
+  {
+    id: text("id").primaryKey(),
+    memoryId: text("memory_id")
+      .notNull()
+      .references(() => memories.id, { onDelete: "cascade" }),
+    box: jsonb("box").$type<{ x: number; y: number; w: number; h: number }>().notNull(),
+    pattern: jsonb("pattern").$type<number[]>().notNull(),
+    score: doublePrecision("score"),
+    personId: text("person_id").references(() => people.id, { onDelete: "set null" }),
+    namedBy: text("named_by").references(() => members.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("faces_memory").on(t.memoryId), index("faces_person").on(t.personId)],
+);
+
+/** The photos already looked at for faces (also those with none), so each is looked at once. */
+export const faceScans = pgTable("face_scans", {
+  memoryId: text("memory_id")
+    .primaryKey()
+    .references(() => memories.id, { onDelete: "cascade" }),
+  faces: integer("faces").notNull(),
+  createdAt: createdAt(),
+});
+
+/** "Not them": a face a member said is not this person, so it isn't suggested for them again. */
+export const facesNot = pgTable(
+  "faces_not",
+  {
+    faceId: text("face_id")
+      .notNull()
+      .references(() => faces.id, { onDelete: "cascade" }),
+    personId: text("person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.faceId, t.personId] })],
 );
 
 export const comments = pgTable(

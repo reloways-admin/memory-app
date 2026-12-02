@@ -1,0 +1,400 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { answerFaces, faceSuggestions, nameFace, photosToScan, photosWithFaces, saveScans, scanProgress, setFaceOptOut, unnameFace, type FacePhoto, type FaceSuggestion } from "@/app/face-actions";
+import type { Lang } from "@/lib/dates";
+import { FACES_TO_LEARN, faceCrop } from "@/lib/faces";
+import { MESSAGES } from "@/lib/i18n/messages";
+import { CheckIcon } from "../Icons";
+
+/**
+ * Finding someone in the photos by their face (app/people/[id]/faces, lib/faces.ts): first the
+ * photos are looked at for faces here, on this device (once, for everyone); then a member taps
+ * their face on a few photos; then says yes or no to the faces that may be theirs.
+ */
+export function FaceFinder({
+  lang,
+  personId,
+  name,
+  on,
+  admin,
+  own,
+  optedOut,
+  progress: firstProgress,
+  named: firstNamed,
+}: {
+  lang: Lang;
+  personId: string;
+  name: string;
+  on: boolean;
+  admin: boolean;
+  own: boolean;
+  optedOut: boolean;
+  progress: { done: number; total: number };
+  named: number;
+}) {
+  const f = MESSAGES[lang].faces;
+  const [progress, setProgress] = useState(firstProgress);
+  const [named, setNamed] = useState(firstNamed);
+  const [out, setOut] = useState(optedOut);
+  const [pending, start] = useTransition();
+  const scanned = progress.done >= progress.total;
+  const step = !scanned ? "scan" : named < FACES_TO_LEARN ? "pick" : "ask";
+
+  if (!on) {
+    return (
+      <Note>
+        <p className="font-medium">{f.off}</p>
+        <p className="mt-1 text-sm text-soft">{admin ? f.offAdmin : f.offMember}</p>
+        {admin && (
+          <Link href="/family?tab=ai" className="btn-primary mt-4 inline-block rounded-full px-5 py-2.5 text-sm font-medium">
+            {f.turnOn}
+          </Link>
+        )}
+      </Note>
+    );
+  }
+
+  const optOut = (own || admin) && (
+    <div className="mt-10 border-t border-line pt-6">
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            if ((await setFaceOptOut(personId, !out)).ok) {
+              setOut(!out);
+              if (!out) setNamed(0);
+            }
+          })
+        }
+        className="rounded-full bg-card px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink/30 disabled:opacity-50"
+      >
+        {out ? f.optIn(name) : own ? f.optOutOwn : f.optOut(name)}
+      </button>
+      {!out && <p className="mt-2 max-w-prose text-xs text-faint">{f.optOutHelp}</p>}
+    </div>
+  );
+
+  if (out) {
+    return (
+      <>
+        <Note>
+          <p className="font-medium">{f.optedOut(name)}</p>
+        </Note>
+        {optOut}
+      </>
+    );
+  }
+
+  return (
+    <>
+      {step === "scan" && <Scan lang={lang} progress={progress} onProgress={setProgress} />}
+      {step === "pick" && <Pick lang={lang} personId={personId} name={name} named={named} onNamed={setNamed} />}
+      {step === "ask" && <Ask lang={lang} personId={personId} name={name} named={named} onNamed={setNamed} />}
+      <p className="mt-8 text-xs text-faint">{f.privacy}</p>
+      {optOut}
+    </>
+  );
+}
+
+function Note({ children }: { children: React.ReactNode }) {
+  return <div className="mt-6 max-w-xl rounded-[20px] bg-card p-5 ring-1 ring-line">{children}</div>;
+}
+
+/** Looking at every photo not looked at yet, a batch at a time, here on this device. */
+function Scan({ lang, progress, onProgress }: { lang: Lang; progress: { done: number; total: number }; onProgress: (progress: { done: number; total: number }) => void }) {
+  const f = MESSAGES[lang].faces;
+  const [state, setState] = useState<"idle" | "ready" | "running" | "failed">("idle");
+  const stop = useRef(false);
+
+  // Leaving the page while looking stops it: the browser asks first.
+  useEffect(() => {
+    if (state !== "running" && state !== "ready") return;
+    const ask = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [state]);
+
+  async function run() {
+    stop.current = false;
+    setState("ready");
+    try {
+      const { facesIn, faceApi } = await import("@/lib/face-browser");
+      await faceApi();
+      setState("running");
+      let done = progress.done;
+      while (!stop.current) {
+        const batch = await photosToScan(10);
+        if (!batch.ok) throw new Error("off");
+        if (!batch.items.length) break;
+        const found = [];
+        for (const photo of batch.items) {
+          // A photo that can't be opened counts as looked at, with no faces.
+          const faces = await facesIn(photo.src).catch(() => []);
+          found.push({ memoryId: photo.id, faces });
+          done++;
+          onProgress({ done: Math.min(done, progress.total), total: progress.total });
+          if (stop.current) break;
+        }
+        if (!(await saveScans(found)).ok) throw new Error("save");
+      }
+      const now = await scanProgress();
+      if (now.ok) onProgress({ done: now.done, total: now.total });
+      setState("idle");
+    } catch {
+      setState("failed");
+    }
+  }
+
+  const share = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
+  return (
+    <Note>
+      <h2 className="text-lg font-semibold">{f.scanTitle}</h2>
+      <p className="mt-1 text-sm text-soft">{f.scanHelp(progress.total)}</p>
+      {(state === "running" || progress.done > 0) && (
+        <div className="mt-4">
+          <div className="flex justify-between text-sm">
+            <span>{f.scanning(progress.done, progress.total)}</span>
+            <span className="tabular-nums text-soft">{share}%</span>
+          </div>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-raised">
+            <div className="h-full rounded-full bg-glow transition-[width]" style={{ width: `${share}%` }} />
+          </div>
+        </div>
+      )}
+      {state === "failed" && <p className="mt-3 text-sm text-red-600">{f.scanFailed}</p>}
+      <div className="mt-5 flex gap-2">
+        {state === "running" || state === "ready" ? (
+          <button type="button" onClick={() => (stop.current = true)} className="rounded-full bg-card px-5 py-2.5 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
+            {state === "ready" ? f.getReady : f.scanStop}
+          </button>
+        ) : (
+          <button type="button" onClick={() => void run()} className="btn-primary rounded-full px-5 py-2.5 text-sm font-medium">
+            {f.scanStart}
+          </button>
+        )}
+      </div>
+    </Note>
+  );
+}
+
+/** Step 1: their face on a few photos, tapped by hand. */
+function Pick({ lang, personId, name, named, onNamed }: { lang: Lang; personId: string; name: string; named: number; onNamed: (n: number) => void }) {
+  const f = MESSAGES[lang].faces;
+  const [photos, setPhotos] = useState<FacePhoto[] | null>(null);
+  const [page, setPage] = useState(0);
+  const [at, setAt] = useState(0);
+  const [last, setLast] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  useEffect(() => {
+    let live = true;
+    void photosWithFaces(personId, page).then((result) => {
+      if (live) {
+        setPhotos(result.items);
+        setAt(0);
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [personId, page]);
+
+  const photo = photos?.[at];
+  const next = () => (photos && at + 1 < photos.length ? setAt(at + 1) : setPage(page + 1));
+
+  return (
+    <section className="mt-6 max-w-2xl">
+      <p className="text-xs font-semibold tracking-[0.18em] text-glow uppercase rtl:tracking-normal">{f.step1}</p>
+      <h2 className="mt-1 text-2xl font-semibold">{f.pickTitle(name)}</h2>
+      <p className="mt-1 text-soft">{f.pickHelp(FACES_TO_LEARN)}</p>
+      {photos === null ? (
+        <p className="mt-6 text-soft">{f.getReady}</p>
+      ) : !photo ? (
+        <Note>
+          <p>{f.noPhotos}</p>
+        </Note>
+      ) : (
+        <div className="mt-5 flex justify-center overflow-hidden rounded-[18px] bg-print">
+          <div className="relative w-fit">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={photo.src} alt="" className="block h-auto max-h-[70vh] w-auto max-w-full" />
+          {photo.faces.map((face) => {
+            const theirs = face.personId === personId;
+            const other = face.personId && !theirs;
+            return (
+              <button
+                key={face.id}
+                type="button"
+                disabled={pending || !!other || theirs}
+                aria-label={other ? (face.name ?? "") : name}
+                onClick={() =>
+                  start(async () => {
+                    const result = await nameFace(face.id, personId);
+                    if (result.ok) {
+                      setLast(face.id);
+                      onNamed(result.named);
+                      next();
+                    }
+                  })
+                }
+                className={`absolute rounded-[10px] border-2 outline outline-1 outline-black/30 transition ${theirs ? "border-[3px] border-glow" : other ? "border-white/50" : "border-white hover:border-[3px] hover:border-glow focus-visible:border-[3px] focus-visible:border-glow"}`}
+                style={{ left: `${face.box.x * 100}%`, top: `${face.box.y * 100}%`, width: `${face.box.w * 100}%`, height: `${face.box.h * 100}%` }}
+              >
+                {other && <span className="absolute -top-6 start-0 whitespace-nowrap rounded-full bg-black/60 px-2 py-0.5 text-xs text-white">{face.name}</span>}
+              </button>
+            );
+          })}
+          </div>
+        </div>
+      )}
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <span className="text-sm font-medium">{f.chosen}</span>
+        <span className="flex gap-1.5">
+          {Array.from({ length: FACES_TO_LEARN }, (_, i) => (
+            <span key={i} className={`grid h-7 w-7 place-items-center rounded-full ${i < named ? "bg-glow text-ink" : "border-2 border-dashed border-faint"}`}>
+              {i < named && <CheckIcon size={14} />}
+            </span>
+          ))}
+        </span>
+        <span className="text-sm text-soft">{f.of(Math.min(named, FACES_TO_LEARN), FACES_TO_LEARN)}</span>
+        {last && (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() =>
+              start(async () => {
+                if ((await unnameFace(last)).ok) {
+                  setLast(null);
+                  onNamed(Math.max(0, named - 1));
+                }
+              })
+            }
+            className="text-sm font-medium text-soft underline underline-offset-2 hover:text-ink"
+          >
+            {f.undo}
+          </button>
+        )}
+      </div>
+      <div className="mt-5 flex gap-2">
+        <button type="button" disabled={pending || !photo} onClick={next} className="rounded-full bg-card px-5 py-2.5 text-sm font-medium ring-1 ring-line hover:ring-ink/30 disabled:opacity-50">
+          {f.another}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** Step 2: yes or no to the faces that may be theirs, a batch at a time. */
+function Ask({ lang, personId, name, named, onNamed }: { lang: Lang; personId: string; name: string; named: number; onNamed: (n: number) => void }) {
+  const f = MESSAGES[lang].faces;
+  const [items, setItems] = useState<FaceSuggestion[] | null>(null);
+  const [answers, setAnswers] = useState<Record<string, "yes" | "no">>({});
+  const [note, setNote] = useState<string | null>(null);
+  const [round, setRound] = useState(0);
+  const [pending, start] = useTransition();
+  const day = (iso: string | null) => (iso ? new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`)) : "");
+
+  useEffect(() => {
+    let live = true;
+    void faceSuggestions(personId, 24).then((result) => {
+      if (live) {
+        setItems(result.items);
+        setAnswers({});
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [personId, round]);
+
+  const yes = Object.entries(answers).filter(([, answer]) => answer === "yes").map(([id]) => id);
+  const no = Object.entries(answers).filter(([, answer]) => answer === "no").map(([id]) => id);
+  const set = (id: string, answer: "yes" | "no") => setAnswers((now) => (now[id] === answer ? Object.fromEntries(Object.entries(now).filter(([key]) => key !== id)) : { ...now, [id]: answer }));
+
+  return (
+    <section className="mt-6">
+      <p className="text-xs font-semibold tracking-[0.18em] text-glow uppercase rtl:tracking-normal">{f.step2}</p>
+      <h2 className="mt-1 text-2xl font-semibold">{f.askTitle(name)}</h2>
+      {note && (
+        <p role="status" className="mt-4 rounded-[14px] bg-glow-soft px-4 py-3 text-sm font-medium">
+          {note}
+        </p>
+      )}
+      {items === null ? (
+        <p className="mt-6 text-soft">{f.getReady}</p>
+      ) : items.length === 0 ? (
+        <Note>
+          <p>{f.none(name)}</p>
+        </Note>
+      ) : (
+        <>
+          <p className="mt-1 text-soft">{f.askHelp(items.length)}</p>
+          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+            {items.map((item) => {
+              const crop = faceCrop(item.box, item.width, item.height);
+              const answer = answers[item.faceId];
+              return (
+                <div key={item.faceId} className={`rounded-[16px] bg-card p-2 ring-1 transition ${answer === "yes" ? "ring-2 ring-glow" : "ring-line"} ${answer === "no" ? "opacity-50" : ""}`}>
+                  <Link href={`/m/${item.memoryId}`} target="_blank" className="block">
+                    <span
+                      role="img"
+                      aria-label={day(item.day)}
+                      className="block aspect-square w-full rounded-[12px] bg-print bg-no-repeat"
+                      style={{ backgroundImage: `url(${item.src})`, backgroundSize: `${crop.size}% auto`, backgroundPosition: `${crop.x}% ${crop.y}%` }}
+                    />
+                  </Link>
+                  {item.day && <p className="mt-1.5 truncate px-1 text-xs text-faint">{day(item.day)}</p>}
+                  <div className="mt-1.5 flex gap-1.5">
+                    <button
+                      type="button"
+                      aria-pressed={answer === "yes"}
+                      onClick={() => set(item.faceId, "yes")}
+                      className={`flex flex-1 items-center justify-center gap-1 rounded-full py-1.5 text-sm font-medium ring-1 ring-line ${answer === "yes" ? "bg-glow text-ink ring-glow" : "bg-card"}`}
+                    >
+                      <CheckIcon size={14} /> {f.yes}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={answer === "no"}
+                      onClick={() => set(item.faceId, "no")}
+                      className={`flex flex-1 items-center justify-center gap-1 rounded-full py-1.5 text-sm font-medium ring-1 ring-line ${answer === "no" ? "bg-raised" : "bg-card"}`}
+                    >
+                      <span aria-hidden="true" className="text-base leading-none">×</span> {f.no}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="sticky bottom-24 z-10 mt-5 flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-card/95 p-3 shadow-[var(--shadow)] ring-1 ring-line backdrop-blur md:bottom-4">
+            <span className="max-w-md text-xs text-soft">{f.openNote}</span>
+            <button
+              type="button"
+              disabled={pending || (yes.length === 0 && no.length === 0)}
+              onClick={() =>
+                start(async () => {
+                  const result = await answerFaces(personId, yes, no);
+                  if (result.ok) {
+                    onNamed(result.named);
+                    setNote(f.saved(name, result.named));
+                    setRound(round + 1);
+                  }
+                })
+              }
+              className="btn-primary rounded-full px-6 py-3 font-medium disabled:opacity-50"
+            >
+              {f.save(name, yes.length)}
+            </button>
+          </div>
+        </>
+      )}
+      {!note && named > 0 && <p className="mt-4 text-sm text-soft">{f.saved(name, named)}</p>}
+    </section>
+  );
+}

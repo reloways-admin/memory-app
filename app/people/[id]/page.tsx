@@ -80,6 +80,11 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
           <Link href={`/people/${person.id}/find`} className="rounded-full bg-card px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
             {t.find.button(name)}
           </Link>
+          {(settings.facesOn || isAdmin(viewer)) && (
+            <Link href={`/people/${person.id}/faces`} className="rounded-full bg-card px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
+              {t.faces.button(name)}
+            </Link>
+          )}
           {cards.length > 0 && (
             <>
               <MakeShowButton

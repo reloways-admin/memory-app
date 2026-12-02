@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.5.7",
+      "date": "2026-12-02",
+      "notes": {
+        "he": [
+          "למצוא אנשים בתמונות לפי הפנים: נוגעים בפנים של מישהו ב־3 תמונות, ואז עונים כן או לא על התמונות שהאתר מציע. „כן” מוסיף אותו ל„מי בתמונה”.",
+          "הפנים נבדקות במכשיר שלך, נשמרות רק כאן ולא נשלחות לשום מקום. כבוי עד שמנהל מפעיל אותו ב„ניהול”."
+        ],
+        "de": [
+          "Menschen in den Fotos am Gesicht finden: das Gesicht auf 3 Fotos antippen, dann Ja oder Nein zu den vorgeschlagenen Fotos. Ein Ja setzt die Person unter „Wer ist dabei“.",
+          "Die Gesichter werden auf deinem Gerät angesehen, nur hier gespeichert und nirgendwohin geschickt. Aus, bis ein Admin es unter „Verwalten“ einschaltet."
+        ],
+        "en": [
+          "Finding people in the photos by their face: tap someone's face on 3 photos, then say yes or no to the photos suggested. A yes puts them in “Who's in it”.",
+          "Faces are looked at on your device, kept only here and sent nowhere. Off until an admin turns it on under Manage."
+        ]
+      }
+    },
+    {
       "version": "0.5.6",
       "date": "2026-12-02",
       "notes": {
