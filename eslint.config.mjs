@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Third-party files served as they are (public/vendor/*-LICENSE.txt).
+    "public/vendor/**",
   ]),
 ]);
 

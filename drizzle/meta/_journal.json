@@ -197,6 +197,62 @@
       "when": 1796153694067,
       "tag": "0027_event_kind",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796191693460,
+      "tag": "0028_recordings",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796193249644,
+      "tag": "0029_voice_inbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796195512315,
+      "tag": "0030_transcripts_and_moments",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796197379911,
+      "tag": "0031_chat_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796198897024,
+      "tag": "0032_chat_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796201975342,
+      "tag": "0033_holidays",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796205277082,
+      "tag": "0034_weekly_news",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796209021750,
+      "tag": "0035_people_not_in",
+      "breakpoints": true
     }
   ]
 }

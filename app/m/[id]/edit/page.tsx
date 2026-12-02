@@ -5,10 +5,11 @@ import { allPeopleAndPlaces, getMemory } from "@/lib/memories";
 import { mediaUrl, pageContext } from "@/lib/page";
 import { MemoryEditor } from "@/components/MemoryEditor";
 import { TitleRow } from "@/components/BackButton";
+import { nameFor } from "@/lib/names";
 
 export default async function EditMemoryPage({ params }: PageProps<"/m/[id]/edit">) {
   const { id } = await params;
-  const { db, viewer, lang, t } = await pageContext();
+  const { db, viewer, settings, lang, t } = await pageContext();
   const card = await getMemory(db, id);
   if (!card) notFound();
   if (card.authorId !== viewer.id && !isAdmin(viewer)) redirect(`/m/${id}`);
@@ -38,7 +39,9 @@ export default async function EditMemoryPage({ params }: PageProps<"/m/[id]/edit
           videoUrl: card.videoUrl,
           videoPath: card.videoPath,
           tags: card.tags,
+          ownVoice: card.ownVoice,
         }}
+        name={nameFor(settings, lang)}
         people={options.people}
         places={options.places}
         lang={lang}

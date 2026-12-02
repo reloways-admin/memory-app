@@ -30,7 +30,8 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "same-origin" },
           // A private place: keep it out of search engines.
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
-          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          // The microphone only for the site's own pages ("Record here", components/add/RecordingForm.tsx); never for anything embedded.
+          { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" },
         ],
       },
     ];

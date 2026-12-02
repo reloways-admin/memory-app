@@ -1,3 +1,5 @@
+import { mediaOf, type ChatMessage, type ChatRead, type ChatVoice } from "./whatsapp";
+
 /**
  * A Telegram chat export (Telegram Desktop → Export chat history, format "JSON"): its result.json
  * lists every message with its date, sender and text, and the path of the photo it carries.
@@ -86,9 +88,59 @@ export function readTelegramExport(json: string): ChatPhoto[] {
   return photos;
 }
 
+/**
+ * What a Telegram export keeps beside the photos and videos that were sent: small previews of
+ * videos and files, pictures of shared links, stickers, profile pictures (also as photos/author_…),
+ * and the page's own icons.
+ * None of these is a memory.
+ */
+export function isTelegramExtra(relative: string): boolean {
+  return /(^|\/)(thumbs|webpage_thumbs|stickers|profile_pictures|images|css|js)\//i.test(relative) || /_thumb\.(jpe?g|png|webp)$/i.test(relative) || /(^|\/)(author_\d+|avatar)\.(jpe?g|png)$/i.test(relative);
+}
+
 /** The export path of a file the browser gave us (with or without the export's own folder). */
 export function exportPath(relative: string): string {
   const parts = relative.split("/").filter(Boolean);
-  const i = parts.findIndex((part) => part === "photos" || part === "files");
+  const i = parts.findIndex((part) => ["photos", "files", "voice_messages", "video_files", "round_video_messages"].includes(part));
   return i >= 0 ? parts.slice(i).join("/") : parts.join("/");
+}
+
+/**
+ * The voice messages in a Telegram export's result.json ("Voice messages" ticked when exporting),
+ * with who sent them and when, and the chat's name and span. Never throws.
+ */
+export function readTelegramVoices(json: string): ChatRead {
+  let data: unknown;
+  try {
+    data = JSON.parse(json);
+  } catch {
+    return { app: "telegram", name: null, messages: 0, first: null, last: null, voices: [], all: [] };
+  }
+  const all = messagesOf(data).filter((message) => message?.type === "message" && validDate(message.date));
+  const name = data && typeof data === "object" && typeof (data as { name?: unknown }).name === "string" ? ((data as { name: string }).name.slice(0, 80) || null) : null;
+  const voices: ChatVoice[] = [];
+  for (const message of all as (Message & { media_type?: unknown })[]) {
+    if (message.media_type !== "voice_message" && message.media_type !== "audio_file") continue;
+    const file = typeof message.file === "string" && !message.file.startsWith("(") ? message.file : null;
+    if (!file) continue;
+    voices.push({ file, from: (typeof message.from === "string" ? message.from : "").slice(0, 80), sentAt: message.date as string });
+  }
+  const days = all.map((message) => (message.date as string).slice(0, 10)).sort();
+  const messages: ChatMessage[] = (all as (Message & { media_type?: unknown })[]).map((message, i) => {
+    const file =
+      typeof message.photo === "string" && !message.photo.startsWith("(")
+        ? message.photo
+        : typeof message.file === "string" && !message.file.startsWith("(") && message.media_type !== "sticker" && message.media_type !== "animation"
+          ? message.file
+          : null;
+    return {
+      i,
+      from: (typeof message.from === "string" ? message.from : "").slice(0, 80),
+      at: message.date as string,
+      text: textOf(message.text).trim(),
+      file,
+      media: file ? (typeof message.photo === "string" ? "photo" : message.media_type === "voice_message" ? "voice" : mediaOf(file)) : null,
+    };
+  });
+  return { app: "telegram", name, messages: all.length, first: days[0] ?? null, last: days[days.length - 1] ?? null, voices, all: messages };
 }

@@ -181,3 +181,43 @@ export const WhatsAppIcon = (p: Props) => (
     <path d="M9.2 8.6c.3-.5.8-.5 1-.1l.6 1.3c.1.3 0 .6-.2.8l-.4.4c.5 1.1 1.4 2 2.5 2.5l.4-.4c.2-.2.5-.3.8-.2l1.3.6c.4.2.4.7-.1 1-.6.5-1.4.7-2.2.4a6.6 6.6 0 0 1-3.9-3.9c-.3-.8-.1-1.6.2-2.4Z" />
   </Svg>
 );
+
+export const PauseIcon = (p: Props) => (
+  <Svg {...p}>
+    <rect x="7" y="5.5" width="3.4" height="13" rx="1" fill="currentColor" stroke="none" />
+    <rect x="13.6" y="5.5" width="3.4" height="13" rx="1" fill="currentColor" stroke="none" />
+  </Svg>
+);
+
+export const MicIcon = (p: Props) => (
+  <Svg {...p}>
+    <rect x="9" y="3" width="6" height="11" rx="3" />
+    <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />
+  </Svg>
+);
+
+export const StopIcon = (p: Props) => (
+  <Svg {...p}>
+    <rect x="6.5" y="6.5" width="11" height="11" rx="2" />
+  </Svg>
+);
+
+export const RedoIcon = (p: Props) => (
+  <Svg {...p}>
+    <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" />
+    <path d="M4 4v4h4" />
+  </Svg>
+);
+
+export const CheckIcon = (p: Props) => (
+  <Svg {...p}>
+    <path d="m5 12.5 4.5 4.5L19 7.5" />
+  </Svg>
+);
+
+/** A recording: three bars of a waveform (the nav and the timeline's furthest distance). */
+export const VoiceIcon = (p: Props) => (
+  <Svg {...p}>
+    <path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" />
+  </Svg>
+);

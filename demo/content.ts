@@ -1,6 +1,7 @@
 /**
  * The demo place: a made-up person, Ruth Adler (1938–2021), with memories written by a made-up
- * family. Nothing here is about a real person; the pictures are drawn by demo/make_photos.py.
+ * family. Nothing here is about a real person; the pictures are drawn by demo/make_photos.py, and
+ * the recordings are soft tones made by demo/make_audio.py (never a made-up voice).
  * Most words are German (the demo's main language); a few are Hebrew or English, to show how
  * a family writes in its own languages and how the app translates.
  */
@@ -73,6 +74,15 @@ export const DEMO = {
       text: "Ein letzter Sommer auf dem Land. Sie hat jedem Traktor zugewinkt." },
     { id: "demom0000018", kind: "story", title: "Ihr Apfelkuchen", date: null, place: null, people: [], by: "demolena0001",
       text: "Mehl „nach Gefühl“, Butter „ordentlich“, Äpfel „so viele, wie da sind“. Wir haben es oft versucht. Er schmeckt nie ganz wie ihrer – aber fast." },
+    // Recordings: soft tones stand in for voices (demo/make_audio.py), the demo never makes up a voice.
+    { id: "demom0000019", kind: "audio", audio: "lied", own: true, title: "Ein Lied, schlecht gesungen – mit Absicht", date: "1987-12-24", place: "demoluebeck1", people: [], by: "demodaniel01",
+      text: "Weihnachten 1987, von der alten Kassette. Sie wusste genau, dass sie falsch singt, und hat extra laut gesungen." },
+    { id: "demom0000020", kind: "audio", audio: "geburtstag", own: true, title: "Geburtstagsgruß für Lena", date: "2019-08-12", place: null, people: ["demolenap001"], by: "demolena0001",
+      text: "Eine Sprachnachricht zu meinem Geburtstag. Ich höre sie jedes Jahr am 12. August." },
+    { id: "demom0000021", kind: "audio", audio: "mailbox", own: true, title: "Auf der Mailbox, Sonntag um zehn", date: "2014-03-09", place: null, people: [], by: "demolena0001",
+      text: "„Ruf zurück, wenn du Zeit hast. Kein Stress.“ Jeden Sonntag." },
+    { id: "demom0000022", kind: "audio", audio: "apfelkuchen", own: false, title: "Daniel erzählt von ihrem Apfelkuchen", date: "2022-05-11", place: "demoluebeck1", people: ["demodanielp1"], by: "demodaniel01",
+      text: "Aufgenommen am Küchentisch, ein halbes Jahr danach." },
   ],
   comments: [
     { memory: "demom0000004", by: "demolena0001", text: "Ich habe dieses Foto noch nie gesehen. Sie sieht so glücklich aus." },

@@ -45,6 +45,7 @@ export function Shell({
               {t.nav.timeline}
             </NavLink>
             <NavLink href="/wall">{t.nav.wall}</NavLink>
+            <NavLink href="/voice">{t.nav.voice}</NavLink>
             <NavLink href="/people">{t.nav.people}</NavLink>
             <NavLink href="/places">{t.nav.places}</NavLink>
             <NavLink href="/shows">{t.nav.shows}</NavLink>
@@ -69,6 +70,7 @@ export function Shell({
                 review: t.import.reviewTitle,
                 places: t.nav.places,
                 shows: t.nav.shows,
+                voice: t.nav.voice,
                 signOut: t.nav.signOut,
                 pending: pendingRequests > 0 ? t.requests.pending(pendingRequests) : "",
               }}

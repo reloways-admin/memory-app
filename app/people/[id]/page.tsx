@@ -77,6 +77,9 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
             canEditRole={isAdmin(viewer) || own}
             value={{ id: person.id, name: person.name, names: person.names, relation: person.relation, about: person.about }}
           />
+          <Link href={`/people/${person.id}/find`} className="rounded-full bg-card px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
+            {t.find.button(name)}
+          </Link>
           {cards.length > 0 && (
             <>
               <MakeShowButton

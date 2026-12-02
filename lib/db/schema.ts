@@ -1,3 +1,4 @@
+import type { ThreadItem } from "../thread";
 import {
   type AnyPgColumn,
   boolean,
@@ -45,6 +46,15 @@ export const settings = pgTable("settings", {
   defaultLang: text("default_lang").notNull().default("en"),
   /** Who runs the optional AI: "claude" or "openai" (lib/ai/provider.ts). Null: whichever key is set. */
   aiProvider: text("ai_provider"),
+  /**
+   * Which holidays the family keeps (lib/holidays.ts): "christian", "jewish", "muslim". Null until
+   * an admin chooses: the German and Christian ones.
+   */
+  holidaySets: jsonb("holiday_sets").$type<string[]>(),
+  /** The weekly email with what's new goes out (lib/news.ts): off until an admin turns it on. */
+  newsOn: boolean("news_on").notNull().default(false),
+  /** When it last went out (or found nothing new), so it goes at most once a week. */
+  newsSentAt: timestamp("news_sent_at", { withTimezone: true }),
   /** Show "Set up by <owner>" on the door page (chosen on setup). */
   founderPublic: boolean("founder_public").notNull().default(true),
   /** The owner hid the "First steps" list on the home page. */
@@ -82,6 +92,10 @@ export const members = pgTable("members", {
     .references((): AnyPgColumn => people.id, { onDelete: "set null" }),
   /** When the member answered (or put off) "How do you know …?" at their first visit. */
   relationAskedAt: timestamp("relation_asked_at", { withTimezone: true }),
+  /** The weekly email with what's new (lib/news.ts): on until the member turns it off. */
+  newsEmail: boolean("news_email").notNull().default(true),
+  /** The member's own link to turn that email off without signing in (/news/off/<token>). */
+  newsToken: text("news_token").unique(),
   createdAt: createdAt(),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
 });
@@ -139,7 +153,7 @@ export const places = pgTable("places", {
 });
 
 /**
- * One memory: a photo with a few words, a video link with a few words, or a story.
+ * One memory: a photo with a few words, a video (kept here or linked), a story, or a recording.
  * The date has a precision (lib/dates.ts): a day, a month, a year (maybe "around"), or none.
  * year, month and day are kept apart so the timeline can group by them.
  * A photo is stored twice (full and thumb) as private files; `fullPath` and `thumbPath` are their
@@ -149,7 +163,7 @@ export const memories = pgTable(
   "memories",
   {
     id: text("id").primaryKey(),
-    kind: text("kind", { enum: ["photo", "video", "story"] }).notNull(),
+    kind: text("kind", { enum: ["photo", "video", "story", "audio", "chat"] }).notNull(),
     title: text("title"),
     text: text("text").notNull().default(""),
     precision: text("precision", { enum: ["day", "month", "year", "none"] }).notNull().default("none"),
@@ -170,8 +184,24 @@ export const memories = pgTable(
     clipPath: text("clip_path"),
     /** A video kept here (m/<id>/video.mov or .mp4), its frame in fullPath and thumbPath; else videoUrl links one. */
     videoPath: text("video_path"),
-    /** A kept video's length in seconds. */
+    /** A kept video's or recording's length in seconds. */
     duration: doublePrecision("duration"),
+    /** A recording kept here (m/<id>/audio.m4a, .mp3, .wav, .ogg, .opus, .webm or .aac). */
+    audioPath: text("audio_path"),
+    /** A recording's waveform: 48 heights from 0 to 100, so its tile is drawn without loading the file. */
+    peaks: jsonb("peaks").$type<number[]>(),
+    /** A recording in the remembered person's own voice; false: someone telling about them. */
+    ownVoice: boolean("own_voice").notNull().default(false),
+    /** A voice message from a chat: who sent it (as the chat names them), the chat, and "whatsapp" or "telegram". */
+    speaker: text("speaker"),
+    chatName: text("chat_name"),
+    chatApp: text("chat_app"),
+    /** A recording's file fingerprint (SHA-256, 32 hex), so the same voice message comes in once. */
+    fileHash: text("file_hash"),
+    /** What is said in a recording, written down (by the AI, lib/ai/transcribe.ts, or by hand). */
+    transcript: text("transcript"),
+    /** A moment from a chat: its messages, photos and voice messages (lib/thread.ts). */
+    thread: jsonb("thread").$type<ThreadItem[]>(),
     width: integer("width"),
     height: integer("height"),
     bytes: integer("bytes"),
@@ -280,6 +310,128 @@ export const inbox = pgTable(
 );
 
 /**
+ * Voice messages brought in from a WhatsApp or Telegram chat export wait here, only for whoever
+ * brought them, until they publish them (components/import/VoiceReview.tsx). Kept apart from the
+ * photos' list: they need none of its steps (the AI's look, addresses, places). The files are
+ * already at their final paths (m/<id>/audio.<ext>), so publishing only moves the row.
+ */
+export const voiceInbox = pgTable(
+  "voice_inbox",
+  {
+    id: text("id").primaryKey(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    /** "whatsapp" or "telegram". */
+    chatApp: text("chat_app").notNull(),
+    chatName: text("chat_name"),
+    fileName: text("file_name"),
+    audioPath: text("audio_path").notNull(),
+    bytes: integer("bytes").notNull(),
+    duration: doublePrecision("duration"),
+    peaks: jsonb("peaks").$type<number[]>(),
+    fileHash: text("file_hash"),
+    /** When it was sent, by the chat's clock (kept as wall time in UTC, like a camera's). */
+    sentAt: timestamp("sent_at"),
+    /** Who sent it, as the chat names them, and whether that is the remembered person. */
+    speaker: text("speaker"),
+    ownVoice: boolean("own_voice").notNull().default(false),
+    words: text("words").notNull().default(""),
+    transcript: text("transcript"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("voice_inbox_owner").on(t.ownerId)],
+);
+
+/**
+ * Moments the AI found in a chat (components/import/ChatImport.tsx), waiting only for whoever
+ * brought them: a short conversation with its photos and voice messages, already stored at
+ * m/<id>/…, until they publish it as a memory of kind "chat" or leave it out.
+ */
+export const momentInbox = pgTable(
+  "moment_inbox",
+  {
+    id: text("id").primaryKey(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    chatApp: text("chat_app").notNull(),
+    chatName: text("chat_name"),
+    /** The AI's title, in the bringer's language; changed by them. */
+    title: text("title").notNull().default(""),
+    /** Why the AI suggests it, in a few words. */
+    why: text("why"),
+    /** A moment the family may want to look at first (the hardest days), as the AI saw it. */
+    care: boolean("care").notNull().default(false),
+    sentAt: timestamp("sent_at"),
+    thread: jsonb("thread").$type<ThreadItem[]>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("moment_inbox_owner").on(t.ownerId)],
+);
+
+/**
+ * What a chat says about photos that are already here (or waiting in my own "To review"): the
+ * same photo was found in a WhatsApp or Telegram export (components/import/ChatImport.tsx), and the
+ * chat gives what the photo is missing: when it was sent (or taken, as the AI read the messages
+ * around it), the words sent with it, a place. Waiting only for whoever brought the chat, until
+ * they apply it (only what is missing is filled) or dismiss it.
+ */
+export const linkInbox = pgTable(
+  "link_inbox",
+  {
+    id: text("id").primaryKey(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    /** "memory" (published) or "inbox" (my own waiting photo), and its id. */
+    targetKind: text("target_kind").notNull(),
+    targetId: text("target_id").notNull(),
+    chatApp: text("chat_app").notNull(),
+    chatName: text("chat_name"),
+    sentAt: timestamp("sent_at"),
+    sender: text("sender"),
+    /** The suggested date ("2019", "2019-08", "2019-08-12"), maybe "around", and why: "sent" or "chat" (read in the messages). */
+    date: text("date"),
+    approx: boolean("approx").notNull().default(false),
+    dateBasis: text("date_basis"),
+    words: text("words"),
+    place: text("place"),
+    why: text("why"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("link_inbox_owner").on(t.ownerId)],
+);
+
+/**
+ * Events a chat tells about (a trip, a visit, a first date), found by the AI when the chat was
+ * read: waiting for whoever brought the chat to name those days on the timeline, or to ask the
+ * family about them (`asked`: shown to every member on /help/days, "were you there? photos?").
+ */
+export const eventInbox = pgTable(
+  "event_inbox",
+  {
+    id: text("id").primaryKey(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    /** "YYYY-MM-DD", the first and last day. */
+    fromDay: text("from_day").notNull(),
+    toDay: text("to_day").notNull(),
+    name: text("name").notNull(),
+    /** "trip", "visit", "celebration", "first" or "other". */
+    kind: text("kind").notNull().default("other"),
+    why: text("why"),
+    place: text("place"),
+    chatApp: text("chat_app").notNull(),
+    chatName: text("chat_name"),
+    asked: boolean("asked").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [index("event_inbox_owner").on(t.ownerId)],
+);
+
+/**
  * Names for days that belong together on the timeline (a trip, a wedding), which the timeline
  * groups by itself (lib/events.ts). Kept by the group's first day, so a group keeps its name when
  * photos are added to it. Suggested by the AI or written by a member, in each language.
@@ -295,8 +447,38 @@ export const eventTitles = pgTable("event_titles", {
    * above), "not_trip" when they said it isn't one (those days are then grouped by date only).
    */
   kind: text("kind"),
+  /** A holiday kept by name ("holiday" above): its last day, so its photos are one group to there. */
+  until: text("until"),
   updatedBy: text("updated_by").references(() => members.id, { onDelete: "set null" }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/**
+ * A family's own days that come back every year (lib/holidays.ts): a birthday, the day two people
+ * met. Added by a member, or found in a chat and waiting for a member's yes ("suggested").
+ */
+export const yearlyDays = pgTable("yearly_days", {
+  id: text("id").primaryKey(),
+  title: text("title").notNull(),
+  month: integer("month").notNull(),
+  day: integer("day").notNull(),
+  /** "birthday", "anniversary" or "other". */
+  kind: text("kind").notNull().default("other"),
+  /** "kept", or "suggested" (from a chat) until a member says yes. */
+  status: text("status").notNull().default("kept"),
+  /** "member" or "chat". */
+  source: text("source").notNull().default("member"),
+  /** Why a chat suggests it, in a few words. */
+  why: text("why"),
+  addedBy: text("added_by").references(() => members.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/** Holidays a member said "not this" to ("christmas:2025-12-24"): not suggested again. */
+export const holidaySkips = pgTable("holiday_skips", {
+  key: text("key").primaryKey(),
+  skippedBy: text("skipped_by").references(() => members.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
 export const memoryPeople = pgTable(
@@ -310,6 +492,24 @@ export const memoryPeople = pgTable(
       .references(() => people.id, { onDelete: "cascade" }),
   },
   (t) => [primaryKey({ columns: [t.memoryId, t.personId] }), index("memory_people_person").on(t.personId)],
+);
+
+/**
+ * "Not in this photo": what a member said while finding someone's photos (lib/find-person.ts),
+ * so the same photo isn't offered for them again.
+ */
+export const peopleNotIn = pgTable(
+  "people_not_in",
+  {
+    memoryId: text("memory_id")
+      .notNull()
+      .references(() => memories.id, { onDelete: "cascade" }),
+    personId: text("person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.memoryId, t.personId] })],
 );
 
 export const comments = pgTable(

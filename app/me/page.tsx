@@ -12,6 +12,7 @@ import { faceUrl } from "@/lib/face";
 import { signOut } from "@/app/actions";
 import { TitleRow } from "@/components/BackButton";
 import { PageTabs } from "@/components/PageTabs";
+import { NewsToggle } from "@/components/NewsToggle";
 
 const TABS = ["me", "language", "signin"] as const;
 type Tab = (typeof TABS)[number];
@@ -25,7 +26,7 @@ export default async function MePage({ searchParams }: PageProps<"/me">) {
   const googleResult = params.google;
   const tab: Tab = TABS.find((name) => name === params.tab) ?? (googleResult ? "signin" : "me");
   const { db, viewer, settings, lang, t } = await pageContext();
-  const me = (await db.select({ email: members.email }).from(members).where(eq(members.id, viewer.id)).limit(1))[0];
+  const me = (await db.select({ email: members.email, newsEmail: members.newsEmail }).from(members).where(eq(members.id, viewer.id)).limit(1))[0];
   return (
     <div className="mx-auto max-w-xl px-4 py-8 md:px-8">
       <TitleRow title={t.me.title} className="font-display text-5xl" back={{ href: "/", label: t.common.back }} />
@@ -48,6 +49,7 @@ export default async function MePage({ searchParams }: PageProps<"/me">) {
       {tab === "signin" && (
         <>
           <MySettings lang={lang} name={viewer.name} email={me?.email ?? ""} show={["email"]} />
+          {me?.email && <NewsToggle lang={lang} on={me.newsEmail} />}
           {googleEnabled() && (
             <section className="mt-10">
               <h2 className="text-lg font-semibold">{t.me.google}</h2>

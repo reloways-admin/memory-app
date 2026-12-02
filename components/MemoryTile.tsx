@@ -4,8 +4,10 @@ import type { MemoryCard } from "@/lib/memories";
 import { mediaUrl } from "@/lib/page";
 import { parseVideoUrl } from "@/lib/video";
 import { CommentIcon, PlayIcon, QuoteIcon } from "./Icons";
+import { Waveform } from "./AudioPlayer";
+import { formatDuration } from "@/lib/audio";
 
-/** One memory in a grid: a photo with its few words, a video's still, or a story's first lines. */
+/** One memory in a grid: a photo with its few words, a video's still, a story's first lines, or a recording. */
 export function MemoryTile({
   card,
   lang,
@@ -27,6 +29,46 @@ export function MemoryTile({
         <QuoteIcon size={20} className="mb-3 text-glow" />
         {card.title && <h3 dir="auto" className="mb-1.5 text-lg font-semibold leading-snug tracking-tight">{card.title}</h3>}
         <p dir="auto" className="words line-clamp-6 text-[15px] text-ink/80">{card.text}</p>
+        {meta}
+      </Link>
+    );
+  }
+
+  if (card.kind === "chat") {
+    const first = (card.thread ?? []).filter((item) => item.text).slice(0, 3);
+    return (
+      <Link href={`/m/${card.id}`} className="group block rounded-[var(--radius)] bg-card p-5 ring-1 ring-line transition-shadow hover:shadow-[var(--shadow-lift)]">
+        {card.title && <h3 dir="auto" className="mb-3 text-lg font-semibold leading-snug tracking-tight">{card.title}</h3>}
+        <span className="flex flex-col gap-1.5">
+          {first.map((item, index) => (
+            <span key={index} className={`flex ${item.own ? "justify-start" : "justify-end"}`}>
+              <span dir="auto" className={`line-clamp-3 max-w-[85%] rounded-[14px] px-3 py-1.5 text-[13.5px] leading-snug ${item.own ? "bg-glow-soft" : "bg-raised"}`}>
+                {item.text}
+              </span>
+            </span>
+          ))}
+        </span>
+        {meta}
+      </Link>
+    );
+  }
+
+  if (card.kind === "audio") {
+    return (
+      <Link href={`/m/${card.id}`} className="group block rounded-[var(--radius)] bg-card p-5 ring-1 ring-line transition-shadow hover:shadow-[var(--shadow-lift)]">
+        <span className="flex items-center gap-3">
+          <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${card.ownVoice ? "bg-glow text-glow-ink" : "bg-ink text-paper"}`}>
+            <PlayIcon size={17} className="translate-x-[1px]" />
+          </span>
+          <Waveform peaks={card.peaks} own={card.ownVoice} className="h-8 min-w-0 flex-1" />
+          <span className="shrink-0 text-xs tabular-nums text-soft">{formatDuration(card.duration)}</span>
+        </span>
+        {(card.title || card.text) && (
+          <p dir="auto" className="words mt-3 line-clamp-3 text-[14.5px] leading-snug text-ink/90">
+            {card.title && <span className="font-semibold">{card.title}{card.text ? " · " : ""}</span>}
+            {card.text}
+          </p>
+        )}
         {meta}
       </Link>
     );

@@ -1,5 +1,13 @@
+import { and, eq, sql } from "drizzle-orm";
+import { memories } from "@/lib/db/schema";
 import Link from "next/link";
 import { LivePhoto } from "@/components/LivePhoto";
+import { AudioPlayer } from "@/components/AudioPlayer";
+import { chatLine } from "@/lib/audio";
+import { Transcript } from "@/components/Transcript";
+import { ChatThread } from "@/components/ChatThread";
+import { threadWithUrls } from "@/lib/page";
+import { transcriptionAvailable } from "@/lib/ai/transcribe";
 import { notFound } from "next/navigation";
 import { isAdmin } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
@@ -33,7 +41,19 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
   const { db, viewer, settings, lang, t } = await pageContext();
   const card = await getMemory(db, id);
   if (!card) notFound();
-  const [around, notes, hearts] = await Promise.all([neighbours(db, id), memoryComments(db, id), heartNames(db, id)]);
+  const [around, notes, hearts, inMoments] = await Promise.all([
+    neighbours(db, id),
+    memoryComments(db, id),
+    heartNames(db, id),
+    // Moments from chats this photo was sent in (lib/thread.ts: photo.memoryId).
+    card.kind === "photo" || card.kind === "video"
+      ? db
+          .select({ id: memories.id, title: memories.title })
+          .from(memories)
+          .where(and(eq(memories.kind, "chat"), sql`${memories.thread} @> ${JSON.stringify([{ photo: { memoryId: id } }])}::jsonb`))
+          .limit(10)
+      : Promise.resolve([] as { id: string; title: string | null }[]),
+  ]);
   // The words and comments in the reader's language where a translation is kept; the rest is made for next time.
   const textRefs: TextRef[] = [
     ...(card.title?.trim() ? [{ kind: "memory.title" as const, id: card.id }] : []),
@@ -89,6 +109,16 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
               />
             </div>
           )}
+          {inMoments.length > 0 && (
+            <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-soft">
+              <span>{t.links.inChat}:</span>
+              {inMoments.map((moment) => (
+                <Link key={moment.id} href={`/m/${moment.id}`} className="font-medium text-ink underline underline-offset-2">
+                  <bdi>{moment.title || t.moments.readTitle}</bdi>
+                </Link>
+              ))}
+            </p>
+          )}
           {card.kind === "video" && card.videoPath && (
             // A video kept here: played from its parts (app/media), its frame shown until it starts.
             <div className="print mx-auto w-fit">
@@ -114,6 +144,45 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
                 allowFullScreen
                 referrerPolicy="strict-origin-when-cross-origin"
               />
+            </div>
+          )}
+          {card.kind === "audio" && card.audioPath && (
+            // A recording: their own voice comes with a gentle line, and starts softly.
+            <div className="rounded-[24px] bg-card p-5 ring-1 ring-line md:p-8">
+              {card.ownVoice ? (
+                <div className="mb-6 rounded-[16px] bg-glow-soft px-4 py-3">
+                  <p className="text-sm font-semibold">{t.voice.gentleTitle(nameFor(settings, lang))}</p>
+                  <p className="mt-0.5 text-sm text-soft">{t.voice.gentleBody}</p>
+                </div>
+              ) : (
+                <p className="mb-5 text-sm font-medium text-soft">{t.voice.tabTold(nameFor(settings, lang))}</p>
+              )}
+              <AudioPlayer
+                src={mediaUrl(card.audioPath)!}
+                peaks={card.peaks}
+                duration={card.duration}
+                own={card.ownVoice}
+                size="lg"
+                soft={card.ownVoice}
+                labels={{ play: t.voice.play, pause: t.voice.pause, cantPlay: t.voice.cantPlay, download: t.voice.download, seek: t.voice.seek }}
+              />
+              <Transcript lang={lang} target={{ kind: "memory", id: card.id }} text={card.transcript} canWrite={canEdit && transcriptionAvailable()} canEdit={canEdit} />
+              {card.chatApp && (
+                <p className="mt-4 text-sm text-soft">
+                  <bdi>{chatLine({ app: card.chatApp, name: card.chatName, speaker: card.speaker }, t.voiceReview.sentBy)}</bdi>
+                </p>
+              )}
+            </div>
+          )}
+          {card.kind === "chat" && card.thread && (
+            // A moment from a chat, as it was written, with its photos and voice messages.
+            <div className="rounded-[24px] bg-card p-4 ring-1 ring-line md:p-6">
+              <ChatThread lang={lang} thread={threadWithUrls(card.thread) ?? []} />
+              {card.chatApp && (
+                <p className="mt-4 text-sm text-soft">
+                  <bdi>{chatLine({ app: card.chatApp, name: card.chatName, speaker: null }, t.voiceReview.sentBy)}</bdi>
+                </p>
+              )}
             </div>
           )}
           {card.kind === "story" && (

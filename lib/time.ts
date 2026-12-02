@@ -13,7 +13,10 @@ import { spotLabel } from "@/lib/geo-shape";
 import { parseVideoUrl } from "@/lib/video";
 import { findEvents, keptTitle } from "@/lib/events";
 import { countryName } from "@/lib/trips";
+import { holidaysIn, ownDayIn } from "@/lib/holidays";
+import { holidaySetsOf, ownDaysOf } from "@/lib/holiday-data";
 import type { EventTitle, TimeItem, TimeLevel } from "@/lib/time-item";
+import { threadWithUrls } from "@/lib/page";
 
 /** The zoom the reader last chose (components/TimeCanvas.tsx keeps it in a cookie), so a page drawn again opens at it. */
 export const ZOOM_COOKIE = "memory_zoom";
@@ -37,7 +40,7 @@ export async function timeItems(db: Db, lang: Lang): Promise<{ items: TimeItem[]
       .from(hearts)
       .innerJoin(members, eq(members.id, hearts.memberId))
       .orderBy(asc(hearts.createdAt)),
-    db.select({ day: eventTitles.day, title: eventTitles.title, names: eventTitles.names, kind: eventTitles.kind }).from(eventTitles),
+    db.select({ day: eventTitles.day, title: eventTitles.title, names: eventTitles.names, kind: eventTitles.kind, source: eventTitles.source, until: eventTitles.until }).from(eventTitles),
   ]);
   const heartsOf = new Map<string, { id: string; name: string }[]>();
   for (const row of heartRows) heartsOf.set(row.memoryId, [...(heartsOf.get(row.memoryId) ?? []), { id: row.id, name: row.name }]);
@@ -61,6 +64,13 @@ export async function timeItems(db: Db, lang: Lang): Promise<{ items: TimeItem[]
       full: card.kind === "photo" || card.videoPath ? mediaUrl(card.fullPath ?? card.thumbPath) : (video?.thumbUrl ?? null),
       clip: card.kind === "photo" ? mediaUrl(card.clipPath) : null,
       video: card.kind === "video" ? mediaUrl(card.videoPath) : null,
+      audio: card.kind === "audio" ? mediaUrl(card.audioPath) : null,
+      peaks: card.peaks,
+      duration: card.duration,
+      ownVoice: card.ownVoice,
+      chat: card.chatApp ? { app: card.chatApp, name: card.chatName, speaker: card.speaker } : null,
+      transcript: card.transcript,
+      thread: threadWithUrls(card.thread),
       ratio: card.width && card.height ? card.width / card.height : card.kind === "video" ? 16 / 9 : 1,
       people: card.people,
       place:
@@ -78,7 +88,7 @@ export async function timeItems(db: Db, lang: Lang): Promise<{ items: TimeItem[]
       sim: false,
     };
   });
-  const titles = Object.fromEntries(titleRows.map((row) => [row.day, { title: row.title, names: row.names, kind: row.kind }]));
+  const titles = Object.fromEntries(titleRows.map((row) => [row.day, { title: row.title, names: row.names, kind: row.kind, source: row.source, until: row.until }]));
   return { items, titles };
 }
 
@@ -107,6 +117,14 @@ export function eventNamesLater(items: TimeItem[], titles: Record<string, EventT
       ]);
       if (!settings) return;
       const byId = new Map(items.map((item) => [item.id, item]));
+      // The holidays and the family's own days within each group, so a name can say so ("Christmas at home").
+      const sets = holidaySetsOf(settings);
+      const own = await ownDaysOf(db, settings);
+      const holidaysFor = (from: string, to: string) => {
+        const years = [...new Set([Number(from.slice(0, 4)) - 1, Number(from.slice(0, 4)), Number(to.slice(0, 4))])];
+        const all = years.flatMap((year) => [...holidaysIn(year, sets), ...own.map((day) => ownDayIn(year, day))]);
+        return [...new Set(all.filter((holiday) => holiday.from <= to && holiday.to >= from).map((holiday) => holiday.names.en))];
+      };
       const named = await nameEvents(
         db,
         unnamed.map((event) => ({
@@ -116,6 +134,7 @@ export function eventNamesLater(items: TimeItem[], titles: Record<string, EventT
           // A trip away is named by its place, or else by its country.
           place: event.place ?? (event.countries[0] ? countryName(event.countries[0], "en") : null),
           words: event.ids.map((id) => byId.get(id)).flatMap((item) => (item ? [[item.title, item.text].filter(Boolean).join(". ")] : [])).filter(Boolean),
+          holidays: holidaysFor(event.from, event.to),
         })),
         { name: settings.name, born: settings.born, died: settings.died, people: ppl.map((row) => row.name), places: plc.map((row) => row.name) },
         memberId,

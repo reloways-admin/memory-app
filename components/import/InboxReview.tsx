@@ -25,6 +25,9 @@ import { ReviewViewer } from "./ReviewViewer";
 import { decide } from "@/lib/import/decide";
 import { importSteps, StepsCard, type StepKey } from "./Steps";
 import { TripsSection, type TripSuggestion } from "./TripsSection";
+import { HolidaysSection } from "./HolidaysSection";
+import type { HolidaySuggestion } from "@/lib/holiday-data";
+import type { HolidaySet } from "@/lib/holidays";
 
 type View = "days" | "similar" | "chosen" | "left" | "videos";
 
@@ -95,6 +98,9 @@ export function InboxReview({
   geoOn,
   trips = [],
   home = "",
+  holidays = [],
+  holidaySets = [],
+  canChooseSets = false,
 }: {
   lang: Lang;
   items: InboxItem[];
@@ -109,6 +115,11 @@ export function InboxReview({
   trips?: TripSuggestion[];
   /** Home's country, in the reader's language. */
   home?: string;
+  /** Holidays and the family's own days among these photos (lib/holiday-data.ts). */
+  holidays?: HolidaySuggestion[];
+  holidaySets?: HolidaySet[];
+  /** An admin: may choose which holidays the family keeps. */
+  canChooseSets?: boolean;
 }) {
   const t = MESSAGES[lang];
   const m = t.import;
@@ -666,6 +677,7 @@ export function InboxReview({
       {view === "days" ? (
       <div className="mt-8 space-y-12">
         {trips.length > 0 && <TripsSection lang={lang} home={home} trips={trips} />}
+        {holidays.length > 0 && <HolidaysSection lang={lang} items={holidays} sets={holidaySets} canChoose={canChooseSets} />}
         {careful.length > 0 && (
           <section className="rounded-[24px] bg-glow-soft/60 p-4 ring-1 ring-glow/30 md:p-5">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">

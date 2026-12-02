@@ -44,7 +44,7 @@ export async function knownFingerprints(): Promise<string[]> {
 
 const incoming = z.object({
   id: z.string().regex(ID),
-  source: z.enum(["files", "folder", "telegram"]),
+  source: z.enum(["files", "folder", "telegram", "whatsapp"]),
   fileName: z.string().max(300).nullable(),
   fullPath: z.string().max(200),
   thumbPath: z.string().max(200),

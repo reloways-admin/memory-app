@@ -2,6 +2,36 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.5.0",
+      "date": "2026-12-02",
+      "notes": {
+        "he": [
+          "קולות: להקליט כאן או להעלות הקלטה, ולשמוע אותה על ציר הזמן ובדף „קולות”. אפשר גם לתמלל.",
+          "צ׳אט שלם, בהעלאה אחת: ייצוא מוואטסאפ או מטלגרם (גם HTML מטלגרם למק). התמונות והסרטונים נכנסים עם היום שבו נשלחו, ההודעות הקוליות, והרגעים, המקומות והאירועים שה-AI מוצא. הכול מחכה ב„לבדיקה”.",
+          "חגים והימים שלכם: התמונות מחגים (גרמניים ונוצריים, יהודיים או מוסלמיים, לפי בחירת המשפחה) ומימי הולדת וימי הכרות מוצעות כקבוצה אחת עם שם.",
+          "„לעזור”: המשפחה נשאלת על ימים בלי שם ועל אירועים מהצ׳אטים.",
+          "מייל שבועי עם מה שחדש, כבוי עד שמנהל מפעיל אותו. כל אחד יכול להפסיק לקבל אותו.",
+          "„למצוא תמונות של…” בדף של כל אדם, וגם של חיית מחמד: מסמנים את התמונות שהוא בהן."
+        ],
+        "de": [
+          "Stimmen: hier aufnehmen oder eine Aufnahme hochladen und sie auf der Zeitleiste und unter „Stimmen“ anhören. Sie können auch aufgeschrieben werden.",
+          "Ein ganzer Chat auf einmal: ein WhatsApp- oder Telegram-Export (auch das HTML von Telegram für Mac). Fotos und Videos kommen mit dem Tag, an dem sie geschickt wurden, dazu die Sprachnachrichten und die Momente, Orte und Ereignisse, die die KI findet. Alles wartet unter „Zu prüfen“.",
+          "Feiertage und eure eigenen Tage: Fotos von Feiertagen (deutsche und christliche, jüdische oder muslimische, wie die Familie es wählt), von Geburtstagen und Jahrestagen werden als eine Gruppe mit Namen vorgeschlagen.",
+          "„Helfen“: die Familie wird nach Tagen ohne Namen und nach Ereignissen aus den Chats gefragt.",
+          "Eine wöchentliche E-Mail mit dem Neuen, aus, bis ein Admin sie einschaltet. Jede und jeder kann sie abbestellen.",
+          "„Fotos finden“ auf der Seite jeder Person, auch eines Haustiers: antippen, auf welchen Fotos sie ist."
+        ],
+        "en": [
+          "Voices: record here or upload a recording, and hear it on the timeline and on “Voices”. They can be written down too.",
+          "A whole chat at once: a WhatsApp or Telegram export (also Telegram for Mac's HTML). Photos and videos come in with the day they were sent, with the voice messages and the moments, places and events the AI finds. All of it waits in “To review”.",
+          "Holidays and your own days: photos from holidays (German and Christian, Jewish or Muslim, as the family chooses), birthdays and anniversaries are suggested as one named group.",
+          "“Help”: the family is asked about days without a name and about events from the chats.",
+          "A weekly email with what's new, off until an admin turns it on. Anyone can stop getting it.",
+          "“Find photos of …” on each person's page, a pet's too: tap the photos they are in."
+        ]
+      }
+    },
+    {
       "version": "0.4.5",
       "date": "2026-12-01",
       "notes": {

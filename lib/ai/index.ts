@@ -6,13 +6,15 @@ import { aiCalls, settings } from "@/lib/db/schema";
 import type { Lang } from "@/lib/dates";
 import { claudeGenerate } from "./claude";
 import { openaiGenerate } from "./openai";
-import { AiError, aiEnabled, availableProviders, pickProvider, PROVIDER_NAME, type GenerateInput, type Provider } from "./provider";
+import { AiError, aiEnabled, availableProviders, fakeAi, pickProvider, PROVIDER_NAME, type GenerateInput, type Provider } from "./provider";
+import { claudeModel } from "./claude";
+import { openaiModel } from "./openai";
 
 /**
  * The AI's tasks: photo suggestions, Ask, translation. Each is one structured answer from the
  * provider the family chose (Claude or GPT), made only by a button, and recorded with its cost.
  */
-export { AiError, aiEnabled, availableProviders, PROVIDER_NAME };
+export { AiError, aiEnabled, availableProviders, fakeAi, PROVIDER_NAME };
 export type { Provider };
 
 const LANG_NAME: Record<Lang, string> = { he: "Hebrew", de: "German", en: "English" };
@@ -452,19 +454,21 @@ export type EventToName = {
   to: string;
   place: string | null;
   words: string[];
+  /** Holidays or the family's own days within these days (lib/holidays.ts), in English. */
+  holidays?: string[];
 };
 
 export async function nameEvents(db: Db, items: EventToName[], context: PlaceContext, memberId: string | null): Promise<LocalNames[]> {
   if (items.length === 0) return [];
   const system = `You name groups of photos in a private family memorial album for ${context.name}, in Hebrew, German and English.
 ${about(context)}
-Each group is a few days that belong together: a trip, a wedding, a holiday. You get its dates, its place when known and the words the family wrote under its photos.
+Each group is a few days that belong together: a trip, a wedding, a holiday. You get its dates, its place when known, the holidays or family days that fall on them, and the words the family wrote under its photos.
 When a group comes with a given name, write that same name in each language: keep its meaning and keep names of people and places as the family wrote them, only in each language's letters.
 Otherwise suggest a short, plain name of two to five words, as a family member would say it ("Summer on Sylt", "Lena's wedding"). Use only what the words, the place and the dates show; never guess who someone is. Without enough to go on, use the place and the season, or the month.
 No quotes, no dates in numbers, no emoji. Answer for every key.`;
   const text = items
     .map((item) => {
-      const lines = [`<group key="${item.key}" from="${item.from}" to="${item.to}"${item.place ? ` place="${item.place}"` : ""}>`];
+      const lines = [`<group key="${item.key}" from="${item.from}" to="${item.to}"${item.place ? ` place="${item.place}"` : ""}${item.holidays?.length ? ` holidays="${item.holidays.join(", ")}"` : ""}>`];
       if (item.given) lines.push(`Given name: ${item.given}`);
       else for (const words of item.words.slice(0, 12)) lines.push(`- ${words.replace(/\s+/g, " ").slice(0, 200)}`);
       lines.push("</group>");
@@ -549,4 +553,209 @@ ${RULES}`;
     title: answer.title.trim().slice(0, 120),
     advice: answer.advice.trim().slice(0, 400),
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Moments from a chat: the AI reads a stretch of a conversation between the remembered person and
+// the one who brought it, and points to the moments worth keeping, by the messages' numbers only.
+
+export type ChatLine = { i: number; at: string | null; from: string; text: string; media: "photo" | "voice" | "video" | "other" | null };
+
+const momentSchema = z.object({
+  moments: z.array(
+    z.object({
+      first: z.number().int().describe("The number of the moment's first message."),
+      last: z.number().int().describe("The number of its last message."),
+      title: z.string().describe("Up to 8 plain words in the requested language, only from what is written."),
+      why: z.string().describe("One short sentence in the requested language: what makes it worth keeping."),
+      care: z.boolean().describe("True for moments from hard times (a hospital, the last days, a quarrel, grief), so the family looks first."),
+    }),
+  ),
+  places: z
+    .array(
+      z.object({
+        day: z.string().describe("YYYY-MM-DD"),
+        place: z.string().describe("The town or place where one of them was that day, only as the messages say it ('we are in Helsinki', a sent location)."),
+        why: z.string().describe("A few words in the requested language: which message says it."),
+      }),
+    )
+    .describe("Where they were on which days, only when a message says it. Empty when none do."),
+  events: z
+    .array(
+      z.object({
+        from: z.string().describe("YYYY-MM-DD, the first day."),
+        to: z.string().describe("YYYY-MM-DD, the last day (the same for one day)."),
+        name: z.string().describe("Up to 6 plain words in the requested language, e.g. 'Trip to Sicily', 'First date'. Only from what is written."),
+        kind: z.enum(["trip", "visit", "celebration", "first", "other"]),
+        place: z.string().nullable().describe("Where it was, if the messages say it."),
+        why: z.string().describe("One short sentence in the requested language: which messages tell about it."),
+      }),
+    )
+    .describe("Events the messages clearly tell about: trips, visits, celebrations, first times. Few, and only real ones."),
+  yearly: z
+    .array(
+      z.object({
+        day: z.string().describe("YYYY-MM-DD: a day the messages show it falls on (a birthday wished that day, 'today three months ago we met')."),
+        title: z.string().describe("Up to 5 plain words in the requested language, with the person's name as the chat writes it, e.g. 'Ruth's birthday', 'The day we met'."),
+        kind: z.enum(["birthday", "anniversary", "other"]),
+        why: z.string().describe("One short sentence in the requested language: which message shows it."),
+      }),
+    )
+    .describe("Days that come back every year, only when a message clearly shows the date: birthdays (whose), the day two people met, other anniversaries. Empty when none."),
+});
+
+export type ChatMoment = { first: number; last: number; title: string; why: string; care: boolean };
+export type ChatPlace = { day: string; place: string; why: string };
+export type ChatEvent = { from: string; to: string; name: string; kind: "trip" | "visit" | "celebration" | "first" | "other"; place: string | null; why: string };
+export type ChatYearly = { day: string; title: string; kind: "birthday" | "anniversary" | "other"; why: string };
+export type ChatReading = { moments: ChatMoment[]; places: ChatPlace[]; events: ChatEvent[]; yearly: ChatYearly[] };
+
+/** One line per message for the AI: its number, day and time, sender, words and what it carries. */
+export function chatLineText(line: ChatLine): string {
+  const when = line.at ? line.at.slice(0, 16).replace("T", " ") : "?";
+  const carries = line.media === "photo" ? " [photo]" : line.media === "voice" ? " [voice message]" : line.media === "video" ? " [video]" : "";
+  return `#${line.i} ${when} ${line.from}: ${line.text.replace(/\s+/g, " ").slice(0, 1200)}${carries}`;
+}
+
+/** MEMORY_AI=fake: days on which both wrote, as made-up moments, to try the screens. */
+function fakeMoments(lines: ChatLine[], lang: Lang): ChatMoment[] {
+  const byDay = new Map<string, ChatLine[]>();
+  for (const line of lines) byDay.set(line.at?.slice(0, 10) ?? "", [...(byDay.get(line.at?.slice(0, 10) ?? "") ?? []), line]);
+  return [...byDay.entries()]
+    .filter(([day, list]) => day && new Set(list.map((line) => line.from)).size > 1 && list.length >= 2)
+    .slice(0, 4)
+    .map(([day, list]) => ({
+      first: list[0].i,
+      last: list[Math.min(list.length, 12) - 1].i,
+      title: lang === "he" ? `הדגמה: ${day}` : lang === "de" ? `Demo: ${day}` : `Demo: ${day}`,
+      why: lang === "he" ? "הצעה לדוגמה, בלי AI." : lang === "de" ? "Ein Beispiel, ohne KI." : "A sample suggestion, without AI.",
+      care: false,
+    }));
+}
+
+export async function findChatMoments(
+  db: Db,
+  lines: ChatLine[],
+  who: { personChat: string; meChat: string },
+  context: PlaceContext,
+  lang: Lang,
+  memberId: string | null,
+): Promise<ChatReading> {
+  if (lines.length === 0) return { moments: [], places: [], events: [], yearly: [] };
+  if (fakeAi()) {
+    const moments = fakeMoments(lines, lang);
+    const day = (i: number) => lines.find((line) => line.i === i)?.at?.slice(0, 10) ?? null;
+    // "bei Haifa", "in Sylt": enough to try the place suggestions without an AI.
+    const places = lines.flatMap((line) => {
+      const found = /\b(?:in|bei|aus|at|from)\s+([A-ZÄÖÜ][\p{L}-]{2,})/u.exec(line.text);
+      return found && line.at ? [{ day: line.at.slice(0, 10), place: found[1], why: lang === "he" ? "הדגמה, בלי AI." : lang === "de" ? "Demo, ohne KI." : "Demo, without AI." }] : [];
+    });
+    // "Alles Gute zum Geburtstag", "happy birthday": enough to try the yearly days without an AI.
+    const yearly = lines.flatMap((line) =>
+      /geburtstag|birthday|יום הולדת/i.test(line.text) && line.at
+        ? [{ day: line.at.slice(0, 10), title: lang === "he" ? `יום הולדת (${line.from})` : lang === "de" ? `Geburtstag (${line.from})` : `Birthday (${line.from})`, kind: "birthday" as const, why: lang === "he" ? "הדגמה, בלי AI." : lang === "de" ? "Demo, ohne KI." : "Demo, without AI." }]
+        : [],
+    );
+    return {
+      moments,
+      places,
+      yearly: yearly.slice(0, 3),
+      events: moments.flatMap((moment) => (day(moment.first) ? [{ from: day(moment.first)!, to: day(moment.last) ?? day(moment.first)!, name: moment.title, kind: "other" as const, place: null, why: moment.why }] : [])),
+    };
+  }
+  const system = `You help a family keep the memories of ${context.name}. ${about(context)}
+You read part of a chat between "${who.personChat}" (that is ${context.name}, the person remembered) and "${who.meChat}" (a family member, who brought this chat). Each message is one line: its number, day, time, sender and words; [photo] or [voice message] marks what it carried.
+
+Suggest the moments worth keeping for the family, to read, see and hear later.
+- A moment is a run of consecutive messages (from "first" to "last"), usually within one day, at most 30 messages.
+- Choose what will mean something later: what ${context.name} told or explained, stories, love and care, humour, plans and trips, milestones, things they often said, photos or voice messages whose words give them meaning.
+- Leave out plain logistics ("ok", "on my way", "call me") unless they are part of a bigger moment.
+- Few and good: at most about one moment for every 50 messages, and none when nothing stands out.
+- title and why in ${LANG_NAME[lang]}. Never quote or rewrite the messages: only point to them by their numbers.
+- Mark care for moments from hard times, so the family looks at them first.
+- Also note where they were on which days (places), and the events the messages clearly tell about (trips, visits, celebrations, first times), each with its days.
+- And the days that come back every year, when a message clearly shows the date: a birthday wished on the day, the day they met. Never guess a date.
+
+${RULES}`;
+  const result = await generate(
+    db,
+    "chat_moments",
+    { name: "chat_moments", system, parts: [{ type: "text", text: lines.map(chatLineText).join("\n") }], schema: momentSchema, effort: "medium" },
+    memberId,
+  );
+  const known = new Set(lines.map((line) => line.i));
+  const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
+  return {
+    moments: result.moments
+      .filter((moment) => known.has(moment.first) && known.has(moment.last) && moment.last >= moment.first && moment.last - moment.first <= 60)
+      .map((moment) => ({ ...moment, title: moment.title.trim().slice(0, 120), why: moment.why.trim().slice(0, 300) })),
+    places: result.places.filter((place) => isDay(place.day) && place.place.trim()).map((place) => ({ day: place.day, place: place.place.trim().slice(0, 120), why: place.why.trim().slice(0, 300) })),
+    events: result.events
+      .filter((event) => isDay(event.from) && isDay(event.to) && event.to >= event.from && event.name.trim())
+      .map((event) => ({ ...event, name: event.name.trim().slice(0, 80), place: event.place?.trim().slice(0, 120) || null, why: event.why.trim().slice(0, 300) })),
+    yearly: result.yearly
+      .filter((day) => isDay(day.day) && day.title.trim())
+      .map((day) => ({ ...day, title: day.title.trim().slice(0, 60), why: day.why.trim().slice(0, 300) })),
+  };
+}
+
+/** About how many calls and dollars reading this many characters of chat takes, with the provider in use. */
+export async function chatReadingCost(db: Db, chars: number, calls: number): Promise<number | null> {
+  const provider = await activeProvider(db);
+  if (!provider) return null;
+  const model = provider === "openai" ? openaiModel() : claudeModel();
+  const cost = costOf(model, { input: Math.ceil(chars / 3.2) + calls * 1200, output: calls * 1500, cacheRead: 0, cacheWrite: 0 });
+  return cost > 0 ? cost : null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Photos already here, found again in a chat: the AI reads the messages around each one and says
+// what they tell about it (when it was taken, a few words, the place), only from what is written.
+
+export type PhotoInChat = { key: string; sentAt: string | null; sender: string; caption: string; around: string[] };
+export type PhotoFromChat = { key: string; taken: string | null; approx: boolean; words: string; place: string | null; why: string };
+
+const aroundSchema = z.object({
+  photos: z.array(
+    z.object({
+      key: z.string(),
+      taken: z.string().nullable().describe("When the photo was taken: 'YYYY', 'YYYY-MM' or 'YYYY-MM-DD', only if the messages say or clearly show it ('today', 'yesterday', 'last summer', 'from 1975'). Null if they don't."),
+      approx: z.boolean().describe("True if 'taken' is only known roughly (around that year)."),
+      words: z.string().describe("A few words to go under the photo, in the requested language, from what the messages say about it. Empty if they say nothing about it."),
+      place: z.string().nullable().describe("The town or place the photo was taken, only if the messages name it. Null otherwise."),
+      why: z.string().describe("One short sentence in the requested language: which messages this comes from."),
+    }),
+  ),
+});
+
+export async function photosFromChat(db: Db, photos: PhotoInChat[], context: PlaceContext, lang: Lang, memberId: string | null): Promise<PhotoFromChat[]> {
+  if (photos.length === 0) return [];
+  if (fakeAi()) {
+    return photos.map((photo) => ({
+      key: photo.key,
+      taken: photo.sentAt?.slice(0, 10) ?? null,
+      approx: false,
+      words: photo.caption,
+      place: null,
+      why: lang === "he" ? "הדגמה, בלי AI." : lang === "de" ? "Demo, ohne KI." : "Demo, without AI.",
+    }));
+  }
+  const system = `You help a family keep the memories of ${context.name}. ${about(context)}
+Each photo below is already in the family's place, without a date or words. It was found again in a chat, sent on the day shown. You get the messages around it (one per line: number, day, time, sender, words; [photo] marks a photo, >>> marks this photo).
+For each photo say only what the messages tell: when it was taken (often the day it was sent, when they say "today" or it is plainly fresh; earlier when they say so), a few words for it, and the place if named. Never guess beyond the messages.
+Words and why in ${LANG_NAME[lang]}.
+
+${RULES}`;
+  const text = photos.map((photo) => `<photo key="${photo.key}" sent="${photo.sentAt ?? "?"}" by="${photo.sender}">\n${photo.around.join("\n")}\n</photo>`).join("\n\n");
+  const result = await generate(db, "chat_photos", { name: "chat_photos", system, parts: [{ type: "text", text }], schema: aroundSchema, effort: "low" }, memberId);
+  const keys = new Set(photos.map((photo) => photo.key));
+  return result.photos
+    .filter((photo) => keys.has(photo.key))
+    .map((photo) => ({
+      ...photo,
+      taken: photo.taken && /^\d{4}(-\d{2}(-\d{2})?)?$/.test(photo.taken) ? photo.taken : null,
+      words: photo.words.trim().slice(0, 1000),
+      place: photo.place?.trim().slice(0, 120) || null,
+      why: photo.why.trim().slice(0, 300),
+    }));
 }

@@ -12,6 +12,7 @@ import { TimeCanvas } from "@/components/TimeCanvas";
 import { isAdmin } from "@/lib/auth";
 import { isDemo } from "@/lib/demo";
 import { eventNamesLater, savedZoom, timeItems } from "@/lib/time";
+import { findEvents, keptTitle } from "@/lib/events";
 import { parseVideoUrl } from "@/lib/video";
 
 /**
@@ -33,6 +34,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   ]);
   // Days that belong together and have no name yet get one from the AI, after the page has gone out.
   eventNamesLater(items, titles, viewer.id);
+  const unnamedDays = findEvents(items, titles).filter((event) => !keptTitle(event, titles)).length;
   // The first visit asks how I knew them, once (lib/my-card.ts).
   const card = await myCard(db, viewer.id, viewer.name);
   const span = lifeSpan(settings.born, settings.died);
@@ -143,8 +145,18 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         )}
       </div>
 
+      {/* Asking the family: groups of days nobody has named yet (/help/days). */}
+      {unnamedDays > 0 && (
+        <div className="mx-4 mt-10 flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-glow-soft px-5 py-4 md:mx-0">
+          <p className="text-[15px]">{t.connect.homeLine(unnamedDays)}</p>
+          <Link href="/help/days" className="btn-primary rounded-full px-5 py-2 text-sm font-medium">
+            {t.connect.homeCta}
+          </Link>
+        </div>
+      )}
       <TimeCanvas
         lang={lang}
+        name={nameFor(settings, lang)}
         born={parseDate(settings.born).year}
         died={parseDate(settings.died).year}
         items={items}

@@ -10,7 +10,7 @@ import { nameFor } from "@/lib/names";
 import { isAdmin } from "@/lib/auth";
 import { pendingRequestCount } from "@/lib/wall";
 import { count, eq } from "drizzle-orm";
-import { inbox } from "@/lib/db/schema";
+import { inbox, voiceInbox, momentInbox, linkInbox, eventInbox } from "@/lib/db/schema";
 import "./globals.css";
 
 // One family for everything: Google Sans (Hebrew and Latin), from Google Fonts, served by the app.
@@ -27,8 +27,16 @@ async function placeInfo() {
     const db = await getDb();
     const [settings, viewer] = await Promise.all([getSettings(db), currentMember()]);
     const pending = viewer && isAdmin(viewer) ? await pendingRequestCount(db) : 0;
-    // Photos this member brought in that still wait for them (shown on every page until done).
-    const waiting = viewer ? Number((await db.select({ n: count() }).from(inbox).where(eq(inbox.ownerId, viewer.id)))[0]?.n ?? 0) : 0;
+    // Photos and voice messages this member brought in that still wait for them (shown on every page until done).
+    const waiting = viewer
+      ? (await Promise.all([
+          db.select({ n: count() }).from(inbox).where(eq(inbox.ownerId, viewer.id)),
+          db.select({ n: count() }).from(voiceInbox).where(eq(voiceInbox.ownerId, viewer.id)),
+          db.select({ n: count() }).from(momentInbox).where(eq(momentInbox.ownerId, viewer.id)),
+          db.select({ n: count() }).from(linkInbox).where(eq(linkInbox.ownerId, viewer.id)),
+          db.select({ n: count() }).from(eventInbox).where(eq(eventInbox.ownerId, viewer.id)),
+        ])).reduce((sum, rows) => sum + Number(rows[0]?.n ?? 0), 0)
+      : 0;
     return { settings, viewer, pending, waiting };
   } catch {
     return { settings: null, viewer: null, pending: 0, waiting: 0 };

@@ -14,6 +14,7 @@ export default async function HelpDatingPage() {
     picture: mediaUrl(card.fullPath ?? card.thumbPath),
     words: [card.title, card.text].filter(Boolean).join(" · "),
     needPlace: !card.placeId,
+    audio: card.kind === "audio" && card.audioPath ? { src: mediaUrl(card.audioPath)!, peaks: card.peaks, duration: card.duration, own: card.ownVoice } : null,
   }));
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">

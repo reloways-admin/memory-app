@@ -45,6 +45,11 @@ export function aiEnabled(): boolean {
   return availableProviders().length > 0;
 }
 
+/** MEMORY_AI=fake (on your own computer only): made-up answers instead of a provider, to try the screens. */
+export function fakeAi(): boolean {
+  return process.env.MEMORY_AI === "fake" && !process.env.VERCEL;
+}
+
 /** The family's choice when its key is set; otherwise the first provider that has a key. */
 export function pickProvider(choice: string | null | undefined, available: Provider[] = availableProviders()): Provider | null {
   if ((choice === "claude" || choice === "openai") && available.includes(choice)) return choice;

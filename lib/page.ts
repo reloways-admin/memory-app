@@ -1,4 +1,5 @@
 import "server-only";
+import type { ThreadItem } from "@/lib/thread";
 import { redirect } from "next/navigation";
 import { requireMember, type Viewer } from "@/lib/auth";
 import { getDb, type Db } from "@/lib/db/client";
@@ -46,6 +47,16 @@ export async function maybeTranslated<T extends { id: string; title: string | nu
   const { keptTranslations } = await import("@/lib/translate-run");
   const kept = await keptTranslations(db, cardRefs(cards), lang, null);
   return applyToCards(cards, new Map(Object.entries(kept)));
+}
+
+/** A chat moment's messages with their photos' and voice messages' paths turned into addresses. */
+export function threadWithUrls(thread: ThreadItem[] | null | undefined): ThreadItem[] | null {
+  if (!thread) return null;
+  return thread.map((item) => ({
+    ...item,
+    ...(item.photo ? { photo: { ...item.photo, full: mediaUrl(item.photo.full) ?? "", thumb: mediaUrl(item.photo.thumb) ?? "" } } : {}),
+    ...(item.audio ? { audio: { ...item.audio, path: mediaUrl(item.audio.path) ?? "" } } : {}),
+  }));
 }
 
 export function mediaUrl(path: string | null | undefined): string | null {

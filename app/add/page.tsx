@@ -4,6 +4,8 @@ import { pageContext } from "@/lib/page";
 import { aiEnabled } from "@/lib/ai";
 import { PhotoUploader } from "@/components/add/PhotoUploader";
 import { StoryForm } from "@/components/add/StoryForm";
+import { RecordingForm } from "@/components/add/RecordingForm";
+import { VoiceArt } from "@/components/add/VoiceArt";
 import { GoogleAlbumImport } from "@/components/add/GoogleAlbumImport";
 import { TitleRow } from "@/components/BackButton";
 import { WhatsAppIcon } from "@/components/Icons";
@@ -11,7 +13,7 @@ import { nameFor } from "@/lib/names";
 
 export const metadata = { title: "+" };
 
-const KINDS = ["photos", "google", "story", "video"] as const;
+const KINDS = ["photos", "google", "story", "video", "audio"] as const;
 
 /**
  * Adding, in one clear choice: what would you like to add? The ways come in two groups (photos;
@@ -23,8 +25,12 @@ const KINDS = ["photos", "google", "story", "video"] as const;
  */
 export default async function AddPage({ searchParams }: PageProps<"/add">) {
   const { db, settings, lang, t } = await pageContext();
-  const raw = (await searchParams).kind;
+  const query = await searchParams;
+  const raw = query.kind;
   const kind = KINDS.find((k) => k === raw);
+  // A recording: recorded here or a file; "voice" when it was chosen before (their voice page).
+  const how = query.how === "file" ? "file" : "record";
+  const voice = query.voice === "own" ? "own" : query.voice === "told" ? "told" : null;
   const o = t.add.options;
 
   if (!kind) {
@@ -45,6 +51,15 @@ export default async function AddPage({ searchParams }: PageProps<"/add">) {
           { key: "story", href: "/add?kind=story", picture: "/illustrations/add-story.webp", goes: "direct", ...o.story },
           { key: "video", href: "/add?kind=video", picture: "/illustrations/add-video.webp", goes: "direct", ...o.video },
           { key: "note", href: "/wall", picture: "/illustrations/add-note.webp", goes: "wall", ...o.note },
+        ],
+      },
+      {
+        key: "voice",
+        title: t.add.groups.voice,
+        choices: [
+          { key: "record", href: "/add?kind=audio&how=record", picture: null, goes: "direct", ...o.record },
+          { key: "audio", href: "/add?kind=audio&how=file", picture: null, goes: "direct", ...o.audio },
+          { key: "chat", href: "/import/chat", picture: null, goes: "review", ...o.chat },
         ],
       },
     ] as const;
@@ -70,15 +85,19 @@ export default async function AddPage({ searchParams }: PageProps<"/add">) {
                     className="group flex w-full overflow-hidden rounded-[24px] bg-card ring-1 ring-line transition hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)] hover:ring-ink/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink lg:flex-col"
                   >
                     <span className="relative w-32 shrink-0 overflow-hidden bg-raised sm:w-52 lg:w-full">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={choice.picture}
-                        alt=""
-                        width={720}
-                        height={480}
-                        loading="lazy"
-                        className="h-full w-full object-cover object-[70%_50%] transition-transform duration-500 group-hover:scale-[1.03] lg:aspect-[3/2] lg:h-auto"
-                      />
+                      {choice.picture ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={choice.picture}
+                          alt=""
+                          width={720}
+                          height={480}
+                          loading="lazy"
+                          className="h-full w-full object-cover object-[70%_50%] transition-transform duration-500 group-hover:scale-[1.03] lg:aspect-[3/2] lg:h-auto"
+                        />
+                      ) : (
+                        <VoiceArt kind={choice.key === "record" ? "record" : choice.key === "chat" ? "chat" : "audio"} />
+                      )}
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col gap-2 p-4 sm:p-5">
                       <span className="flex items-start justify-between gap-3">
@@ -130,7 +149,8 @@ export default async function AddPage({ searchParams }: PageProps<"/add">) {
 
   const options = await allPeopleAndPlaces(db);
   const people = options.people.map(({ id, name }) => ({ id, name }));
-  const chosen = kind === "photos" ? o.photos : kind === "google" ? o.google : kind === "story" ? o.story : o.video;
+  const chosen = kind === "photos" ? o.photos : kind === "google" ? o.google : kind === "story" ? o.story : kind === "audio" ? (how === "record" ? o.record : o.audio) : o.video;
+  const steps = kind === "audio" ? t.add.steps[how === "record" ? "record" : "audio"] : t.add.steps[kind];
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 md:px-8">
@@ -138,7 +158,7 @@ export default async function AddPage({ searchParams }: PageProps<"/add">) {
       <p className="mt-2 max-w-2xl text-soft">{chosen.body}</p>
       {/* The plain steps, for whoever does this for the first time. */}
       <ol aria-label={t.add.howTitle} className="mt-5 mb-8 grid gap-3 rounded-[20px] bg-raised/60 p-4 sm:grid-cols-3 sm:p-5">
-        {t.add.steps[kind].map((step, index) => (
+        {steps.map((step, index) => (
           <li key={index} className="flex gap-3 text-[15px] leading-snug">
             <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-card text-sm font-semibold tabular-nums ring-1 ring-line">{index + 1}</span>
             <span className="pt-0.5">{step}</span>
@@ -149,8 +169,10 @@ export default async function AddPage({ searchParams }: PageProps<"/add">) {
         <PhotoUploader lang={lang} people={people} places={options.places} aiOn={aiEnabled()} />
       ) : kind === "google" ? (
         <GoogleAlbumImport lang={lang} people={people} places={options.places} />
+      ) : kind === "audio" ? (
+        <RecordingForm key={`${how}-${voice}`} how={how} voice={voice} lang={lang} name={nameFor(settings, lang)} people={people} places={options.places} />
       ) : (
-        <StoryForm key={kind} kind={kind} lang={lang} people={people} places={options.places} />
+        <StoryForm key={kind} kind={kind === "video" ? "video" : "story"} lang={lang} people={people} places={options.places} />
       )}
     </div>
   );

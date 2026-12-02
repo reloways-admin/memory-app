@@ -1,4 +1,5 @@
 import type { Spot } from "@/lib/geo-shape";
+import type { ThreadItem } from "@/lib/thread";
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Db } from "@/lib/db/client";
@@ -9,7 +10,7 @@ import { comments, hearts, memories, memoryPeople, members, people, places, sett
 /** Everything a card or a memory page shows, read in a few queries. */
 export type MemoryCard = {
   id: string;
-  kind: "photo" | "video" | "story";
+  kind: "photo" | "video" | "story" | "audio" | "chat";
   title: string | null;
   text: string;
   precision: "day" | "month" | "year" | "none";
@@ -25,6 +26,17 @@ export type MemoryCard = {
   /** A video kept here (its frame in fullPath and thumbPath), and its length in seconds. */
   videoPath: string | null;
   duration: number | null;
+  /** A recording kept here, its waveform (lib/audio.ts), and whether it is the remembered person's own voice. */
+  audioPath: string | null;
+  peaks: number[] | null;
+  ownVoice: boolean;
+  /** A voice message from a chat: who sent it, the chat's name, and "whatsapp" or "telegram". */
+  speaker: string | null;
+  chatName: string | null;
+  chatApp: string | null;
+  /** What is said in a recording, written down; a chat moment's messages (lib/thread.ts). */
+  transcript: string | null;
+  thread: ThreadItem[] | null;
   width: number | null;
   height: number | null;
   videoUrl: string | null;
@@ -81,6 +93,14 @@ export async function loadCards(
       clipPath: memories.clipPath,
       videoPath: memories.videoPath,
       duration: memories.duration,
+      audioPath: memories.audioPath,
+      peaks: memories.peaks,
+      ownVoice: memories.ownVoice,
+      speaker: memories.speaker,
+      chatName: memories.chatName,
+      chatApp: memories.chatApp,
+      transcript: memories.transcript,
+      thread: memories.thread,
       width: memories.width,
       height: memories.height,
       videoUrl: memories.videoUrl,

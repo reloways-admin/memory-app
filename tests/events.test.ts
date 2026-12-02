@@ -24,6 +24,13 @@ function photo(id: string, date: string, extra: Partial<TimeItem> = {}): TimeIte
     full: null,
     clip: null,
     video: null,
+    audio: null,
+    peaks: null,
+    duration: null,
+    ownVoice: false,
+    chat: null,
+    transcript: null,
+    thread: null,
     ratio: 1,
     people: [],
     place: null,
@@ -70,5 +77,15 @@ describe("days that belong together", () => {
     const titles = { "1992-08-13": { title: "Sommer auf Sylt", names: { he: "קיץ בזילט" } } };
     expect(keptTitle({ from: "1992-08-12", to: "1992-08-16" }, titles)?.title.title).toBe("Sommer auf Sylt");
     expect(keptTitle({ from: "1992-09-01", to: "1992-09-03" }, titles)).toBeNull();
+  });
+
+  it("a holiday kept by name is one group, however few its photos", () => {
+    const items = [photo("x1", "2025-12-23"), photo("x2", "2025-12-24"), photo("x3", "2025-12-25"), photo("x4", "2025-12-26"), photo("x5", "2025-12-27"), photo("x6", "2025-12-28"), photo("x7", "2025-12-29")];
+    // Without a name: seven photos on days next to each other are one group.
+    expect(findEvents(items).map((event) => [event.from, event.to])).toEqual([["2025-12-23", "2025-12-29"]]);
+    const titles = { "2025-12-24": { title: "Weihnachten 2025", names: {}, kind: "holiday", until: "2025-12-26" } };
+    const events = findEvents(items, titles);
+    expect(events.map((event) => [event.from, event.to, event.ids.length])).toEqual([["2025-12-24", "2025-12-26", 3]]);
+    expect(keptTitle(events[0], titles)?.title.title).toBe("Weihnachten 2025");
   });
 });

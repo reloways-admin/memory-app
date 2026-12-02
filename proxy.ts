@@ -3,10 +3,12 @@ import { NextResponse, type NextRequest } from "next/server";
 /**
  * The first check of every request: without a session cookie, only the doors are open
  * (a personal link, an email link, Google's return, the first setup, the page that explains how
- * to get in, the privacy page, the app icons, and the one photo chosen for emails: /p/).
+ * to get in, the privacy page, the app icons, the one photo chosen for emails: /p/, the weekly
+ * email's own "stop getting it" link: /news/off/, and the weekly schedule, which brings Vercel's
+ * CRON_SECRET: /api/news).
  * A cookie is only a first sign: every page, action and photo checks the session itself.
  */
-const OPEN = ["/signin", "/setup", "/join/", "/login/", "/auth/", "/privacy", "/manifest.webmanifest", "/icon", "/apple-icon", "/icons/", "/p/"];
+const OPEN = ["/signin", "/setup", "/join/", "/login/", "/auth/", "/privacy", "/manifest.webmanifest", "/icon", "/apple-icon", "/icons/", "/p/", "/news/off/", "/api/news"];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;

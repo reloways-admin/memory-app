@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
 import { nameEvent } from "@/app/actions";
 import { formatDate, formatDayRange, monthName, type Lang } from "@/lib/dates";
@@ -12,7 +12,36 @@ import type { EventTitle, TimeItem, TimeLevel } from "@/lib/time-item";
 import { Avatar } from "@/components/Avatar";
 import { HeartButton } from "@/components/HeartButton";
 import { LivePhoto } from "@/components/LivePhoto";
-import { ChevronIcon, CommentIcon, EditIcon, PlaceIcon, PlayIcon, QuoteIcon } from "@/components/Icons";
+import { ChevronIcon, CommentIcon, EditIcon, PlaceIcon, PlayIcon, QuoteIcon, VoiceIcon } from "@/components/Icons";
+import { AudioPlayer, Waveform } from "@/components/AudioPlayer";
+import { ChatThread } from "@/components/ChatThread";
+import type { ThreadItem } from "@/lib/thread";
+
+/** The first few words of a chat moment, as small bubbles (inside a tile that opens it: nothing to press). */
+function MiniThread({ thread, count }: { thread: ThreadItem[]; count: number }) {
+  return (
+    <span className="flex min-h-0 flex-col gap-1 overflow-hidden">
+      {thread
+        .filter((item) => item.text || item.photo || item.audio)
+        .slice(0, count)
+        .map((item, index) => (
+          <span key={index} className={`flex ${item.own ? "justify-start" : "justify-end"}`}>
+            <span dir="auto" className={`line-clamp-2 max-w-[88%] rounded-[10px] px-2 py-1 text-[10.5px] leading-snug md:text-[11.5px] ${item.own ? "bg-glow-soft" : "bg-raised"}`}>
+              {item.text || (item.photo ? "📷" : "🎙")}
+            </span>
+          </span>
+        ))}
+    </span>
+  );
+}
+import { chatLine, formatDuration } from "@/lib/audio";
+
+/** The remembered person's name, for "Ruth's voice" on recordings in their own voice. */
+const PersonName = createContext("");
+
+function audioLabels(t: Messages) {
+  return { play: t.voice.play, pause: t.voice.pause, cantPlay: t.voice.cantPlay, download: t.voice.download, seek: t.voice.seek };
+}
 
 /**
  * The timeline: the whole life as one canvas, zoomed like a
@@ -200,6 +229,7 @@ const vtName = (id: string) => `m-${id.replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
 export function TimeCanvas({
   lang,
+  name = "",
   born,
   died,
   items: real,
@@ -210,6 +240,8 @@ export function TimeCanvas({
   simulate,
 }: {
   lang: Lang;
+  /** The remembered person's name, in the reader's language. */
+  name?: string;
   born: number | null;
   died: number | null;
   items: TimeItem[];
@@ -588,6 +620,7 @@ export function TimeCanvas({
   if (all.length === 0) return null;
 
   return (
+    <PersonName.Provider value={name}>
     <section ref={canvasRef} aria-label={t.nav.timeline} className="relative mt-14" style={{ touchAction: "pan-y" }}>
       <div className="px-4 pb-44 pe-12 md:px-0 md:pe-16">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
@@ -793,6 +826,7 @@ export function TimeCanvas({
         />
       )}
     </section>
+    </PersonName.Provider>
   );
 }
 
@@ -1064,8 +1098,81 @@ function Tile({
   const vt = named ? { viewTransitionName: vtName(item.id) } : undefined;
   const label = item.title ?? item.text.slice(0, 80);
   const open = (e: React.MouseEvent<HTMLElement>) => onOpen(item.id, e.currentTarget);
+  const person = useContext(PersonName);
+  const t = MESSAGES[lang];
+  const voiceTag = item.kind === "audio" && item.ownVoice ? t.voice.tag(person) : null;
+
+  if (level < 3 && item.kind === "chat") {
+    // A moment from a chat: a few of its words as bubbles; it opens like any memory.
+    return (
+      <button
+        type="button"
+        data-tid={item.id}
+        data-anchor={`t-${item.id}`}
+        onClick={open}
+        aria-label={item.title ?? t.moments.readTitle}
+        style={vt}
+        className={`${ROUND[level]} relative flex aspect-square flex-col overflow-hidden bg-card text-start ring-1 ring-line ${level === 0 ? "items-center justify-center" : level === 1 ? "gap-1 p-1.5 md:p-2" : "gap-1.5 p-2.5 md:p-3"}`}
+      >
+        {level === 0 ? (
+          <CommentIcon size={11} className="text-glow" strokeWidth={2.6} />
+        ) : (
+          <>
+            {chip && <span className="text-[10.5px] font-semibold text-ink">{chip}</span>}
+            {level === 2 && item.title && <span dir="auto" className="line-clamp-2 text-[12px] font-semibold leading-snug md:text-[13px]">{item.title}</span>}
+            {item.thread && <MiniThread thread={item.thread} count={level === 1 ? 2 : 3} />}
+          </>
+        )}
+      </button>
+    );
+  }
 
   if (level < 3) {
+    if (item.kind === "audio") {
+      // A recording: their own voice is easy to find (orange) at every distance; a story told about them, ink.
+      return (
+        <button
+          type="button"
+          data-tid={item.id}
+          data-anchor={`t-${item.id}`}
+          onClick={open}
+          aria-label={[voiceTag, label, formatDuration(item.duration)].filter(Boolean).join(" · ")}
+          style={vt}
+          className={`${ROUND[level]} relative flex aspect-square flex-col overflow-hidden text-start ${
+            level === 0 ? (item.ownVoice ? "items-center justify-center bg-glow" : "items-center justify-center bg-card ring-1 ring-line") : `bg-card ring-1 ring-line ${level === 1 ? "p-1.5 md:p-2" : "p-2.5 md:p-3"}`
+          }`}
+        >
+          {level === 0 ? (
+            <VoiceIcon size={11} strokeWidth={3} className={item.ownVoice ? "text-glow-ink" : "text-soft"} />
+          ) : (
+            <>
+              <span className="flex min-h-0 items-start justify-between gap-1">
+                {chip ? <span className="text-[10.5px] font-semibold text-ink">{chip}</span> : <span />}
+                {voiceTag && level === 2 && (
+                  <span className="hidden truncate rounded-full bg-glow-soft px-2 py-0.5 text-[10px] font-semibold text-[#8a4b00] sm:block dark:text-glow">{voiceTag}</span>
+                )}
+              </span>
+              <span className="my-auto flex items-center gap-1.5 md:gap-2">
+                <span
+                  className={`grid shrink-0 place-items-center rounded-full ${level === 1 ? "h-6 w-6 md:h-7 md:w-7" : "h-8 w-8 md:h-10 md:w-10"} ${item.ownVoice ? "bg-glow text-glow-ink" : "bg-ink text-paper"}`}
+                >
+                  <PlayIcon size={level === 1 ? 10 : 14} className="translate-x-[0.5px]" />
+                </span>
+                <Waveform peaks={item.peaks} own={item.ownVoice} className={`${level === 1 ? "h-4" : "h-6 md:h-7"} min-w-0 flex-1`} />
+              </span>
+              {level === 2 && (
+                <span className="block min-w-0">
+                  <span dir="auto" className="line-clamp-2 text-[12px] font-medium leading-snug md:text-[13px]">
+                    {item.title || item.text || t.voiceReview.untitled}
+                  </span>
+                  <span className="text-[11px] tabular-nums text-soft">{formatDuration(item.duration)}</span>
+                </span>
+              )}
+            </>
+          )}
+        </button>
+      );
+    }
     if (item.kind === "story") {
       return (
         <button
@@ -1127,12 +1234,53 @@ function Tile({
   const meta = (
     <span className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-faint">
       {date && <span className="text-soft">{date}</span>}
-      {item.kind === "story" && item.author && <bdi className="truncate">{item.author.name}</bdi>}
+      {(item.kind === "story" || item.kind === "audio" || item.kind === "chat") && item.author && <bdi className="truncate">{item.author.name}</bdi>}
       {names && <bdi className="truncate">{names}</bdi>}
       {item.place && <bdi className="truncate">{item.place.name}</bdi>}
       {item.comments > 0 && <CommentIcon size={13} />}
     </span>
   );
+
+  if (item.kind === "chat" && item.thread) {
+    // Up close a chat moment reads right here (its first messages); the title and the line below open it.
+    return (
+      <div data-tid={item.id} data-anchor={`t-${item.id}`} data-media style={vt} className="rounded-[var(--radius)] bg-card p-5 ring-1 ring-line">
+        {item.title && (
+          <button type="button" onClick={open} className="mb-3 block text-start text-lg font-semibold leading-snug tracking-tight hover:underline">
+            <span dir="auto">{item.title}</span>
+          </button>
+        )}
+        <ChatThread lang={lang} thread={item.thread} limit={6} size="sm" />
+        {item.chat && <p className="mt-3 text-xs text-soft"><bdi>{chatLine({ ...item.chat, speaker: null }, t.voiceReview.sentBy)}</bdi></p>}
+        <button type="button" onClick={open} aria-label={t.time.open} className="block w-full text-start">
+          {meta}
+        </button>
+      </div>
+    );
+  }
+
+  if (item.kind === "audio") {
+    // Up close a recording plays right here; its title and the line below open it.
+    return (
+      <div data-tid={item.id} data-anchor={`t-${item.id}`} data-media style={vt} className="rounded-[var(--radius)] bg-card p-5 ring-1 ring-line">
+        {voiceTag && <span className="mb-3 inline-block rounded-full bg-glow-soft px-2.5 py-0.5 text-xs font-semibold text-[#8a4b00] dark:text-glow">{voiceTag}</span>}
+        {item.title && (
+          <button type="button" onClick={open} className="mb-3 block text-start text-lg font-semibold leading-snug tracking-tight hover:underline">
+            <span dir="auto">{item.title}</span>
+          </button>
+        )}
+        {item.audio && <AudioPlayer src={item.audio} peaks={item.peaks} duration={item.duration} own={item.ownVoice} soft={item.ownVoice} labels={audioLabels(t)} />}
+        {item.text && (
+          <p dir="auto" className="words mt-3 line-clamp-4 text-[14.5px] leading-snug text-ink/85">
+            {item.text}
+          </p>
+        )}
+        <button type="button" onClick={open} aria-label={t.time.open} className="block w-full text-start">
+          {meta}
+        </button>
+      </div>
+    );
+  }
 
   if (item.kind === "story") {
     return (
@@ -1213,6 +1361,7 @@ function Sheet({
   const start = useRef<{ x: number; y: number } | null>(null);
   const date = formatDate(item, lang);
   const story = item.kind === "story";
+  const person = useContext(PersonName);
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => closeRef.current?.focus({ preventScroll: true }), []);
 
@@ -1235,6 +1384,35 @@ function Sheet({
             <QuoteIcon size={24} className="mb-4 text-glow" />
             {item.title && <h2 dir="auto" className="mb-3 text-2xl font-semibold leading-snug tracking-tight">{item.title}</h2>}
             <p dir="auto" className="words text-lg leading-relaxed">{item.text}</p>
+          </div>
+        ) : item.kind === "chat" && item.thread ? (
+          <div
+            key={item.id}
+            style={{ viewTransitionName: "open-media" }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onPointerUp={(e) => e.stopPropagation()}
+            className={`max-h-full w-full max-w-xl overflow-y-auto rounded-[22px] bg-card p-4 text-ink md:p-6 ${fade ? "time-fade" : ""}`}
+          >
+            <ChatThread lang={lang} thread={item.thread} />
+          </div>
+        ) : item.kind === "audio" && item.audio ? (
+          // A swipe on the recording moves through it, not to the next memory.
+          <div
+            key={item.id}
+            style={{ viewTransitionName: "open-media" }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onPointerUp={(e) => e.stopPropagation()}
+            className={`w-full max-w-xl rounded-[22px] bg-white/[0.07] p-6 text-white ring-1 ring-white/10 md:p-8 ${fade ? "time-fade" : ""}`}
+          >
+            {item.ownVoice && (
+              <div className="mb-6">
+                <span className="inline-block rounded-full bg-glow px-2.5 py-0.5 text-xs font-semibold text-glow-ink">{t.voice.tag(person)}</span>
+                <p className="mt-3 text-sm text-white/70">
+                  {t.voice.gentleTitle(person)} {t.voice.gentleBody}
+                </p>
+              </div>
+            )}
+            <AudioPlayer src={item.audio} peaks={item.peaks} duration={item.duration} own={item.ownVoice} size="lg" tone="dark" soft={item.ownVoice} labels={audioLabels(t)} />
           </div>
         ) : item.video ? (
           <div key={item.id} className={`relative flex h-full w-full items-center justify-center ${fade ? "time-fade" : ""}`}>
@@ -1309,8 +1487,19 @@ function Sheet({
 
       <aside className="max-h-[46dvh] shrink-0 overflow-y-auto rounded-t-[24px] bg-card px-5 pb-8 pt-5 text-ink md:max-h-none md:w-[400px] md:rounded-none md:px-8 md:pt-10">
         <p className="text-sm font-medium text-soft">{[date, age !== null ? t.timeline.age(age) : null].filter(Boolean).join(" · ")}</p>
+        {item.chat && (
+          <p className="mt-1 text-xs text-soft">
+            <bdi>{chatLine(item.chat, t.voiceReview.sentBy)}</bdi>
+          </p>
+        )}
         {!story && item.title && <h2 dir="auto" className="mt-1.5 text-2xl font-semibold leading-snug tracking-tight">{item.title}</h2>}
         {!story && item.text && <p dir="auto" className="words mt-3 text-[15.5px] leading-relaxed text-ink/90">{item.text}</p>}
+        {item.transcript && (
+          <div className="mt-4">
+            <p className="text-[11px] font-semibold tracking-[0.08em] text-soft uppercase">{t.transcript.title}</p>
+            <p dir="auto" className="words mt-1.5 text-[15px] leading-relaxed italic">„{item.transcript}“</p>
+          </div>
+        )}
         {item.people.length > 0 && (
           <div className="mt-5 flex flex-wrap gap-1.5">
             {item.people.map((person) => (

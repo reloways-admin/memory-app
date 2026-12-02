@@ -15,6 +15,9 @@ import { FamilyAdmin } from "@/components/FamilyAdmin";
 import { FounderSwitch } from "@/components/FounderSwitch";
 import { InvitePhoto } from "@/components/InvitePhoto";
 import { HelperForm } from "@/components/HelperForm";
+import { NewsSettings } from "@/components/NewsSettings";
+import { newsPreview, newsReaders } from "@/lib/news";
+import { mailConfig } from "@/lib/mail";
 import { RequestList } from "@/components/RequestList";
 import { pendingRequests } from "@/lib/wall";
 import { TitleRow } from "@/components/BackButton";
@@ -113,11 +116,22 @@ export default async function FamilyPage({ searchParams }: PageProps<"/family">)
       </div>
     );
   } else if (tab === "place") {
+    const [news, readers] = await Promise.all([newsPreview(db, lang), newsReaders(db)]);
     content = (
       <>
         <FamilyAdmin lang={lang} viewer={{ id: viewer.id, role: viewer.role }} who={who} show="settings" settings={settingsForm} members={[]} />
         <InvitePhoto lang={lang} who={who} src={mediaUrl(settings.invitePhoto)} fromId={settings.invitePhotoFrom} />
         <HelperForm lang={lang} name={settings.helperName ?? ""} phone={settings.helperPhone ?? ""} />
+        <NewsSettings
+          lang={lang}
+          who={who}
+          on={settings.newsOn}
+          readers={readers}
+          week={news.total}
+          last={settings.newsSentAt ? new Intl.DateTimeFormat(lang, { day: "numeric", month: "long", year: "numeric" }).format(settings.newsSentAt) : null}
+          scheduled={!!process.env.CRON_SECRET}
+          mail={!!mailConfig() || !process.env.VERCEL}
+        />
         {viewer.role === "owner" && <FounderSwitch lang={lang} name={viewer.name} on={settings.founderPublic} />}
       </>
     );

@@ -1,11 +1,12 @@
 import type { Precision } from "@/lib/dates";
+import type { ThreadItem } from "@/lib/thread";
 
 /** One memory on the timeline (components/TimeCanvas.tsx), as the server hands it over (lib/time.ts). */
 export type TimeItem = {
   id: string;
   /** The memory itself: the same as id, except for the demo's simulated copies. */
   memoryId: string;
-  kind: "photo" | "video" | "story";
+  kind: "photo" | "video" | "story" | "audio" | "chat";
   title: string | null;
   text: string;
   precision: Precision;
@@ -21,6 +22,17 @@ export type TimeItem = {
   clip: string | null;
   /** A video kept here, played over the timeline; null for a linked one (YouTube…). */
   video: string | null;
+  /** A recording kept here (components/AudioPlayer.tsx), its waveform and length; whether it is their own voice. */
+  audio: string | null;
+  peaks: number[] | null;
+  duration: number | null;
+  ownVoice: boolean;
+  /** A voice message from a chat: the app, the chat's name and who sent it. */
+  chat: { app: string; name: string | null; speaker: string | null } | null;
+  /** What is said in a recording, written down. */
+  transcript: string | null;
+  /** A moment from a chat, its file paths already turned into addresses (lib/thread.ts). */
+  thread: ThreadItem[] | null;
   /** Width over height. */
   ratio: number;
   people: { id: string; name: string }[];
@@ -44,4 +56,8 @@ export type EventTitle = {
   names: Partial<Record<"he" | "de" | "en", string>>;
   /** "trip": kept as one trip away; "not_trip": not a trip (those days are grouped by date only). */
   kind?: string | null;
+  /** "ai" when the AI suggested it, "member" when someone wrote or confirmed it. */
+  source?: string | null;
+  /** A holiday kept by name (kind "holiday", lib/holidays.ts): its last day. */
+  until?: string | null;
 };

@@ -4,7 +4,8 @@ import { countryCounts, findTrips, homeCountry } from "@/lib/trips";
 /**
  * Days that belong together on the timeline: a trip, a wedding, a holiday. Days away from home
  * (photos taken in another country, lib/trips.ts) are one group each, unless a member said that
- * isn't a trip. The other days are grouped by the dates alone, so photos that several people added
+ * isn't a trip; so is a holiday a member kept by name (lib/holidays.ts), whatever its size. The
+ * other days are grouped by the dates alone, so photos that several people added
  * from the same days fall into one group: at least MIN memories with a day each, never more than
  * GAP days apart, lasting at most SPAN days. A group's name is kept under its first day
  * (event_titles), suggested by the AI or written by a member; until then it is called by its
@@ -57,6 +58,15 @@ export function findEvents(items: TimeItem[], titles: Record<string, EventTitle>
   for (const trip of trips) {
     events.push(describe(dated.filter(({ key }) => key >= trip.from && key <= trip.to), trip.countries));
   }
+  // Holidays kept by name: from the day their name is kept under to their last day.
+  const holidays = Object.entries(titles)
+    .filter(([, title]) => title.kind === "holiday" && title.until && title.title)
+    .map(([day, title]) => ({ from: day, to: title.until! }));
+  const held = (key: string) => holidays.some((holiday) => key >= holiday.from && key <= holiday.to);
+  for (const holiday of holidays) {
+    const days = dated.filter(({ key }) => key >= holiday.from && key <= holiday.to && !away(key));
+    if (days.length) events.push(describe(days));
+  }
 
   let run: { item: TimeItem; key: string }[] = [];
   const close = () => {
@@ -64,7 +74,7 @@ export function findEvents(items: TimeItem[], titles: Record<string, EventTitle>
     run = [];
   };
   for (const entry of dated) {
-    if (away(entry.key)) {
+    if (away(entry.key) || held(entry.key)) {
       close();
       continue;
     }

@@ -5,8 +5,16 @@ import { useState } from "react";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { KnowMore } from "./KnowMore";
+import { AudioPlayer } from "./AudioPlayer";
 
-export type DatingItem = { id: string; picture: string | null; words: string; needPlace: boolean };
+export type DatingItem = {
+  id: string;
+  picture: string | null;
+  words: string;
+  needPlace: boolean;
+  /** A recording: listened to here, to know when it was. */
+  audio?: { src: string; peaks: number[] | null; duration: number | null; own: boolean } | null;
+};
 
 /**
  * "Help date them": the memories without a date, one at a time, large, with "when?" and, when it
@@ -14,7 +22,8 @@ export type DatingItem = { id: string; picture: string | null; words: string; ne
  * Made for the parents and grandparents who know when a photo was taken.
  */
 export function HelpDating({ lang, items, places, born }: { lang: Lang; items: DatingItem[]; places: { id: string; name: string }[]; born: string | null }) {
-  const m = MESSAGES[lang].know;
+  const t = MESSAGES[lang];
+  const m = t.know;
   const [index, setIndex] = useState(0);
   const item = items[index];
 
@@ -34,13 +43,27 @@ export function HelpDating({ lang, items, places, born }: { lang: Lang; items: D
       <p className="mb-3 text-sm text-soft tabular-nums">{m.progress(index + 1, items.length)}</p>
       <div className="grid gap-6 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] md:items-start">
         <figure className="overflow-hidden rounded-[24px] bg-raised ring-1 ring-line">
-          {item.picture ? (
+          {item.audio ? (
+            <div className="p-6 md:p-8">
+              <AudioPlayer
+                key={item.id}
+                src={item.audio.src}
+                peaks={item.audio.peaks}
+                duration={item.audio.duration}
+                own={item.audio.own}
+                soft={item.audio.own}
+                size="lg"
+                labels={{ play: t.voice.play, pause: t.voice.pause, cantPlay: t.voice.cantPlay, download: t.voice.download, seek: t.voice.seek }}
+              />
+              {item.words && <p dir="auto" className="mt-5 text-lg">{item.words}</p>}
+            </div>
+          ) : item.picture ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={item.picture} alt="" className="mx-auto max-h-[68vh] w-auto object-contain" />
           ) : (
             <div dir="auto" className="flex aspect-[4/3] items-center justify-center p-8 text-center text-lg">{item.words}</div>
           )}
-          {item.picture && item.words && <figcaption dir="auto" className="border-t border-line px-4 py-3 text-sm">{item.words}</figcaption>}
+          {item.picture && !item.audio && item.words && <figcaption dir="auto" className="border-t border-line px-4 py-3 text-sm">{item.words}</figcaption>}
         </figure>
         <div className="rounded-[24px] bg-card p-5 ring-1 ring-line">
           <KnowMore

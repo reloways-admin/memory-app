@@ -13,7 +13,7 @@ import type { Spot } from "@/lib/geo-shape";
 
 export type EditableMemory = {
   id: string;
-  kind: "photo" | "video" | "story";
+  kind: "photo" | "video" | "story" | "audio" | "chat";
   title: string | null;
   text: string;
   date: DateState;
@@ -25,6 +25,8 @@ export type EditableMemory = {
   /** A video kept here has no link to change. */
   videoPath?: string | null;
   tags: string[];
+  /** A recording only: the remembered person's own voice, or someone telling about them. */
+  ownVoice?: boolean;
 };
 
 export function MemoryEditor({
@@ -32,11 +34,14 @@ export function MemoryEditor({
   people: initialPeople,
   places: initialPlaces,
   lang,
+  name = "",
 }: {
   memory: EditableMemory;
   people: Option[];
   places: Option[];
   lang: Lang;
+  /** The remembered person's name (for "whose voice is it?"). */
+  name?: string;
 }) {
   // Texts are picked here, in the browser: some are functions, which a server page can't pass.
   const t = MESSAGES[lang];
@@ -50,6 +55,7 @@ export function MemoryEditor({
   const [where, setWhere] = useState<PlaceValue>({ placeId: memory.placeId, placeName: null, spot: memory.spot ?? null });
   const [videoUrl, setVideoUrl] = useState(memory.videoUrl ?? "");
   const [tags, setTags] = useState(memory.tags.join(", "));
+  const [ownVoice, setOwnVoice] = useState(memory.ownVoice ?? false);
   const [people, setPeople] = useState(initialPeople);
   const places = initialPlaces;
   const [error, setError] = useState<string | null>(null);
@@ -72,6 +78,7 @@ export function MemoryEditor({
             placeName: where.placeName,
             spot: where.spot,
             videoUrl: memory.kind === "video" && !memory.videoPath ? videoUrl : null,
+            ...(memory.kind === "audio" ? { ownVoice } : {}),
             tags: tags
               .split(/[,،]/)
               .map((tag) => tag.trim())
@@ -87,6 +94,26 @@ export function MemoryEditor({
       }}
       className="space-y-7"
     >
+      {memory.kind === "audio" && (
+        <fieldset>
+          <legend className="mb-2 text-sm text-soft">{t.rec.whose}</legend>
+          <div className="flex flex-wrap gap-2">
+            {([true, false] as const).map((own) => (
+              <button
+                key={String(own)}
+                type="button"
+                aria-pressed={ownVoice === own}
+                onClick={() => setOwnVoice(own)}
+                className={`rounded-full px-4 py-2 text-[15px] font-medium ring-1 transition ${
+                  ownVoice === own ? (own ? "bg-glow text-glow-ink ring-glow" : "bg-ink text-paper ring-ink") : "bg-card ring-line hover:ring-ink/30"
+                }`}
+              >
+                <bdi>{own ? t.rec.own(name) : t.rec.told(name)}</bdi>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
       {memory.kind !== "photo" && (
         <label className="block">
           <span className="mb-1.5 block text-sm text-soft">{t.edit.titleLabel}</span>

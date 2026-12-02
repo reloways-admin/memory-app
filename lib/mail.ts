@@ -83,6 +83,11 @@ ${face}<tr><td style="padding:${photo ? "14px" : "28px"} 28px 4px;font-size:14px
 </table></td></tr></table></body></html>`;
 }
 
+/** Any email made here (the weekly news, lib/news.ts), through Brevo, or locally to data/outbox/. */
+export function sendHtml(to: string, subject: string, body: string): Promise<boolean> {
+  return send(to, subject, body);
+}
+
 async function send(to: string, subject: string, body: string): Promise<boolean> {
   const config = mailConfig();
   if (!config) {

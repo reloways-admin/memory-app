@@ -41,7 +41,9 @@ import { dateValue, parseDate, type Lang } from "@/lib/dates";
 import { hashToken, newId, newToken } from "@/lib/ids";
 import { isLang } from "@/lib/i18n/messages";
 import { DEFAULT_LANG, LANG_COOKIE } from "@/lib/i18n";
-import { deleteMedia, isSafeMediaPath, readMedia, saveMedia, storageMode } from "@/lib/storage";
+import { deleteMedia, isAudioPath, isSafeMediaPath, readMedia, saveMedia, storageMode } from "@/lib/storage";
+import { AUDIO_EXTS, audioPathFor, cleanPeaks, type AudioExt } from "@/lib/audio";
+import { threadFiles } from "@/lib/thread";
 import { dayOf, fetchAlbum, isGoogleAlbumUrl, isGoogleImageUrl, sized } from "@/lib/import/google-album";
 import { parseVideoUrl } from "@/lib/video";
 import { getShow, showAccess, slideCandidates } from "@/lib/slideshows";
@@ -348,12 +350,109 @@ export async function createStoryOrVideo(input: unknown): Promise<{ ok: true; id
   return { ok: true, id };
 }
 
+/** Where a recording about to be uploaded will be kept: a new memory id and its path. */
+export async function prepareRecording(ext: string): Promise<{ id: string; path: string } | null> {
+  await requireMember();
+  if (!AUDIO_EXTS.includes(ext as AudioExt)) return null;
+  const id = newId();
+  return { id, path: audioPathFor(id, ext as AudioExt) };
+}
+
+const recording = dateInput.and(shared).and(
+  z.object({
+    id: z.string().regex(/^[a-z0-9]{8,20}$/),
+    audioPath: z.string().max(80),
+    ownVoice: z.boolean(),
+    title: optionalText(200),
+    text: text(20000).default(""),
+    duration: z.number().nonnegative().max(24 * 3600).nullable().optional(),
+    bytes: z.number().int().nonnegative().max(2_000_000_000).nullable().optional(),
+    peaks: z.unknown().optional(),
+    /** The time the file's name holds (a WhatsApp or Telegram voice message), to order a day's memories. */
+    takenAt: z.string().max(30).optional().nullable(),
+  }),
+);
+
+/**
+ * A recording, already uploaded to m/<id>/audio.<ext>: in the remembered person's own voice, or
+ * someone telling about them. It goes straight onto the timeline, like a story.
+ */
+export async function createRecording(input: unknown): Promise<{ ok: true; id: string } | { ok: false }> {
+  const viewer = await requireMember();
+  const parsed = recording.safeParse(input);
+  if (!parsed.success) return { ok: false };
+  const data = parsed.data;
+  if (!isAudioPath(data.audioPath, data.id)) return { ok: false };
+  const db = await getDb();
+  if ((await db.select({ id: memories.id }).from(memories).where(eq(memories.id, data.id)).limit(1)).length) return { ok: false };
+  const { validPeople, validPlace } = await knownIds(db, data.personIds, data.placeId, { placeName: data.placeName, spot: data.spot, viewerId: viewer.id });
+  const date = parseDate(data.date, data.approx);
+  await db.insert(memories).values({
+    id: data.id,
+    kind: "audio",
+    title: data.title,
+    text: data.text,
+    precision: date.precision,
+    approx: date.approx,
+    year: date.year,
+    month: date.month,
+    day: date.day,
+    takenAt: cameraTime(data.takenAt),
+    audioPath: data.audioPath,
+    duration: data.duration ?? null,
+    bytes: data.bytes && data.bytes <= 2_147_483_647 ? data.bytes : null,
+    peaks: cleanPeaks(data.peaks),
+    ownVoice: data.ownVoice,
+    placeId: validPlace,
+    spot: data.spot ?? null,
+    authorId: viewer.id,
+  });
+  if (validPeople.length) {
+    await db.insert(memoryPeople).values(validPeople.map((personId) => ({ memoryId: data.id, personId })));
+  }
+  translateLater(memoryRefs(data.id), viewer.id);
+  refresh();
+  return { ok: true, id: data.id };
+}
+
+/**
+ * Writes down what is said in a recording (OpenAI, lib/ai/transcribe.ts): only by a button, only
+ * for whoever added it and the admins, since it costs money.
+ */
+export async function transcribeMemory(id: string): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+  const viewer = await requireMember();
+  const db = await getDb();
+  const row = await editableMemory(db, viewer, id);
+  if (!row?.audioPath) return { ok: false, error: "Not a recording." };
+  try {
+    const { transcribe } = await import("@/lib/ai/transcribe");
+    const text = await transcribe(db, row.audioPath, viewer.id);
+    await db.update(memories).set({ transcript: text, updatedAt: new Date() }).where(eq(memories.id, id));
+    refresh();
+    return { ok: true, text };
+  } catch (error) {
+    return { ok: false, error: error instanceof AiError ? error.message : "The recording could not be written down." };
+  }
+}
+
+/** A transcript corrected by hand (or cleared). */
+export async function saveTranscript(id: string, text: unknown): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  const parsed = z.string().max(50_000).safeParse(text);
+  if (!parsed.success) return { ok: false };
+  const db = await getDb();
+  if (!(await editableMemory(db, viewer, id))) return { ok: false };
+  await db.update(memories).set({ transcript: parsed.data.trim() || null, updatedAt: new Date() }).where(eq(memories.id, id));
+  refresh();
+  return { ok: true };
+}
+
 // ---------------------------------------------------------------------------------------------
 // Editing
 
 async function editableMemory(db: Db, viewer: Viewer, id: string) {
   const rows = await db
-    .select({ id: memories.id, authorId: memories.authorId, fullPath: memories.fullPath, thumbPath: memories.thumbPath, clipPath: memories.clipPath, videoPath: memories.videoPath })
+    .select({ id: memories.id, authorId: memories.authorId, fullPath: memories.fullPath, thumbPath: memories.thumbPath, clipPath: memories.clipPath, videoPath: memories.videoPath, audioPath: memories.audioPath, thread: memories.thread })
     .from(memories)
     .where(eq(memories.id, id))
     .limit(1);
@@ -370,6 +469,8 @@ const memoryEdit = dateInput.and(shared).and(
     text: text(20000).default(""),
     videoUrl: optionalText(500),
     tags: z.array(text(40)).max(12).default([]),
+    /** A recording only: in the remembered person's own voice, or someone telling about them. */
+    ownVoice: z.boolean().optional(),
   }),
 );
 
@@ -443,6 +544,7 @@ export async function updateMemory(input: unknown): Promise<{ ok: boolean; error
       tags: data.tags.filter(Boolean),
       placeId: validPlace,
       ...(data.spot !== undefined ? { spot: data.spot } : {}),
+      ...(data.ownVoice !== undefined ? { ownVoice: data.ownVoice } : {}),
       updatedAt: new Date(),
     })
     .where(eq(memories.id, data.id));
@@ -468,7 +570,7 @@ export async function deleteMemory(id: string): Promise<void> {
     await db.update(settings).set({ invitePhoto: null, invitePhotoFrom: null }).where(eq(settings.id, 1));
     await deleteMedia([invite.path]);
   }
-  await deleteMedia([row.fullPath, row.thumbPath, row.clipPath, row.videoPath]);
+  await deleteMedia([row.fullPath, row.thumbPath, row.clipPath, row.videoPath, row.audioPath, ...threadFiles(row.thread)]);
   refresh();
   redirect("/");
 }

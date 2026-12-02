@@ -10,15 +10,28 @@ import { and, isNotNull, sql } from "drizzle-orm";
 import { formatDayRange } from "@/lib/dates";
 import { countryCounts, countryName, findTrips, homeCountry } from "@/lib/trips";
 import type { TripSuggestion } from "@/components/import/TripsSection";
+import { myVoiceInbox } from "@/app/voice-actions";
+import { VoiceReview, type VoiceItem } from "@/components/import/VoiceReview";
+import { nameFor } from "@/lib/names";
+import { transcriptionAvailable } from "@/lib/ai/transcribe";
+import { myMomentInbox } from "@/app/moment-actions";
+import { MomentReview, type MomentItem } from "@/components/import/MomentReview";
+import { threadWithUrls } from "@/lib/page";
+import { myLinkInbox } from "@/app/link-actions";
+import { myEventInbox } from "@/app/connect-actions";
+import { EventReview, type EventItem } from "@/components/import/EventReview";
+import { LinkReview, type LinkItem } from "@/components/import/LinkReview";
+import { holidaySetsOf, holidaySuggestions } from "@/lib/holiday-data";
+import { isAdmin } from "@/lib/auth";
 
 export const metadata = { title: "✓" };
 export const maxDuration = 120;
 
 /** My photos waiting to be looked over before the family sees them. */
 export default async function InboxPage() {
-  const { db, lang, t } = await pageContext();
+  const { db, settings, lang, t, viewer } = await pageContext();
   const country = sql<string | null>`${memories.spot} ->> 'country'`;
-  const [rows, counts, known, keptCountries, tripMarks] = await Promise.all([
+  const [rows, counts, known, keptCountries, tripMarks, voiceRows, momentRows, linkRows, eventRows] = await Promise.all([
     myInbox(),
     inboxCounts(),
     db.select({ name: places.name, names: places.names }).from(places).limit(500),
@@ -28,7 +41,63 @@ export default async function InboxPage() {
       .where(and(isNotNull(memories.spot), sql`${memories.spot} ->> 'country' is not null`))
       .groupBy(country),
     db.select({ day: eventTitles.day, title: eventTitles.title, names: eventTitles.names, kind: eventTitles.kind }).from(eventTitles).where(isNotNull(eventTitles.kind)),
+    myVoiceInbox(),
+    myMomentInbox(),
+    myLinkInbox(),
+    myEventInbox(),
   ]);
+  const events: EventItem[] = eventRows.map((row) => ({
+    id: row.id,
+    fromDay: row.fromDay,
+    toDay: row.toDay,
+    name: row.name,
+    kind: row.kind,
+    why: row.why,
+    place: row.place,
+    asked: row.asked,
+    chatApp: row.chatApp,
+    chatName: row.chatName,
+    photos: { count: row.photos.count, authors: row.photos.authors, thumbs: row.photos.thumbs.flatMap((thumb) => mediaUrl(thumb) ?? []) },
+  }));
+  const links: LinkItem[] = linkRows.map((row) => ({
+    id: row.id,
+    thumb: mediaUrl(row.thumb),
+    now: row.now,
+    date: row.date,
+    approx: row.approx,
+    dateBasis: row.dateBasis,
+    words: row.words,
+    place: row.place,
+    why: row.why,
+    sentAt: row.sentAt ? row.sentAt.toISOString().slice(0, 19) : null,
+    sender: row.sender,
+    chatApp: row.chatApp,
+    chatName: row.chatName,
+  }));
+  const moments: MomentItem[] = momentRows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    why: row.why,
+    care: row.care,
+    chatApp: row.chatApp,
+    chatName: row.chatName,
+    sentAt: row.sentAt ? row.sentAt.toISOString().slice(0, 19) : null,
+    thread: threadWithUrls(row.thread) ?? [],
+  }));
+  // Voice messages from chats wait in their own list (components/import/VoiceReview.tsx): none of the photos' steps.
+  const voices: VoiceItem[] = voiceRows.map((row) => ({
+    id: row.id,
+    src: mediaUrl(row.audioPath) ?? "",
+    peaks: row.peaks,
+    duration: row.duration,
+    ownVoice: row.ownVoice,
+    speaker: row.speaker,
+    chatApp: row.chatApp,
+    chatName: row.chatName,
+    sentAt: row.sentAt ? row.sentAt.toISOString().slice(0, 19) : null,
+    title: row.words,
+    transcript: row.transcript,
+  }));
   // Names to choose from when setting a place: the album's places and those suggested here, in my language.
   const placeOptions = [
     ...new Set([
@@ -119,11 +188,27 @@ export default async function InboxPage() {
     };
   });
 
+  // Holidays and the family's own days among the waiting photos (lib/holidays.ts): days already in a trip are left to it.
+  const tripDays = findTrips(
+    rows.map((row) => ({ id: row.id, day: row.date && /^\d{4}-\d{2}-\d{2}$/.test(row.date) ? row.date : null, country: row.spot?.country ?? null })),
+    home,
+  );
+  const holidays = await holidaySuggestions(
+    db,
+    settings,
+    rows.map((row) => ({ id: row.id, day: row.date && /^\d{4}-\d{2}-\d{2}$/.test(row.date) ? row.date : null, thumb: mediaUrl(row.thumbPath) })),
+    { lang, withSaved: true, taken: (day) => tripDays.some((trip) => day >= trip.from && day <= trip.to) },
+  );
+
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
       <TitleRow title={t.import.reviewTitle} back={{ href: "/import", label: t.common.back }} />
       <p className="mt-3 max-w-2xl text-soft">{t.import.reviewIntro}</p>
-      <InboxReview lang={lang} items={items} unsorted={counts.unsorted} unplaced={counts.unplaced} unspotted={counts.unspotted} placeOptions={placeOptions} aiOn={aiEnabled()} geoOn={geoProvider() !== null} trips={trips} home={home ? countryName(home, lang) : ""} />
+      <EventReview lang={lang} items={events} />
+      <LinkReview lang={lang} items={links} />
+      <MomentReview lang={lang} items={moments} />
+      <VoiceReview lang={lang} name={nameFor(settings, lang)} items={voices} transcribeOn={transcriptionAvailable()} />
+      {(items.length > 0 || (voices.length === 0 && moments.length === 0 && links.length === 0 && events.length === 0)) && <InboxReview lang={lang} items={items} unsorted={counts.unsorted} unplaced={counts.unplaced} unspotted={counts.unspotted} placeOptions={placeOptions} aiOn={aiEnabled()} geoOn={geoProvider() !== null} trips={trips} home={home ? countryName(home, lang) : ""} holidays={holidays} holidaySets={holidaySetsOf(settings)} canChooseSets={isAdmin(viewer)} />}
     </div>
   );
 }

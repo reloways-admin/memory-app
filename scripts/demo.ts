@@ -24,14 +24,15 @@ import { parseDate } from "../lib/dates";
 import { DEMO } from "../demo/content";
 
 const PHOTOS = path.join(process.cwd(), "demo", "photos");
+const AUDIO = path.join(process.cwd(), "demo", "audio");
 const MEDIA = process.env.MEDIA_DIR ?? path.join(process.cwd(), "data", "media");
 
-async function store(file: string, target: string): Promise<number> {
-  const source = path.join(PHOTOS, file);
+async function store(file: string, target: string, from = PHOTOS, contentType = "image/jpeg"): Promise<number> {
+  const source = path.join(from, file);
   if (process.env.BLOB_READ_WRITE_TOKEN) {
     const { put } = await import("@vercel/blob");
     const body = await readFile(source);
-    await put(target, body, { access: "private", contentType: "image/jpeg", addRandomSuffix: false, allowOverwrite: true });
+    await put(target, body, { access: "private", contentType, addRandomSuffix: false, allowOverwrite: true });
     return body.byteLength;
   }
   const destination = path.join(MEDIA, target);
@@ -53,15 +54,24 @@ async function main() {
   await db.insert(people).values(DEMO.people.map((person) => ({ ...person, createdBy: "demoowner001" })));
   await db.insert(places).values(DEMO.places.map((place) => ({ ...place, createdBy: "demoowner001" })));
 
+  // Each recording's length and waveform, written by demo/make_audio.py with the files.
+  const sounds = JSON.parse(await readFile(path.join(AUDIO, "sounds.json"), "utf8")) as Record<string, { duration: number; peaks: number[] }>;
+
   for (const item of DEMO.memories) {
     const date = parseDate(item.date ?? "", "approx" in item ? item.approx : false);
-    const kind = "kind" in item && item.kind === "story" ? "story" : "photo";
+    const kind = "kind" in item && (item.kind === "story" || item.kind === "audio") ? item.kind : "photo";
     let media = {};
     if (kind === "photo" && "photo" in item) {
       const full = `m/${item.id}/full.jpg`;
       const thumb = `m/${item.id}/thumb.jpg`;
       const bytes = (await store(`${item.photo}.jpg`, full)) + (await store(`${item.photo}-thumb.jpg`, thumb));
       media = { fullPath: full, thumbPath: thumb, width: 2048, height: 1536, bytes };
+    }
+    if (kind === "audio" && "audio" in item && item.audio) {
+      const audioPath = `m/${item.id}/audio.m4a`;
+      const bytes = await store(`${item.audio}.m4a`, audioPath, AUDIO, "audio/mp4");
+      const sound = sounds[item.audio];
+      media = { audioPath, bytes, duration: sound?.duration ?? null, peaks: sound?.peaks ?? null, ownVoice: "own" in item && item.own === true };
     }
     await db.insert(memories).values({
       id: item.id,

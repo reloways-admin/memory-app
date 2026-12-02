@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { signOut } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
-import { HeartIcon, InboxIcon, KeyIcon, MenuIcon, PlaceIcon, ShowsIcon, SignOutIcon, UserIcon } from "./Icons";
+import { HeartIcon, InboxIcon, KeyIcon, MenuIcon, PlaceIcon, ShowsIcon, SignOutIcon, UserIcon, VoiceIcon } from "./Icons";
 
 /** The viewer's own menu: my settings, places, the admin page (with waiting requests), signing out. */
 export function UserMenu({
@@ -23,7 +23,7 @@ export function UserMenu({
   pending: number;
   /** Photos of mine waiting for my review: a number on my picture and in the menu. */
   waiting?: number;
-  labels: { family: string; settings: string; mine: string; review: string; places: string; shows: string; signOut: string; pending: string };
+  labels: { family: string; settings: string; mine: string; review: string; places: string; shows: string; voice: string; signOut: string; pending: string };
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -84,6 +84,10 @@ export function UserMenu({
             <InboxIcon size={19} className={icon} />
             <span className="flex-1">{labels.review}</span>
             {waiting > 0 && <span className="rounded-full bg-glow px-2 py-0.5 text-xs font-bold tabular-nums text-glow-ink">{waiting}</span>}
+          </Link>
+          <Link href="/voice" onClick={() => setOpen(false)} className={`${item} min-[1120px]:hidden`}>
+            <VoiceIcon size={19} className={icon} />
+            {labels.voice}
           </Link>
           <Link href="/places" onClick={() => setOpen(false)} className={`${item} min-[1120px]:hidden`}>
             <PlaceIcon size={19} className={icon} />
