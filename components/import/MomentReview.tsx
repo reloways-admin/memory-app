@@ -19,6 +19,8 @@ export type MomentItem = {
   sentAt: string | null;
   /** With addresses for its photos and voice messages. */
   thread: ThreadItem[];
+  /** The photo beside each sender (lib/thread.ts senderFaces). */
+  faces?: Record<string, string | null>;
 };
 
 /**
@@ -118,7 +120,7 @@ export function MomentReview({ lang, items: initial }: { lang: Lang; items: Mome
               </div>
             )}
             <div className="mt-4 rounded-[16px] bg-paper p-3 sm:p-4">
-              <ChatThread lang={lang} thread={item.thread} onRemove={(index) => trim(item.id, index)} />
+              <ChatThread lang={lang} thread={item.thread} faces={item.faces} onRemove={(index) => trim(item.id, index)} />
             </div>
           </li>
         ))}

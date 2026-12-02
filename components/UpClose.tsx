@@ -63,6 +63,7 @@ export function UpClose({
   labels,
   media,
   details,
+  notice,
 }: {
   id: string;
   rtl: boolean;
@@ -85,6 +86,8 @@ export function UpClose({
   labels: { earlier: string; later: string; zoomOut: string; zoomIn: string; film: string; toTimeline: string; rail: string };
   media: ReactNode;
   details: ReactNode;
+  /** Something to say before all else (it is hidden): above the photo on a phone, above a story or chat everywhere. */
+  notice?: ReactNode;
 }) {
   const router = useRouter();
   const slideRef = useRef<HTMLDivElement>(null);
@@ -357,7 +360,8 @@ export function UpClose({
     ) : null;
 
   return (
-    <div className="relative mx-auto max-w-6xl px-4 pb-48 md:px-8 md:pe-20 min-[1120px]:pb-28">
+    // On a computer the page keeps room on both sides for the arrows (sides, below), also on a narrow window.
+    <div className="relative mx-auto max-w-6xl px-4 pb-48 md:px-8 md:pe-20 lg:ps-[max(2rem,calc(5.375rem_-_max(0px,(100%_-_72rem)/2)))] lg:pe-[max(5rem,calc(9.375rem_-_max(0px,(100%_-_72rem)/2)))] min-[1120px]:pb-28">
       <div ref={topRef} className="flex justify-center pt-4">
         {pill}
       </div>
@@ -374,6 +378,8 @@ export function UpClose({
         </div>
       </div>
 
+      {notice && <div className={visual ? "mt-4 lg:hidden" : "mx-auto mt-4 max-w-[680px]"}>{notice}</div>}
+
       {visual ? (
         <div className="mt-4 grid gap-8 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
           <div className="min-w-0">
@@ -383,8 +389,9 @@ export function UpClose({
                 {next && <Peek peer={next} side={rtl ? -1 : 1} />}
                 <div className="flex h-full w-full items-center justify-center">{media}</div>
               </div>
-              {arrow(-1, "absolute start-3 top-1/2 -translate-y-1/2")}
-              {arrow(1, "absolute end-3 top-1/2 -translate-y-1/2")}
+              {/* On the photo's sides; on a computer they stand at the page's edges (sides, below). */}
+              {arrow(-1, "absolute start-3 top-1/2 -translate-y-1/2 lg:hidden")}
+              {arrow(1, "absolute end-3 top-1/2 -translate-y-1/2 lg:hidden")}
             </div>
             {film}
           </div>
@@ -406,21 +413,24 @@ export function UpClose({
           </div>
           {position && <p className="mt-3 text-xs tabular-nums text-soft">{position}</p>}
           <div className="mt-8 space-y-7">{details}</div>
-          {/* On a computer they stand on both sides of the column, and stay while it scrolls. */}
-          <div className="pointer-events-none fixed inset-x-0 top-1/2 z-10 hidden -translate-y-1/2 lg:block">
-            <div className="relative mx-auto max-w-[680px]">
-              <div className="pointer-events-auto absolute -start-24 top-0 flex flex-col items-center gap-1.5">
-                {arrow(-1, "")}
-                {prev?.label && <span className="text-xs text-soft">{prev.label}</span>}
-              </div>
-              <div className="pointer-events-auto absolute -end-24 top-0 flex flex-col items-center gap-1.5">
-                {arrow(1, "")}
-                {next?.label && <span className="text-xs text-soft">{next.label}</span>}
-              </div>
-            </div>
-          </div>
         </div>
       )}
+
+      {/*
+        On a computer the arrows stand in one place for every memory, photo, story or chat: in the
+        middle of the screen, just outside the page's edges (the room kept for them above), each with
+        the day it leads to. A fixed width, so a longer or shorter day doesn't move them.
+      */}
+      <div className="pointer-events-none fixed inset-x-0 top-1/2 z-10 hidden -translate-y-1/2 lg:block">
+        <div className="pointer-events-auto absolute start-[max(0.5rem,calc((100%_-_72rem)/2_-_4.5rem))] top-0 flex w-24 flex-col items-center gap-1.5">
+          {arrow(-1, "")}
+          {prev?.label && <span className="line-clamp-2 text-center text-xs text-soft">{prev.label}</span>}
+        </div>
+        <div className="pointer-events-auto absolute end-[max(4.5rem,calc((100%_-_72rem)/2_-_1.5rem))] top-0 flex w-24 flex-col items-center gap-1.5">
+          {arrow(1, "")}
+          {next?.label && <span className="line-clamp-2 text-center text-xs text-soft">{next.label}</span>}
+        </div>
+      </div>
 
       {/* The life: a light on this memory's year (an empty ring when it has none). A tap goes out to the years. */}
       {ruler && (

@@ -47,7 +47,7 @@ import { threadFiles } from "@/lib/thread";
 import { dayOf, fetchAlbum, isGoogleAlbumUrl, isGoogleImageUrl, sized } from "@/lib/import/google-album";
 import { parseVideoUrl } from "@/lib/video";
 import { getShow, showAccess, slideCandidates } from "@/lib/slideshows";
-import { getMemory, getSettings, loadCards, type MemoryCard } from "@/lib/memories";
+import { getMemory, getSettings, loadCards, SHOWN, type MemoryCard } from "@/lib/memories";
 import { buildCorpus } from "@/lib/corpus";
 import { AiError, aiEnabled, askMemories, nameEvents, suggestForPhotos, suggestForShow, translateBatch, type PhotoSuggestion, type ShowIdeas, type ShowMemory } from "@/lib/ai";
 import { memoryRefs, personRefs, placeRefs, translateMissing, type TextRef } from "@/lib/translate";
@@ -560,7 +560,26 @@ export async function updateMemory(input: unknown): Promise<{ ok: boolean; error
   return { ok: true };
 }
 
-export async function deleteMemory(id: string): Promise<void> {
+/**
+ * Hides a memory from the family, or shows it again (whoever may change it: who added it, or an
+ * admin). Nothing of it is lost, its hearts and comments neither: while hidden it is on no page
+ * but its own and Mine › Hidden, and only for them (lib/memories.ts SHOWN).
+ */
+export async function setHidden(id: string, hide: boolean): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  if (typeof id !== "string" || typeof hide !== "boolean") return { ok: false };
+  const db = await getDb();
+  if (!(await editableMemory(db, viewer, id))) return { ok: false };
+  await db
+    .update(memories)
+    .set(hide ? { hiddenAt: new Date(), hiddenBy: viewer.id } : { hiddenAt: null, hiddenBy: null })
+    .where(eq(memories.id, id));
+  refresh();
+  return { ok: true };
+}
+
+/** Deletes a memory for good, with its files. From its page it goes home after; `stay` (the Hidden list) stays. */
+export async function deleteMemory(id: string, stay = false): Promise<void> {
   const viewer = await requireMember();
   const db = await getDb();
   const row = await editableMemory(db, viewer, id);
@@ -575,6 +594,7 @@ export async function deleteMemory(id: string): Promise<void> {
   }
   await deleteMedia([row.fullPath, row.thumbPath, row.clipPath, row.videoPath, row.audioPath, ...threadFiles(row.thread)]);
   refresh();
+  if (stay === true) return;
   redirect("/");
 }
 
@@ -1550,7 +1570,7 @@ export async function nameEvent(day: string, title: string): Promise<{ ok: boole
  * Naming days without reloading the page that asked (the long "To review" list, where a reload
  * of everything kept every button waiting): the next page opened shows the name.
  */
-export async function nameEventQuietly(day: string, title: string): Promise<{ ok: boolean }> {
+export async function nameEventQuietly(day: string, title: string, until?: string): Promise<{ ok: boolean }> {
   const viewer = await requireMember();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return { ok: false };
   const clean = title.replace(/\s+/g, " ").trim().slice(0, 80);
@@ -1559,7 +1579,9 @@ export async function nameEventQuietly(day: string, title: string): Promise<{ ok
     await db.delete(eventTitles).where(eq(eventTitles.day, day));
     return { ok: true };
   }
-  const row = { title: clean, names: {}, source: "member", updatedBy: viewer.id, updatedAt: new Date() };
+  // The last day of days named together (an event from a chat), so their group ends there.
+  const last = typeof until === "string" && /^\d{4}-\d{2}-\d{2}$/.test(until) && until > day ? { until } : {};
+  const row = { title: clean, names: {}, source: "member", updatedBy: viewer.id, updatedAt: new Date(), ...last };
   await db.insert(eventTitles).values({ day, ...row }).onConflictDoUpdate({ target: eventTitles.day, set: row });
   after(async () => {
     try {
@@ -1677,7 +1699,7 @@ export async function createShow(title: string, memoryIds: string[] = []): Promi
     const known = await db
       .select({ id: memories.id })
       .from(memories)
-      .where(and(inArray(memories.id, ids.data), inArray(memories.kind, ["photo", "story"])));
+      .where(and(SHOWN, inArray(memories.id, ids.data), inArray(memories.kind, ["photo", "story"])));
     const allowed = new Set(known.map((row) => row.id));
     const ordered = [...new Set(ids.data)].filter((memoryId) => allowed.has(memoryId));
     if (ordered.length) {

@@ -127,12 +127,12 @@ export function Expandable({ lang, children, lines = 14 }: { lang: Lang; childre
 }
 
 /** A chat moment: its first messages, and all of them one tap away. */
-export function ChatMoment({ lang, thread, first = 6 }: { lang: Lang; thread: ThreadItem[]; first?: number }) {
+export function ChatMoment({ lang, thread, first = 6, faces }: { lang: Lang; thread: ThreadItem[]; first?: number; faces?: Record<string, string | null> }) {
   const t = MESSAGES[lang].upClose;
   const [all, setAll] = useState(thread.length <= first + 1);
   return (
     <div>
-      <ChatThread lang={lang} thread={thread} limit={all ? undefined : first} />
+      <ChatThread lang={lang} thread={thread} limit={all ? undefined : first} faces={faces} />
       {!all && (
         <button type="button" onClick={() => setAll(true)} className="mt-4 text-sm font-semibold text-glow hover:underline">
           {t.showAll(thread.length)}

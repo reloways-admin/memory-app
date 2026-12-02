@@ -5,7 +5,7 @@ import { comments, eventTitles, members, memories, settings as settingsTable } f
 import type { Lang } from "@/lib/dates";
 import { isLang } from "@/lib/i18n/messages";
 import { newToken } from "@/lib/ids";
-import { getSettings } from "@/lib/memories";
+import { getSettings, SHOWN } from "@/lib/memories";
 import { nameFor } from "@/lib/names";
 import { sendHtml } from "@/lib/mail";
 import { dueForNews, newsEmail, newsTotal, type News } from "@/lib/news-mail";
@@ -32,12 +32,12 @@ async function siteUrl(): Promise<string> {
 /** What came in since then: memories by kind, who added them, days that got a name, comments. */
 export async function whatsNew(db: Db, since: Date, lang: Lang): Promise<News> {
   const [kinds, authors, named, said] = await Promise.all([
-    db.select({ kind: memories.kind, n: count() }).from(memories).where(gte(memories.createdAt, since)).groupBy(memories.kind),
+    db.select({ kind: memories.kind, n: count() }).from(memories).where(and(SHOWN, gte(memories.createdAt, since))).groupBy(memories.kind),
     db
       .select({ name: members.name, n: count() })
       .from(memories)
       .innerJoin(members, eq(members.id, memories.authorId))
-      .where(gte(memories.createdAt, since))
+      .where(and(SHOWN, gte(memories.createdAt, since)))
       .groupBy(members.name)
       .orderBy(desc(count())),
     db

@@ -4,12 +4,14 @@ import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import type { ThreadItem } from "@/lib/thread";
 import { AudioPlayer } from "./AudioPlayer";
+import { Avatar } from "./Avatar";
 
 /**
  * A moment from a chat, as it was written: the remembered person's messages on one side (warm),
  * the other's on the other, each with its time; photos as they were sent, voice messages to play
  * right there, with their words when written down. `limit` shows only the first messages.
- * `onRemove` (waiting moments only) takes a message out.
+ * `onRemove` (waiting moments only) takes a message out. `faces` (lib/thread.ts senderFaces): a
+ * round photo beside the first message of each sender's turn, or their initial.
  */
 export function ChatThread({
   lang,
@@ -17,12 +19,14 @@ export function ChatThread({
   limit,
   onRemove,
   size = "md",
+  faces,
 }: {
   lang: Lang;
   thread: ThreadItem[];
   limit?: number;
   onRemove?: (index: number) => void;
   size?: "sm" | "md";
+  faces?: Record<string, string | null>;
 }) {
   const t = MESSAGES[lang];
   const shown = limit ? thread.slice(0, limit) : thread;
@@ -30,6 +34,7 @@ export function ChatThread({
   const day = (at: string) => new Intl.DateTimeFormat(lang, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${at}Z`));
   const time = (at: string) => at.slice(11, 16);
   const small = size === "sm";
+  const face = small ? 24 : 32;
 
   return (
     <div className="space-y-1.5">
@@ -40,8 +45,15 @@ export function ChatThread({
         return (
           <div key={index}>
             {newDay && item.at && <p className="py-2 text-center text-[11px] font-medium text-faint">{day(item.at)}</p>}
-            <div className={`group flex ${item.own ? "justify-start" : "justify-end"}`}>
-              <div className={`relative max-w-[85%] ${small ? "sm:max-w-[80%]" : "sm:max-w-[75%]"}`}>
+            <div className={`group flex ${faces ? `items-start ${small ? "gap-1.5" : "gap-2"} ${item.own ? "" : "flex-row-reverse"}` : item.own ? "justify-start" : "justify-end"}`}>
+              {faces &&
+                (newSender ? (
+                  // Level with the first bubble, below the name.
+                  <Avatar name={item.from} src={faces[item.from] ?? null} size={face} className="mt-[18px]" />
+                ) : (
+                  <span aria-hidden="true" style={{ width: face }} className="shrink-0" />
+                ))}
+              <div className={`relative min-w-0 max-w-[85%] ${small ? "sm:max-w-[80%]" : "sm:max-w-[75%]"}`}>
                 {newSender && (
                   <p className={`mb-0.5 px-1 text-[11px] font-semibold text-soft ${item.own ? "text-start" : "text-end"}`}>
                     <bdi>{item.from}</bdi>

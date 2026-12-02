@@ -11,7 +11,10 @@ import { transcriptionAvailable } from "@/lib/ai/transcribe";
 import { notFound } from "next/navigation";
 import { isAdmin } from "@/lib/auth";
 import { formatDate, parseDate, type Lang } from "@/lib/dates";
-import { allPeopleAndPlaces, aroundMemory, getMemory, heartNames, memoryComments, type AroundRow } from "@/lib/memories";
+import { allPeopleAndPlaces, aroundMemory, getMemory, heartNames, memoryComments, SHOWN, type AroundRow } from "@/lib/memories";
+import { HiddenNote } from "@/components/HiddenControls";
+import { chatFaces } from "@/lib/chat-faces";
+import { senderFaces } from "@/lib/thread";
 import { KnowMore } from "@/components/KnowMore";
 import { mediaUrl, pageContext } from "@/lib/page";
 import { parseVideoUrl } from "@/lib/video";
@@ -37,6 +40,7 @@ const LOCALE: Record<Lang, string> = { he: "he-IL", de: "de-DE", en: "en-GB" };
 export async function generateMetadata({ params }: PageProps<"/m/[id]">) {
   const { db } = await pageContext();
   const card = await getMemory(db, (await params).id);
+  if (card?.hiddenAt) return {};
   return { title: card?.title || card?.text.slice(0, 40) || undefined };
 }
 
@@ -58,6 +62,9 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
   const { db, viewer, settings, lang, t } = await pageContext();
   const card = await getMemory(db, id);
   if (!card) notFound();
+  const canEdit = card.authorId === viewer.id || isAdmin(viewer);
+  // Hidden from the family: only whoever may change it sees it (to show it again or delete it).
+  if (card.hiddenAt && !canEdit) notFound();
   const [around, notes, hearts, inMoments] = await Promise.all([
     aroundMemory(db, id),
     memoryComments(db, id),
@@ -67,7 +74,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
       ? db
           .select({ id: memories.id, title: memories.title })
           .from(memories)
-          .where(and(eq(memories.kind, "chat"), sql`${memories.thread} @> ${JSON.stringify([{ photo: { memoryId: id } }])}::jsonb`))
+          .where(and(SHOWN, eq(memories.kind, "chat"), sql`${memories.thread} @> ${JSON.stringify([{ photo: { memoryId: id } }])}::jsonb`))
           .limit(10)
       : Promise.resolve([] as { id: string; title: string | null }[]),
   ]);
@@ -79,7 +86,6 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
     ...notes.filter((note) => note.text.trim()).map((note) => ({ kind: "comment" as const, id: note.id })),
   ];
   const kept = await keptTranslations(db, textRefs, lang, viewer.id);
-  const canEdit = card.authorId === viewer.id || isAdmin(viewer);
   const date = formatDate(card, lang);
   const video = card.kind === "video" ? parseVideoUrl(card.videoUrl) : null;
   const full = mediaUrl(card.fullPath);
@@ -88,6 +94,8 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
   const needDate = card.precision === "none" || card.approx;
   const needPlace = !card.placeId;
   const fillPlaces = !canEdit && (needDate || needPlace) ? (await allPeopleAndPlaces(db)).places : null;
+  // A chat moment: a photo beside each sender's messages (his own, the member's, or who brought it).
+  const faces = card.kind === "chat" && card.thread ? senderFaces(card.thread, await chatFaces(db, settings), card.authorId ? { face: card.authorFace } : null) : undefined;
   const undated = card.precision === "none" || card.year === null;
 
   // Where it stands in time: the pill, the memories on each side, the film strip, the ruler.
@@ -234,7 +242,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
       {card.kind === "chat" && card.thread && (
         // A moment from a chat, as it was written: its first messages, and all of them a tap away.
         <div style={shown} className="rounded-[24px] bg-card p-4 ring-1 ring-line md:p-6">
-          <ChatMoment lang={lang} thread={threadWithUrls(card.thread) ?? []} />
+          <ChatMoment lang={lang} thread={threadWithUrls(card.thread) ?? []} faces={faces} />
           {card.chatApp && (
             <p className="mt-4 text-sm text-soft">
               <bdi>{chatLine({ app: card.chatApp, name: card.chatName, speaker: null }, t.voiceReview.sentBy)}</bdi>
@@ -260,8 +268,11 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
     </>
   );
 
+  const hiddenNote = card.hiddenAt ? <HiddenNote memoryId={card.id} labels={{ hidden: t.memory.hidden, note: t.memory.hiddenNote, unhide: t.memory.unhide, error: t.common.error }} /> : null;
   const details = (
     <>
+      {/* On a computer, beside the photo, at the top of its words (on a phone it is above the photo). */}
+      {hiddenNote && visual && <div className="hidden lg:block">{hiddenNote}</div>}
       {inMoments.length > 0 && (
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-soft">
           <span>{t.links.inChat}:</span>
@@ -382,7 +393,9 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
         isInvite={settings.invitePhotoFrom === card.id}
         canDescribe={canEdit && card.kind === "photo" && aiOn}
         aiNote={card.aiNote}
+        hidden={!!card.hiddenAt}
         labels={{
+          hide: t.memory.hide,
           delete: t.common.delete,
           confirmDelete: t.memory.confirmDelete,
           setCover: t.memory.setCover,
@@ -436,6 +449,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
       }}
       media={media}
       details={details}
+      notice={hiddenNote}
     />
   );
 }

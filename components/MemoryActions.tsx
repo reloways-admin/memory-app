@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { aiDescribeMemory, deleteMemory, setCover, setInvitePhoto } from "@/app/actions";
+import { aiDescribeMemory, deleteMemory, setCover, setHidden, setInvitePhoto } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { squareJpeg } from "@/lib/square-jpeg";
 
-/** The quieter actions on a memory: the AI's look, the cover photo, the photo in emails, deleting. */
+/** The quieter actions on a memory: the AI's look, the cover photo, the photo in emails, hiding, deleting. */
 export function MemoryActions({
   memoryId,
   lang,
@@ -16,6 +16,7 @@ export function MemoryActions({
   isInvite,
   canDescribe,
   aiNote,
+  hidden = false,
   labels,
 }: {
   memoryId: string;
@@ -28,7 +29,10 @@ export function MemoryActions({
   isInvite: boolean;
   canDescribe: boolean;
   aiNote: string | null;
+  /** Hidden from the family: the note above says so and shows it again, so no "Hide" here. */
+  hidden?: boolean;
   labels: {
+    hide: string;
     delete: string;
     confirmDelete: string;
     setCover: string;
@@ -48,6 +52,7 @@ export function MemoryActions({
   const [suggestion, setSuggestion] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [inviteFailed, setInviteFailed] = useState(false);
+  const [hideFailed, setHideFailed] = useState(false);
 
   const useForInvites = () =>
     start(async () => {
@@ -80,7 +85,7 @@ export function MemoryActions({
         </p>
       )}
       {failed && <p className="text-xs text-soft">{labels.failed}</p>}
-      {inviteFailed && <p className="text-xs text-red-600">{labels.error}</p>}
+      {(inviteFailed || hideFailed) && <p className="text-xs text-red-600">{labels.error}</p>}
       <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-soft">
         {canDescribe && (
           <button
@@ -116,6 +121,21 @@ export function MemoryActions({
               {labels.setInvite}
             </button>
           ))}
+        {canEdit && !hidden && (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() =>
+              start(async () => {
+                setHideFailed(false);
+                if (!(await setHidden(memoryId, true)).ok) setHideFailed(true);
+              })
+            }
+            className="hover:text-ink"
+          >
+            {labels.hide}
+          </button>
+        )}
         {canEdit && (
           <button
             type="button"

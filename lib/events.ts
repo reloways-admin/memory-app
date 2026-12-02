@@ -7,7 +7,7 @@ import { countryCounts, findTrips, homeCountry } from "@/lib/trips";
  * isn't a trip; so is a holiday a member kept by name (lib/holidays.ts), whatever its size. The
  * other days are grouped by the dates alone, so photos that several people added
  * from the same days fall into one group: at least MIN memories with a day each, never more than
- * GAP days apart, lasting at most SPAN days. A group's name is kept under its first day
+ * GAP days apart, lasting at most SPAN days; a day someone named starts a group of its own. A group's name is kept under its first day
  * (event_titles), suggested by the AI or written by a member; until then it is called by its
  * place (a trip: or its country), or by its dates.
  */
@@ -68,10 +68,19 @@ export function findEvents(items: TimeItem[], titles: Record<string, EventTitle>
     if (days.length) events.push(describe(days));
   }
 
+  // A day someone named (a name, not a trip or a holiday) starts a group of its own, however few
+  // its photos, so each name shows: up to its last day when it has one, else on by the dates.
+  const named = new Map(
+    Object.entries(titles)
+      .filter(([, title]) => title.source === "member" && !!title.title && !title.kind)
+      .map(([day, title]) => [day, title.until && title.until > day ? title.until : null] as const),
+  );
   let run: { item: TimeItem; key: string }[] = [];
+  let runName: { day: string; until: string | null } | null = null;
   const close = () => {
-    if (run.length >= MIN) events.push(describe(run));
+    if (run.length >= MIN || (runName && run.length > 0)) events.push(describe(run));
     run = [];
+    runName = null;
   };
   for (const entry of dated) {
     if (away(entry.key) || held(entry.key)) {
@@ -79,7 +88,10 @@ export function findEvents(items: TimeItem[], titles: Record<string, EventTitle>
       continue;
     }
     const last = run[run.length - 1];
-    if (last && (dayNumber(entry.key) - dayNumber(last.key) > GAP || dayNumber(entry.key) - dayNumber(run[0].key) > SPAN)) close();
+    const newName = named.has(entry.key) && runName?.day !== entry.key;
+    const pastName = !!runName?.until && entry.key > runName.until;
+    if (last && (newName || pastName || dayNumber(entry.key) - dayNumber(last.key) > GAP || dayNumber(entry.key) - dayNumber(run[0].key) > SPAN)) close();
+    if (run.length === 0 && named.has(entry.key)) runName = { day: entry.key, until: named.get(entry.key) ?? null };
     run.push(entry);
   }
   close();

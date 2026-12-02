@@ -17,6 +17,9 @@ import { transcriptionAvailable } from "@/lib/ai/transcribe";
 import { myMomentInbox } from "@/app/moment-actions";
 import { MomentReview, type MomentItem } from "@/components/import/MomentReview";
 import { threadWithUrls } from "@/lib/page";
+import { chatFaces } from "@/lib/chat-faces";
+import { senderFaces } from "@/lib/thread";
+import { faceUrl } from "@/lib/face";
 import { myLinkInbox } from "@/app/link-actions";
 import { myEventInbox } from "@/app/connect-actions";
 import { EventReview, type EventItem } from "@/components/import/EventReview";
@@ -57,7 +60,10 @@ export default async function InboxPage() {
     asked: row.asked,
     chatApp: row.chatApp,
     chatName: row.chatName,
-    photos: { count: row.photos.count, authors: row.photos.authors, thumbs: row.photos.thumbs.flatMap((thumb) => mediaUrl(thumb) ?? []) },
+    photos: (() => {
+      const shown = row.photos.thumbs.flatMap((thumb, i) => (mediaUrl(thumb) ? [{ thumb: mediaUrl(thumb)!, id: row.photos.ids[i] }] : []));
+      return { count: row.photos.count, authors: row.photos.authors, thumbs: shown.map((photo) => photo.thumb), ids: shown.map((photo) => photo.id) };
+    })(),
   }));
   const links: LinkItem[] = linkRows.map((row) => ({
     id: row.id,
@@ -74,6 +80,8 @@ export default async function InboxPage() {
     chatApp: row.chatApp,
     chatName: row.chatName,
   }));
+  // The photo beside each sender: his own, the members', and mine (I brought these chats).
+  const faces = momentRows.length ? await chatFaces(db, settings) : null;
   const moments: MomentItem[] = momentRows.map((row) => ({
     id: row.id,
     title: row.title,
@@ -83,6 +91,7 @@ export default async function InboxPage() {
     chatName: row.chatName,
     sentAt: row.sentAt ? row.sentAt.toISOString().slice(0, 19) : null,
     thread: threadWithUrls(row.thread) ?? [],
+    faces: faces ? senderFaces(row.thread ?? [], faces, { face: faceUrl(viewer) }) : undefined,
   }));
   // Voice messages from chats wait in their own list (components/import/VoiceReview.tsx): none of the photos' steps.
   const voices: VoiceItem[] = voiceRows.map((row) => ({

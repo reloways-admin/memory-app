@@ -8,7 +8,7 @@ import { getDb, type Db } from "@/lib/db/client";
 import { faceScans, faces, facesNot, members, memories, memoryPeople, people, settings } from "@/lib/db/schema";
 import { FACES_TO_LEARN, nearestFaces, validBox, validPattern, type FaceBox } from "@/lib/faces";
 import { newId } from "@/lib/ids";
-import { getSettings } from "@/lib/memories";
+import { getSettings, SHOWN } from "@/lib/memories";
 import { mediaUrl } from "@/lib/page";
 
 /**
@@ -114,7 +114,7 @@ export async function photosWithFaces(personId: unknown, page: unknown = 0): Pro
   if (!counted.length) return { ok: true, items: [] };
   const ids = counted.map((row) => row.id);
   const [photos, found] = await Promise.all([
-    db.select({ id: memories.id, full: memories.fullPath, width: memories.width, height: memories.height }).from(memories).where(inArray(memories.id, ids)),
+    db.select({ id: memories.id, full: memories.fullPath, width: memories.width, height: memories.height }).from(memories).where(and(SHOWN, inArray(memories.id, ids))),
     db.select({ id: faces.id, memoryId: faces.memoryId, box: faces.box, personId: faces.personId, name: people.name }).from(faces).leftJoin(people, eq(people.id, faces.personId)).where(inArray(faces.memoryId, ids)),
   ]);
   const byId = new Map(photos.map((photo) => [photo.id, photo]));
@@ -180,7 +180,7 @@ export async function faceSuggestions(personId: unknown, limit: unknown = 24): P
   const photos = await db
     .select({ id: memories.id, full: memories.fullPath, width: memories.width, height: memories.height, year: memories.year, month: memories.month, day: memories.day })
     .from(memories)
-    .where(inArray(memories.id, [...new Set(near.map((face) => face.memoryId))]));
+    .where(and(SHOWN, inArray(memories.id, [...new Set(near.map((face) => face.memoryId))])));
   const byId = new Map(photos.map((photo) => [photo.id, photo]));
   const pad = (n: number | null) => String(n ?? 1).padStart(2, "0");
   const items = near.flatMap((face) => {

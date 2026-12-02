@@ -9,6 +9,7 @@ import { nameFor } from "@/lib/names";
 import { PlusIcon, QuoteIcon } from "@/components/Icons";
 import { FirstSteps } from "@/components/FirstSteps";
 import { TimeCanvas } from "@/components/TimeCanvas";
+import { chatFaces } from "@/lib/chat-faces";
 import { isAdmin } from "@/lib/auth";
 import { isDemo } from "@/lib/demo";
 import { eventNamesLater, savedZoom, timeItems } from "@/lib/time";
@@ -24,13 +25,15 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const params = await searchParams;
   const welcome = params.welcome === "1";
   const { db, viewer, settings, lang, t } = await pageContext();
-  const [{ items, titles }, zoom, total, today, recent, cover] = await Promise.all([
+  const [{ items, titles }, zoom, total, today, recent, cover, faces] = await Promise.all([
     timeItems(db, lang),
     savedZoom(),
     totalCount(db),
     onThisDay(db).then((cards) => maybeTranslated(db, cards, lang, true)),
     recentMemories(db, 8).then((cards) => maybeTranslated(db, cards, lang, true)),
-    settings.coverMemoryId ? getMemory(db, settings.coverMemoryId) : Promise.resolve(null),
+    // A hidden memory is no one's cover.
+    settings.coverMemoryId ? getMemory(db, settings.coverMemoryId).then((card) => (card?.hiddenAt ? null : card)) : Promise.resolve(null),
+    chatFaces(db, settings),
   ]);
   // Days that belong together and have no name yet get one from the AI, after the page has gone out.
   eventNamesLater(items, titles, viewer.id);
@@ -167,6 +170,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         viewer={{ id: viewer.id, name: viewer.name }}
         demo={isDemo()}
         simulate={isDemo() && params.sim === "1"}
+        faces={faces}
       />
     </div>
   );

@@ -117,3 +117,36 @@ describe("the name a group shows", () => {
     expect(keptTitle(group, { "2024-09-14": { title: "", names: {}, kind: "not_trip", source: "member" } })).toBeNull();
   });
 });
+
+describe("days someone named", () => {
+  const week = ["2024-03-01", "2024-03-02", "2024-03-02", "2024-03-03", "2024-03-04", "2024-03-05", "2024-03-06", "2024-03-07", "2024-03-08"].map((date, i) => photo(`d${i}`, date));
+
+  it("start a group of their own, so each name shows, however few its photos", () => {
+    const titles = {
+      "2024-03-02": { title: "Schnitzel-Tag", names: {}, source: "member" },
+      "2024-03-05": { title: "Dune im Kino", names: {}, source: "member" },
+      "2024-03-08": { title: "Besuch bei Paule", names: {}, source: "member" },
+    };
+    const events = findEvents(week, titles);
+    expect(events.map((event) => [event.from, event.to])).toEqual([
+      ["2024-03-02", "2024-03-04"],
+      ["2024-03-05", "2024-03-07"],
+      ["2024-03-08", "2024-03-08"],
+    ]);
+    expect(events.map((event) => keptTitle(event, titles)?.title.title)).toEqual(["Schnitzel-Tag", "Dune im Kino", "Besuch bei Paule"]);
+  });
+
+  it("end on their last day when they have one; the days after group by the dates again", () => {
+    const titles = { "2024-03-01": { title: "Ein Abend", names: {}, source: "member", until: "2024-03-02" } };
+    const events = findEvents(week, titles);
+    expect(events.map((event) => [event.from, event.to, event.ids.length])).toEqual([
+      ["2024-03-01", "2024-03-02", 3],
+      ["2024-03-03", "2024-03-08", 6],
+    ]);
+  });
+
+  it("leave a name the AI gave as it was: it doesn't split the days", () => {
+    const titles = { "2024-03-05": { title: "Frühlingstage", names: {}, source: "ai" } };
+    expect(findEvents(week, titles).map((event) => [event.from, event.to])).toEqual([["2024-03-01", "2024-03-08"]]);
+  });
+});

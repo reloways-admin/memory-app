@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { isAdmin } from "@/lib/auth";
+import { HiddenItemActions } from "@/components/HiddenControls";
 import { TitleRow } from "@/components/BackButton";
 import { MemoryTile } from "@/components/MemoryTile";
 import { comments, hearts, memories, notes } from "@/lib/db/schema";
@@ -8,17 +10,19 @@ import { maybeTranslated, mediaUrl, pageContext } from "@/lib/page";
 
 export const metadata = { title: "♡" };
 
-type Tab = "added" | "hearts" | "comments";
+type Tab = "added" | "hearts" | "comments" | "hidden";
 
 /**
  * "Mine": what this member added (memories and notes on the wall), gave a heart to, or wrote a
- * comment under, newest first. Only their own; everyone sees only their own page.
+ * comment under, newest first. Only their own; everyone sees only their own page. "Hidden" holds
+ * the memories hidden from the family that they may change (an admin: all of them), to show
+ * again or delete for good.
  */
 export default async function MinePage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const { db, viewer, lang, t } = await pageContext();
   const m = t.mine;
   const asked = (await searchParams).tab;
-  const tab: Tab = asked === "hearts" || asked === "comments" ? asked : "added";
+  const tab: Tab = asked === "hearts" || asked === "comments" || asked === "hidden" ? asked : "added";
 
   let cards: MemoryCard[] = [];
   let myNotes: { id: string; text: string; createdAt: Date }[] = [];
@@ -34,6 +38,8 @@ export default async function MinePage({ searchParams }: { searchParams: Promise
       loadCards(db, eq(memories.authorId, viewer.id), [desc(memories.createdAt), desc(memories.id)]),
       db.select({ id: notes.id, text: notes.text, createdAt: notes.createdAt }).from(notes).where(eq(notes.memberId, viewer.id)).orderBy(desc(notes.createdAt)),
     ]);
+  } else if (tab === "hidden") {
+    cards = await loadCards(db, and(isNotNull(memories.hiddenAt), isAdmin(viewer) ? undefined : eq(memories.authorId, viewer.id)), [desc(memories.hiddenAt), desc(memories.id)], undefined, true);
   } else if (tab === "hearts") {
     const rows = await db.select({ id: hearts.memoryId }).from(hearts).where(eq(hearts.memberId, viewer.id)).orderBy(desc(hearts.createdAt));
     cards = await inOrder(rows.map((row) => row.id));
@@ -49,11 +55,12 @@ export default async function MinePage({ searchParams }: { searchParams: Promise
     { key: "added", label: m.added },
     { key: "hearts", label: m.hearts },
     { key: "comments", label: m.comments },
+    { key: "hidden", label: m.hiddenTab },
   ];
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
       <TitleRow title={m.title} back={{ href: "/", label: t.common.back }} />
-      <p className="mt-3 max-w-2xl text-soft">{m.intro}</p>
+      <p className="mt-3 max-w-2xl text-soft">{tab === "hidden" ? m.hiddenIntro : m.intro}</p>
       <nav className="mt-6 flex flex-wrap gap-2" aria-label={m.title}>
         {tabs.map((item) => (
           <Link
@@ -87,6 +94,17 @@ export default async function MinePage({ searchParams }: { searchParams: Promise
             </li>
           ))}
         </ul>
+      ) : tab === "hidden" ? (
+        cards.length > 0 && (
+          <div className="masonry mt-8">
+            {cards.map((card) => (
+              <div key={card.id}>
+                <MemoryTile card={card} lang={lang} showDate />
+                <HiddenItemActions memoryId={card.id} labels={{ unhide: t.memory.unhide, deleteForever: m.deleteForever, confirmDelete: t.memory.confirmDelete, error: t.common.error }} />
+              </div>
+            ))}
+          </div>
+        )
       ) : (
         cards.length > 0 && (
           <div className="masonry mt-8">
@@ -113,7 +131,7 @@ export default async function MinePage({ searchParams }: { searchParams: Promise
         </section>
       )}
 
-      {cards.length === 0 && !(tab === "added" && myNotes.length > 0) && <p className="mt-10 text-soft">{m.empty}</p>}
+      {cards.length === 0 && !(tab === "added" && myNotes.length > 0) && <p className="mt-10 text-soft">{tab === "hidden" ? m.hiddenEmpty : m.empty}</p>}
     </div>
   );
 }

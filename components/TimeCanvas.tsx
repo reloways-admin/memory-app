@@ -19,7 +19,7 @@ import { downloadName } from "@/lib/download-name";
 import { ChevronIcon, CommentIcon, EditIcon, PlaceIcon, PlayIcon, QuoteIcon, VoiceIcon } from "@/components/Icons";
 import { AudioPlayer, Waveform } from "@/components/AudioPlayer";
 import { ChatThread } from "@/components/ChatThread";
-import type { ThreadItem } from "@/lib/thread";
+import { senderFaces, type ChatFaces, type ThreadItem } from "@/lib/thread";
 
 /** The first few words of a chat moment, as small bubbles (inside a tile that opens it: nothing to press). */
 function MiniThread({ thread, count }: { thread: ThreadItem[]; count: number }) {
@@ -42,6 +42,13 @@ import { chatLine, formatDuration } from "@/lib/audio";
 
 /** The remembered person's name, for "Ruth's voice" on recordings in their own voice. */
 const PersonName = createContext("");
+/** What the photos beside chat messages are chosen from (lib/thread.ts senderFaces). */
+const Faces = createContext<ChatFaces | null>(null);
+/** The photo beside each sender of a chat moment on the timeline. */
+function useChatFaces(item: TimeItem): Record<string, string | null> | undefined {
+  const faces = useContext(Faces);
+  return useMemo(() => (faces && item.thread ? senderFaces(item.thread, faces, item.author ? { face: item.author.face } : null) : undefined), [faces, item.thread, item.author]);
+}
 
 function audioLabels(t: Messages) {
   return { play: t.voice.play, pause: t.voice.pause, cantPlay: t.voice.cantPlay, download: t.voice.download, seek: t.voice.seek };
@@ -242,10 +249,13 @@ export function TimeCanvas({
   viewer,
   demo,
   simulate,
+  faces = null,
 }: {
   lang: Lang;
   /** The remembered person's name, in the reader's language. */
   name?: string;
+  /** For the photos beside chat messages (lib/chat-faces.ts). */
+  faces?: ChatFaces | null;
   born: number | null;
   died: number | null;
   items: TimeItem[];
@@ -722,6 +732,7 @@ export function TimeCanvas({
 
   return (
     <PersonName.Provider value={name}>
+    <Faces.Provider value={faces}>
     <section ref={canvasRef} aria-label={t.nav.timeline} className="relative mt-14" style={{ touchAction: "pan-y" }}>
       <div className="px-4 pb-44 pe-12 md:px-0 md:pe-16">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
@@ -927,6 +938,7 @@ export function TimeCanvas({
         />
       )}
     </section>
+    </Faces.Provider>
     </PersonName.Provider>
   );
 }
@@ -1200,6 +1212,7 @@ function Tile({
   const label = item.title ?? item.text.slice(0, 80);
   const open = (e: React.MouseEvent<HTMLElement>) => onOpen(item.id, e.currentTarget);
   const person = useContext(PersonName);
+  const chatFaces = useChatFaces(item);
   const t = MESSAGES[lang];
   const voiceTag = item.kind === "audio" && item.ownVoice ? t.voice.tag(person) : null;
 
@@ -1351,7 +1364,7 @@ function Tile({
             <span dir="auto">{item.title}</span>
           </button>
         )}
-        <ChatThread lang={lang} thread={item.thread} limit={6} size="sm" />
+        <ChatThread lang={lang} thread={item.thread} limit={6} size="sm" faces={chatFaces} />
         {item.chat && <p className="mt-3 text-xs text-soft"><bdi>{chatLine({ ...item.chat, speaker: null }, t.voiceReview.sentBy)}</bdi></p>}
         <button type="button" onClick={open} aria-label={t.time.open} className="block w-full text-start">
           {meta}
@@ -1570,6 +1583,7 @@ function Sheet({
   const date = formatDate(item, lang);
   const story = item.kind === "story";
   const person = useContext(PersonName);
+  const sheetFaces = useChatFaces(item);
   const closeRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   useEffect(() => closeRef.current?.focus({ preventScroll: true }), []);
@@ -1616,7 +1630,7 @@ function Sheet({
             onPointerUp={(e) => e.stopPropagation()}
             className={`max-h-full w-full max-w-xl overflow-y-auto rounded-[22px] bg-card p-4 text-ink md:p-6`}
           >
-            <ChatThread lang={lang} thread={item.thread} />
+            <ChatThread lang={lang} thread={item.thread} faces={sheetFaces} />
           </div>
         ) : item.kind === "audio" && item.audio ? (
           // A swipe on the recording moves through it, not to the next memory.

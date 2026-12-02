@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq, inArray, notExists, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { memories, memoryPeople, peopleNotIn } from "@/lib/db/schema";
+import { SHOWN } from "@/lib/memories";
 import { mediaUrl } from "@/lib/page";
 import { fit } from "@/lib/find-words";
 
@@ -30,6 +31,7 @@ export async function personCandidates(db: Db, personId: string, names: string[]
     .from(memories)
     .where(
       and(
+        SHOWN,
         inArray(memories.kind, ["photo", "video"]),
         notExists(db.select({ one: sql`1` }).from(memoryPeople).where(and(eq(memoryPeople.memoryId, memories.id), eq(memoryPeople.personId, personId)))),
         notExists(db.select({ one: sql`1` }).from(peopleNotIn).where(and(eq(peopleNotIn.memoryId, memories.id), eq(peopleNotIn.personId, personId)))),

@@ -68,9 +68,11 @@ export default async function HelpDaysPage() {
                 </p>
                 {ask.photos.thumbs.length > 0 && (
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {ask.photos.thumbs.map((thumb) => (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img key={thumb} src={mediaUrl(thumb) ?? ""} alt="" className="h-16 w-16 rounded-[10px] object-cover" />
+                    {ask.photos.thumbs.map((thumb, i) => (
+                      <a key={thumb} href={`/m/${ask.photos.ids[i]}`} target="_blank" rel="noopener" className="block rounded-[10px] hover:ring-2 hover:ring-ink/40">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={mediaUrl(thumb) ?? ""} alt="" className="h-16 w-16 rounded-[10px] object-cover" />
+                      </a>
                     ))}
                   </div>
                 )}

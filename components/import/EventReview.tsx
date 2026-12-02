@@ -18,7 +18,7 @@ export type EventItem = {
   asked: boolean;
   chatApp: string;
   chatName: string | null;
-  photos: { count: number; thumbs: string[]; authors: { name: string; n: number }[] };
+  photos: { count: number; thumbs: string[]; ids: string[]; authors: { name: string; n: number }[] };
 };
 
 /**
@@ -72,9 +72,12 @@ export function EventReview({ lang, items: initial }: { lang: Lang; items: Event
             />
             {item.why && <p className="mt-1.5 text-sm text-soft italic">{item.why}</p>}
             <div className="mt-3 flex flex-wrap items-center gap-3">
-              {item.photos.thumbs.map((thumb) => (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img key={thumb} src={thumb} alt="" className="h-14 w-14 rounded-[10px] object-cover" />
+              {item.photos.thumbs.map((thumb, i) => (
+                // Opens the photo itself, in a new tab, so the place in this long list is kept.
+                <a key={thumb} href={`/m/${item.photos.ids[i]}`} target="_blank" rel="noopener" className="block rounded-[10px] transition hover:ring-2 hover:ring-ink/40 focus-visible:ring-2 focus-visible:ring-glow">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={thumb} alt="" className="h-14 w-14 rounded-[10px] object-cover" />
+                </a>
               ))}
               <span className="text-sm text-soft">
                 {item.photos.count ? `${c.photosFrom(item.photos.count)}: ${item.photos.authors.map((author) => `${author.name} ${author.n}`).join(" · ")}` : c.noPhotos}

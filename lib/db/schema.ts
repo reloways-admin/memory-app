@@ -220,6 +220,12 @@ export const memories = pgTable(
     /** A photo's fingerprint (lib/import/phash.ts), so the same photo isn't brought in twice. */
     phash: text("phash"),
     authorId: text("author_id").references(() => members.id, { onDelete: "set null" }),
+    /**
+     * Hidden from the family (lib/memories.ts SHOWN): kept, but on no page except "Hidden" (app/hidden),
+     * where whoever may change it shows it again or deletes it. Null: shown.
+     */
+    hiddenAt: timestamp("hidden_at", { withTimezone: true }),
+    hiddenBy: text("hidden_by").references(() => members.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },

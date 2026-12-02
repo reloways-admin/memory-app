@@ -58,7 +58,13 @@ export type MemoryCard = {
   people: { id: string; name: string }[];
   hearts: number;
   comments: number;
+  /** When it was hidden from the family, and by whom (null: shown). Only getMemory and the Hidden page read hidden ones. */
+  hiddenAt: Date | null;
+  hiddenBy: string | null;
 };
+
+/** Shown to the family: not hidden. Every page that shows memories keeps to these. */
+export const SHOWN = isNull(memories.hiddenAt);
 
 /** In time: year, then month and day (unknown first: "sometime in…"), then the camera's clock. */
 export const TIME_ORDER = [
@@ -70,11 +76,13 @@ export const TIME_ORDER = [
   asc(memories.id),
 ];
 
+/** The memories `where` asks for, as cards: only the shown ones, unless `withHidden`. */
 export async function loadCards(
   db: Db,
   where: SQL | undefined,
   order: SQL[] = TIME_ORDER,
   limit?: number,
+  withHidden = false,
 ): Promise<MemoryCard[]> {
   const query = db
     .select({
@@ -117,11 +125,13 @@ export async function loadCards(
       authorPhoto: members.photo,
       authorPicture: members.picture,
       createdAt: memories.createdAt,
+      hiddenAt: memories.hiddenAt,
+      hiddenBy: memories.hiddenBy,
     })
     .from(memories)
     .leftJoin(places, eq(places.id, memories.placeId))
     .leftJoin(members, eq(members.id, memories.authorId))
-    .where(where)
+    .where(withHidden ? where : and(SHOWN, where))
     .orderBy(...order);
   const rows = limit ? await query.limit(limit) : await query;
   if (rows.length === 0) return [];
@@ -163,8 +173,9 @@ export async function loadCards(
   }));
 }
 
+/** One memory, hidden or not: whoever shows it decides who may see a hidden one. */
 export async function getMemory(db: Db, id: string): Promise<MemoryCard | null> {
-  const rows = await loadCards(db, eq(memories.id, id));
+  const rows = await loadCards(db, eq(memories.id, id), TIME_ORDER, undefined, true);
   return rows[0] ?? null;
 }
 
@@ -177,7 +188,7 @@ export async function yearBuckets(db: Db): Promise<Bucket[]> {
   const rows = await db
     .select({ key: memories.year, count: count(), thumbs: THUMBS })
     .from(memories)
-    .where(isNotNull(memories.year))
+    .where(and(SHOWN, isNotNull(memories.year)))
     .groupBy(memories.year)
     .orderBy(asc(memories.year));
   return rows.map((row) => ({ key: row.key!, count: Number(row.count), thumbs: row.thumbs ?? [] }));
@@ -188,19 +199,19 @@ export async function monthBuckets(db: Db, year: number): Promise<Bucket[]> {
   const rows = await db
     .select({ key: sql<number>`coalesce(${memories.month}, 0)`, count: count(), thumbs: THUMBS })
     .from(memories)
-    .where(eq(memories.year, year))
+    .where(and(SHOWN, eq(memories.year, year)))
     .groupBy(sql`coalesce(${memories.month}, 0)`)
     .orderBy(sql`coalesce(${memories.month}, 0)`);
   return rows.map((row) => ({ key: Number(row.key), count: Number(row.count), thumbs: row.thumbs ?? [] }));
 }
 
 export async function undatedCount(db: Db): Promise<number> {
-  const rows = await db.select({ n: count() }).from(memories).where(isNull(memories.year));
+  const rows = await db.select({ n: count() }).from(memories).where(and(SHOWN, isNull(memories.year)));
   return Number(rows[0]?.n ?? 0);
 }
 
 export async function totalCount(db: Db): Promise<number> {
-  const rows = await db.select({ n: count() }).from(memories);
+  const rows = await db.select({ n: count() }).from(memories).where(SHOWN);
   return Number(rows[0]?.n ?? 0);
 }
 
@@ -247,7 +258,7 @@ export async function neighbours(db: Db, id: string): Promise<{ prev: string | n
   const rows = await db
     .select({ id: memories.id })
     .from(memories)
-    .where(dated ? isNotNull(memories.year) : isNull(memories.year))
+    .where(and(SHOWN, dated ? isNotNull(memories.year) : isNull(memories.year)))
     .orderBy(...(dated ? TIME_ORDER : [desc(memories.createdAt), desc(memories.id)]));
   const index = rows.findIndex((row) => row.id === id);
   return { prev: rows[index - 1]?.id ?? null, next: rows[index + 1]?.id ?? null };
@@ -290,9 +301,9 @@ export async function aroundMemory(
     db
       .select({ id: memories.id, precision: memories.precision, year: memories.year, month: memories.month, day: memories.day })
       .from(memories)
-      .where(dated ? isNotNull(memories.year) : isNull(memories.year))
+      .where(and(SHOWN, dated ? isNotNull(memories.year) : isNull(memories.year)))
       .orderBy(...(dated ? TIME_ORDER : [sql`${memories.takenAt} asc nulls first`, asc(memories.id)])),
-    db.select({ first: sql<number | null>`min(${memories.year})`, last: sql<number | null>`max(${memories.year})` }).from(memories),
+    db.select({ first: sql<number | null>`min(${memories.year})`, last: sql<number | null>`max(${memories.year})` }).from(memories).where(SHOWN),
   ]);
   const at = rows.findIndex((row) => row.id === id);
   if (at < 0) return null;
@@ -339,7 +350,7 @@ export async function listPeople(db: Db): Promise<PersonRow[]> {
       name: localName(people),
       relation: people.relation,
       about: people.about,
-      count: sql<number>`count(${memoryPeople.memoryId})::int`,
+      count: sql<number>`count(${memories.id})::int`,
       firstYear: sql<number | null>`min(${memories.year})`,
       lastYear: sql<number | null>`max(${memories.year})`,
       thumb: sql<string | null>`(array_agg(${memories.thumbPath} order by ${memories.takenAt} desc nulls last) filter (where ${memories.thumbPath} is not null))[1]`,
@@ -349,9 +360,9 @@ export async function listPeople(db: Db): Promise<PersonRow[]> {
     .from(people)
     .leftJoin(members, eq(members.personId, people.id))
     .leftJoin(memoryPeople, eq(memoryPeople.personId, people.id))
-    .leftJoin(memories, eq(memories.id, memoryPeople.memoryId))
+    .leftJoin(memories, and(eq(memories.id, memoryPeople.memoryId), SHOWN))
     .groupBy(people.id)
-    .orderBy(sql`count(${memoryPeople.memoryId}) desc`, asc(people.name));
+    .orderBy(sql`count(${memories.id}) desc`, asc(people.name));
   return rows.map(({ memberPhoto, memberPicture, ...row }) => ({
     ...row,
     count: Number(row.count),
@@ -375,7 +386,7 @@ export async function personPicture(db: Db, personId: string): Promise<{ face: s
       .select({ thumb: memories.thumbPath })
       .from(memoryPeople)
       .innerJoin(memories, eq(memories.id, memoryPeople.memoryId))
-      .where(and(eq(memoryPeople.personId, personId), isNotNull(memories.thumbPath)))
+      .where(and(eq(memoryPeople.personId, personId), isNotNull(memories.thumbPath), SHOWN))
       .orderBy(sql`${memories.takenAt} desc nulls last`)
       .limit(1),
   ]);
@@ -399,6 +410,7 @@ export async function oftenTogether(db: Db, personId: string, limit = 8) {
     .select({ id: people.id, name: localName(people), count: count() })
     .from(memoryPeople)
     .innerJoin(other, and(eq(other.memoryId, memoryPeople.memoryId), ne(other.personId, memoryPeople.personId)))
+    .innerJoin(memories, and(eq(memories.id, memoryPeople.memoryId), SHOWN))
     .innerJoin(people, eq(people.id, other.personId))
     .where(eq(memoryPeople.personId, personId))
     .groupBy(people.id, people.name)
@@ -421,7 +433,7 @@ export async function listPlaces(db: Db) {
       thumb: sql<string | null>`(array_agg(${memories.thumbPath} order by ${memories.takenAt} desc nulls last) filter (where ${memories.thumbPath} is not null))[1]`,
     })
     .from(places)
-    .leftJoin(memories, eq(memories.placeId, places.id))
+    .leftJoin(memories, and(eq(memories.placeId, places.id), SHOWN))
     .groupBy(places.id)
     .orderBy(sql`count(${memories.id}) desc`, asc(places.name));
   return rows.map((row) => ({ ...row, count: Number(row.count) }));

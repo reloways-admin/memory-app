@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, exists, inArray, or, sql, type SQL } from "d
 import type { Db } from "@/lib/db/client";
 import type { Viewer } from "@/lib/auth";
 import { members, memories, slideshowItems, slideshowPeople, slideshows } from "@/lib/db/schema";
-import { loadCards, type MemoryCard } from "@/lib/memories";
+import { loadCards, SHOWN, type MemoryCard } from "@/lib/memories";
 
 export type ShowRow = {
   id: string;
@@ -72,14 +72,14 @@ export async function listShows(db: Db, viewer: { id: string }): Promise<ShowRow
       createdBy: slideshows.createdBy,
       authorName: members.name,
       updatedAt: slideshows.updatedAt,
-      count: sql<number>`count(${slideshowItems.memoryId})::int`,
+      count: sql<number>`count(${memories.id})::int`,
       cover: sql<string | null>`(array_agg(${memories.thumbPath} order by ${slideshowItems.position}) filter (where ${memories.thumbPath} is not null))[1]`,
       visibility: slideshows.visibility,
     })
     .from(slideshows)
     .leftJoin(members, eq(members.id, slideshows.createdBy))
     .leftJoin(slideshowItems, eq(slideshowItems.slideshowId, slideshows.id))
-    .leftJoin(memories, eq(memories.id, slideshowItems.memoryId))
+    .leftJoin(memories, and(eq(memories.id, slideshowItems.memoryId), SHOWN))
     .where(visibleTo(viewer.id))
     .groupBy(slideshows.id, members.name)
     .orderBy(desc(slideshows.updatedAt));

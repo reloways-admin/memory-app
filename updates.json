@@ -2,6 +2,30 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.5.8",
+      "date": "2026-12-02",
+      "notes": {
+        "he": [
+          "יום שמישהו נתן לו שם מתחיל קבוצה משלו בציר הזמן, גם עם מעט תמונות, כך שכל שם מופיע. אירוע מהצ׳אט שנמשך כמה ימים נגמר ביום האחרון שלו.",
+          "ב„לבדיקה”, לחיצה על תמונה קטנה של אירוע פותחת אותה בגדול, בלשונית חדשה.",
+          "אפשר להסתיר זיכרון מהמשפחה בלי למחוק אותו: „להסתיר מהמשפחה” בעמוד שלו. הוא עובר ל„שלי › מוסתרים”, שם רק מי שהוסיף אותו והמנהלים רואים אותו, ומשם אפשר להחזיר אותו לתצוגה או למחוק לצמיתות.",
+          "בשיחות מהצ׳אט יש תמונה קטנה ליד מי שכתב: של מי שהאתר מוקדש לו, של מי שהביא את השיחה, ושל חברי המשפחה לפי השם. במחשב החצים עומדים תמיד באותו מקום, בצדי העמוד, עם היום שהם מובילים אליו."
+        ],
+        "de": [
+          "Ein Tag, dem jemand einen Namen gegeben hat, beginnt auf der Zeitleiste eine eigene Gruppe, auch mit wenigen Fotos, damit jeder Name zu sehen ist. Ein Ereignis aus dem Chat über mehrere Tage endet an seinem letzten Tag.",
+          "Unter „Zu prüfen“ öffnet ein Tipp auf ein kleines Foto eines Ereignisses das Foto groß, in einem neuen Tab.",
+          "Eine Erinnerung lässt sich vor der Familie verstecken, ohne sie zu löschen: „Vor der Familie verstecken“ auf ihrer Seite. Sie kommt unter „Meins › Versteckt“, wo nur wer sie hinzugefügt hat und die Admins sie sehen, und lässt sich dort wieder zeigen oder endgültig löschen.",
+          "In Chats steht ein kleines Foto neben dem, der schreibt: das der Person, um die es hier geht, das von dem, der den Chat gebracht hat, und das von Familienmitgliedern nach Namen. Am Computer stehen die Pfeile immer am selben Ort, an den Seiten, mit dem Tag, zu dem sie führen."
+        ],
+        "en": [
+          "A day someone named starts a group of its own on the timeline, even with few photos, so every name shows. An event from a chat over several days ends on its last day.",
+          "In “To review”, tapping a small photo of an event opens it large, in a new tab.",
+          "A memory can be hidden from the family without deleting it: “Hide from the family” on its page. It moves to Mine › Hidden, where only whoever added it and the admins see it, to show it again or delete it for good.",
+          "In chats a small photo stands beside whoever writes: the person this place is for, the one who brought the chat, and family members by name. On a computer the arrows always stand in the same place, at the sides, with the day they lead to."
+        ]
+      }
+    },
+    {
       "version": "0.5.7",
       "date": "2026-12-02",
       "notes": {
