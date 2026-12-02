@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { decadesBetween, shareOf } from "@/lib/up-close";
-import { ChevronIcon, QuoteIcon } from "./Icons";
+import { ChevronIcon, ExpandIcon, InfoIcon, QuoteIcon } from "./Icons";
 
 /**
  * "Up close": the closest distance of the timeline (Life · Years · Months · Moments · Up close), one
@@ -15,6 +15,11 @@ import { ChevronIcon, QuoteIcon } from "./Icons";
  *
  * The timeline (components/TimeCanvas.tsx) opens it in place: the tapped photo grows into this one.
  * Back there, the timeline finds the memory again (sessionStorage "memory:anchor").
+ *
+ * On a phone a photo or video opens as in a phone's gallery: the whole picture on dark, the film
+ * strip under it. A tap on the photo (or "Details") shows everything about it; another tap, the
+ * picture alone again. Moving to the memories beside it keeps the choice (sessionStorage
+ * "memory:info"); a memory opened from the timeline starts with the picture alone.
  */
 
 export type UpClosePeer = { id: string; kind: string; full: string | null; ratio: number; title: string | null; text: string; label: string | null };
@@ -23,8 +28,11 @@ export type UpCloseThumb = { id: string; kind: string; thumb: string | null; tit
 export const ANCHOR_KEY = "memory:anchor";
 export const OPENING_KEY = "memory:opening";
 const FROM_KEY = "memory:from";
+const INFO_KEY = "memory:info";
 const ZOOM_COOKIE = "memory_zoom";
 const GAP = 24;
+/** How tall a video's own bar is (play, the time line): a swipe that starts on it is left to the video. */
+const VIDEO_BAR = 56;
 
 type TransitionDoc = Document & { startViewTransition?: (update: () => Promise<void> | void) => { finished: Promise<void> } };
 declare global {
@@ -36,6 +44,8 @@ declare global {
 }
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** A phone or a small tablet: below the side-by-side layout (Tailwind's lg). */
+const narrow = () => window.matchMedia("(max-width: 1023px)").matches;
 
 function remember(id: string, level?: number) {
   try {
@@ -64,6 +74,7 @@ export function UpClose({
   media,
   details,
   notice,
+  zoomable = false,
 }: {
   id: string;
   rtl: boolean;
@@ -83,11 +94,13 @@ export function UpClose({
   ruler: { from: number; to: number; year: number | null } | null;
   /** The five distances, the last one this. */
   levels: string[];
-  labels: { earlier: string; later: string; zoomOut: string; zoomIn: string; film: string; toTimeline: string; rail: string };
+  labels: { earlier: string; later: string; zoomOut: string; zoomIn: string; film: string; toTimeline: string; rail: string; details: string; fullSize: string };
   media: ReactNode;
   details: ReactNode;
   /** Something to say before all else (it is hidden): above the photo on a phone, above a story or chat everywhere. */
   notice?: ReactNode;
+  /** A photo, which opens full size to zoom (a video plays in place). */
+  zoomable?: boolean;
 }) {
   const router = useRouter();
   const slideRef = useRef<HTMLDivElement>(null);
@@ -99,6 +112,56 @@ export function UpClose({
   const [writing, setWriting] = useState(false);
   const [sticky, setSticky] = useState(false);
   const [hideBar, setHideBar] = useState(false);
+  // On a phone: false, the picture alone as in a gallery; true, everything about it (see above).
+  const [info, setInfo] = useState(false);
+  const swiped = useRef(false);
+  const pressedAt = useRef(0);
+  const columnRef = useRef<HTMLDivElement>(null);
+  /** With the details open on a phone: the page starts at the photo, its words right below it (not the bars above). */
+  const toPhoto = useCallback(() => {
+    requestAnimationFrame(() => {
+      const el = columnRef.current;
+      if (el && narrow()) window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - 64) });
+    });
+  }, []);
+
+  // Opened from the timeline: the picture alone. Moved here from the one beside it: as it was there.
+  useLayoutEffect(() => {
+    try {
+      if (window.sessionStorage.getItem(OPENING_KEY)) window.sessionStorage.removeItem(INFO_KEY);
+      else if (window.sessionStorage.getItem(INFO_KEY)) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setInfo(true);
+        toPhoto();
+      }
+    } catch {
+      // Without session storage every memory opens with the picture alone.
+    }
+  }, [id, toPhoto]);
+
+  const gallery = visual && !info;
+  const showInfo = useCallback((on: boolean) => {
+    setInfo(on);
+    try {
+      if (on) window.sessionStorage.setItem(INFO_KEY, "1");
+      else window.sessionStorage.removeItem(INFO_KEY);
+    } catch {
+      // Kept for this memory only.
+    }
+    if (on) toPhoto();
+    else window.scrollTo({ top: 0 });
+  }, [toPhoto]);
+
+  // The picture alone fills a phone's screen: the page behind it doesn't scroll.
+  useEffect(() => {
+    if (!visual || info || !narrow()) return;
+    const root = document.documentElement;
+    const before = root.style.overflow;
+    root.style.overflow = "hidden";
+    return () => {
+      root.style.overflow = before;
+    };
+  }, [visual, info]);
 
   // Shown: end the transition that led here, and remember where we are for the way back.
   useEffect(() => {
@@ -252,7 +315,11 @@ export function UpClose({
   // A sideways swipe moves through time, following the finger; up and down scrolls the page.
   const swipeStart = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.pointerType === "mouse" && e.button !== 0) || moving.current || writing) return;
-    if ((e.target as HTMLElement).closest("[data-noswipe], textarea, input, select, video, iframe")) return;
+    const target = e.target as HTMLElement;
+    if (target.closest("[data-noswipe], textarea, input, select, iframe")) return;
+    // On a video too; its bar at the bottom (play, the time line, full screen) stays the video's own.
+    const video = target.closest("video");
+    if (video && e.clientY > video.getBoundingClientRect().bottom - VIDEO_BAR) return;
     drag.current = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, on: false, dx: 0 };
   };
   const swipeMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -279,13 +346,39 @@ export function UpClose({
     const d = drag.current;
     drag.current = null;
     if (!d || !d.on || e.pointerId !== d.id) return;
+    // The click that may follow a swipe neither opens the photo nor shows its details.
+    swiped.current = true;
+    window.setTimeout(() => (swiped.current = false), 400);
     const width = slideRef.current?.offsetWidth ?? 1;
     const speed = Math.abs(d.dx) / Math.max(1, performance.now() - d.t);
     const dir: 1 | -1 = d.dx < 0 !== rtl ? 1 : -1;
     if (beside(dir) && (Math.abs(d.dx) > width * 0.2 || speed > 0.45)) go(dir, 220);
     else shift(0, 240);
   };
+  /**
+   * A tap on the photo: on a phone it shows everything about it, or the picture alone again;
+   * on a computer (and from the keyboard) it opens the photo full size, as before.
+   */
+  const tap = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (swiped.current) {
+      swiped.current = false;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (!visual || e.detail === 0 || !narrow()) return;
+    // A video's own taps, LIVE and a long press (it plays LIVE) stay theirs.
+    if ((e.target as HTMLElement).closest("video, iframe, [aria-pressed], [data-noswipe]") || performance.now() - pressedAt.current > 450) return;
+    e.preventDefault();
+    e.stopPropagation();
+    showInfo(!info);
+  };
+  /** The photo full size, to zoom, save or share (components/PhotoViewer.tsx). */
+  const openFull = () => slideRef.current?.querySelector<HTMLButtonElement>("button[aria-label]:not([aria-pressed])")?.click();
+
   const swipe = {
+    onPointerDownCapture: () => (pressedAt.current = performance.now()),
+    onClickCapture: tap,
     onPointerDown: swipeStart,
     onPointerMove: swipeMove,
     onPointerUp: swipeEnd,
@@ -382,8 +475,30 @@ export function UpClose({
 
       {visual ? (
         <div className="mt-4 grid gap-8 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-          <div className="min-w-0">
-            <div className="relative h-[min(64dvh,600px)] overflow-hidden rounded-[18px] bg-print lg:h-[min(70dvh,620px)]" {...swipe}>
+          {/* On a phone, the picture alone fills the screen on dark, as in a gallery (max-lg: only). */}
+          <div ref={columnRef} className={`min-w-0 ${gallery ? "max-lg:fixed max-lg:inset-0 max-lg:z-[60] max-lg:flex max-lg:flex-col max-lg:bg-black" : ""}`}>
+            {gallery && (
+              <div className="flex items-center gap-1 px-2 pb-1 pt-[max(env(safe-area-inset-top),0.5rem)] text-white lg:hidden">
+                <button type="button" onClick={() => out(3)} aria-label={labels.toTimeline} title={labels.toTimeline} className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-white/10">
+                  <ChevronIcon dir="back" size={22} />
+                </button>
+                <p className="min-w-0 flex-1 truncate text-center text-sm font-semibold">{here}</p>
+                {zoomable && (
+                  <button type="button" onClick={openFull} aria-label={labels.fullSize} title={labels.fullSize} className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-white/10">
+                    <ExpandIcon size={20} />
+                  </button>
+                )}
+                <button type="button" onClick={() => showInfo(true)} aria-label={labels.details} title={labels.details} className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-white/10">
+                  <InfoIcon size={22} />
+                </button>
+              </div>
+            )}
+            <div
+              className={`relative overflow-hidden rounded-[18px] bg-print lg:h-[min(70dvh,620px)] ${
+                gallery ? "h-[min(64dvh,600px)] max-lg:h-auto max-lg:min-h-0 max-lg:flex-1 max-lg:rounded-none max-lg:bg-black" : "h-[min(64dvh,600px)] max-lg:h-[42dvh]"
+              }`}
+              {...swipe}
+            >
               <div ref={slideRef} className="relative h-full w-full">
                 {prev && <Peek peer={prev} side={rtl ? 1 : -1} />}
                 {next && <Peek peer={next} side={rtl ? -1 : 1} />}
@@ -393,9 +508,9 @@ export function UpClose({
               {arrow(-1, "absolute start-3 top-1/2 -translate-y-1/2 lg:hidden")}
               {arrow(1, "absolute end-3 top-1/2 -translate-y-1/2 lg:hidden")}
             </div>
-            {film}
+            <div className={gallery ? "max-lg:px-3 max-lg:pb-[max(env(safe-area-inset-bottom),0.75rem)]" : ""}>{film}</div>
           </div>
-          <div className="min-w-0 space-y-7">{details}</div>
+          <div className={`min-w-0 space-y-7 ${gallery ? "max-lg:hidden" : ""}`}>{details}</div>
         </div>
       ) : (
         <div className="mx-auto mt-4 max-w-[680px]">

@@ -446,10 +446,13 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
         film: t.upClose.film,
         toTimeline: t.upClose.toTimeline,
         rail: t.time.rail,
+        details: t.upClose.details,
+        fullSize: t.memory.openOriginal,
       }}
       media={media}
       details={details}
       notice={hiddenNote}
+      zoomable={card.kind === "photo" && !!full}
     />
   );
 }

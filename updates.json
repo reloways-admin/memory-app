@@ -2,6 +2,30 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.5.9",
+      "date": "2026-12-02",
+      "notes": {
+        "he": [
+          "בטלפון, תמונה או וידאו נפתחים כמו בגלריה: התמונה כולה על רקע כהה והתמונות הקטנות מתחתיה. נגיעה בתמונה (או ⓘ) מציגה את כל הפרטים, נגיעה נוספת מחזירה לתמונה בלבד. ⤢ פותח אותה בגדול להגדלה ולשמירה.",
+          "בטלפון, התפריט התחתון ופס המרחקים זזים הצידה בזמן גלילה למטה ומשאירים את כל המסך לזיכרונות. גלילה קטנה למעלה מחזירה אותם מיד.",
+          "גם על וידאו, החלקה ימינה ושמאלה באצבע עוברת לזיכרון הבא או הקודם. הפס התחתון של הסרטון (הפעלה, זמן) נשאר שלו.",
+          "מילה ארוכה בכרטיסים של „נוספו לאחרונה” נשברת עם מקף, במקום להיחתך בקצה."
+        ],
+        "de": [
+          "Auf dem Handy öffnen sich Foto und Video wie in einer Galerie: das ganze Bild auf dunklem Grund, die kleinen Bilder darunter. Ein Tipp aufs Foto (oder ⓘ) zeigt alles dazu, ein weiterer Tipp wieder nur das Bild. ⤢ öffnet es groß zum Zoomen und Sichern.",
+          "Auf dem Handy weichen das Menü unten und die Leiste der Abstände beim Scrollen nach unten zur Seite, damit die Erinnerungen den ganzen Bildschirm haben. Ein kleines Scrollen nach oben holt sie sofort zurück.",
+          "Auch auf einem Video führt ein Wischen nach rechts oder links zur nächsten oder vorigen Erinnerung. Die Leiste unten im Video (Abspielen, Zeit) bleibt die des Videos.",
+          "Ein langes Wort in den Kärtchen unter „Zuletzt hinzugefügt“ wird mit Bindestrich getrennt, statt am Rand abgeschnitten zu werden."
+        ],
+        "en": [
+          "On a phone, a photo or video opens as in a gallery: the whole picture on dark, the small pictures under it. A tap on the photo (or ⓘ) shows everything about it, another tap the picture alone again. ⤢ opens it large to zoom and save.",
+          "On a phone, the menu at the bottom and the distances step aside while you scroll down, leaving the whole screen to the memories. A small scroll up brings them back at once.",
+          "On a video too, a swipe right or left goes to the next or previous memory. The video's own bar at the bottom (play, time) stays the video's.",
+          "A long word in the small cards under “Recently added” breaks with a hyphen instead of being cut off at the edge."
+        ]
+      }
+    },
+    {
       "version": "0.5.8",
       "date": "2026-12-02",
       "notes": {

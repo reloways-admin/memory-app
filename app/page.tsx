@@ -137,7 +137,8 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                     ) : (
                       <span className="flex h-full w-full flex-col bg-glow-soft p-2.5 text-start ring-1 ring-inset ring-glow/30">
                         <QuoteIcon size={12} className="mb-1 text-glow" />
-                        <span dir="auto" className="line-clamp-4 text-[11px] leading-[1.3] text-ink/85">
+                        {/* A long word (Immobilienmanagement) breaks with a hyphen instead of being cut at the edge. */}
+                        <span dir="auto" className="line-clamp-4 hyphens-auto text-[11px] leading-[1.3] text-ink/85 [overflow-wrap:anywhere]">
                           {card.title ?? card.text}
                         </span>
                       </span>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { RouteTransition } from "./RouteTransition";
+import { ScrollBars } from "./ScrollBars";
 import type { Viewer } from "@/lib/auth";
 import { isAdmin } from "@/lib/auth";
 import type { Lang } from "@/lib/dates";
@@ -86,7 +87,8 @@ export function Shell({
         </Suspense>
       </main>
 
-      <nav className="safe-bottom fixed inset-x-3 bottom-3 z-30 min-[1120px]:hidden" aria-label={t.nav.timeline}>
+      <ScrollBars />
+      <nav className="hide-on-scroll safe-bottom fixed inset-x-3 bottom-3 z-30 min-[1120px]:hidden" aria-label={t.nav.timeline}>
         <div className="glass mx-auto grid h-16 max-w-md grid-cols-5 items-center rounded-[22px] border border-line/70 px-1 text-[10.5px] shadow-[var(--shadow-lift)]">
           <NavLink href="/" exact tab icon={<TimelineIcon />}>
             {t.nav.timeline}

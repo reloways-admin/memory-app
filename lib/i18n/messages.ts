@@ -158,6 +158,7 @@ const en = {
   },
   upClose: {
     level: "Up close",
+    details: "Details",
     position: (n: number, of: number) => `${n} of ${of}`,
     whenTitle: "When was this?",
     whenBody: "No one has dated this yet. A year is enough: it then moves to its place in time.",
@@ -1341,6 +1342,7 @@ const de: Messages = {
   },
   upClose: {
     level: "Ganz nah",
+    details: "Details",
     position: (n, of) => `${n} von ${of}`,
     whenTitle: "Wann war das?",
     whenBody: "Noch hat niemand ein Datum eingetragen. Ein Jahr genügt: dann rückt es an seinen Platz in der Zeit.",
@@ -2524,6 +2526,7 @@ const he: Messages = {
   },
   upClose: {
     level: "מקרוב",
+    details: "פרטים",
     position: (n: number, of: number) => `${n} מתוך ${of}`,
     whenTitle: "מתי זה היה?",
     whenBody: "עוד אף אחד לא נתן לזה תאריך. מספיקה שנה, וזה יעבור למקום שלו בזמן.",

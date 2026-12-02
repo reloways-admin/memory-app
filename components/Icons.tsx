@@ -221,3 +221,18 @@ export const VoiceIcon = (p: Props) => (
     <path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" />
   </Svg>
 );
+
+/** Everything about it: an i in a circle (a photo's details, as in a phone's gallery). */
+export const InfoIcon = (p: Props) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 11v5.5M12 7.6v.2" />
+  </Svg>
+);
+
+/** Larger, to zoom: four corners pointing out. */
+export const ExpandIcon = (p: Props) => (
+  <Svg {...p}>
+    <path d="M14.5 4.5h5v5M9.5 19.5h-5v-5M19.5 4.5l-6 6M4.5 19.5l6-6" />
+  </Svg>
+);

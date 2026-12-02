@@ -879,7 +879,7 @@ export function TimeCanvas({
 
       {/* The distances. */}
       <div
-        className={`safe-bottom fixed bottom-[92px] left-1/2 z-30 -translate-x-1/2 transition-[opacity,transform] duration-300 min-[1120px]:bottom-6 ${
+        className={`hide-on-scroll safe-bottom fixed bottom-[92px] left-1/2 z-30 -translate-x-1/2 transition-[opacity,transform] duration-300 min-[1120px]:bottom-6 ${
           showTools ? "opacity-100" : "pointer-events-none translate-y-3 opacity-0"
         }`}
         aria-hidden={!showTools}
