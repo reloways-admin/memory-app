@@ -7,7 +7,7 @@ import { requireMember } from "@/lib/auth";
 import { getDb, type Db } from "@/lib/db/client";
 import { eventInbox, eventTitles, inbox, linkInbox, members, memories } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
-import { nameEvent } from "@/app/actions";
+import { nameEvent, nameEventQuietly } from "@/app/actions";
 import { suggestYearlyDays } from "@/lib/holiday-data";
 
 /**
@@ -147,7 +147,7 @@ export async function familyAsks() {
  * Names those days on the timeline (under the first day that has photos, so everyone's photos of
  * them sit in one named group); a trip is kept as one trip. Done by a member, like any name.
  */
-export async function applyEvents(ids: unknown, names: unknown = {}): Promise<{ ok: true; count: number } | { ok: false }> {
+export async function applyEvents(ids: unknown, names: unknown = {}, quiet: unknown = false): Promise<{ ok: true; count: number } | { ok: false }> {
   const viewer = await requireMember();
   const parsed = z.array(z.string().regex(ID)).min(1).max(500).safeParse(ids);
   const named = z.record(z.string().regex(ID), z.string().max(80)).safeParse(names);
@@ -158,11 +158,12 @@ export async function applyEvents(ids: unknown, names: unknown = {}): Promise<{ 
   for (const row of rows) {
     const day = (await photosIn(db, row.fromDay, row.toDay)).firstDay ?? row.fromDay;
     const name = (named.data[row.id] ?? row.name).trim();
-    if (name) await nameEvent(day, name);
+    if (name) await (quiet === true ? nameEventQuietly : nameEvent)(day, name);
     if (row.kind === "trip") await db.update(eventTitles).set({ kind: "trip" }).where(eq(eventTitles.day, day));
     await db.delete(eventInbox).where(eq(eventInbox.id, row.id));
   }
-  revalidatePath("/", "layout");
+  // From "To review" (quiet) the list updates itself; reloading all of it kept every button waiting.
+  if (quiet !== true) revalidatePath("/", "layout");
   return { ok: true, count: rows.length };
 }
 
@@ -173,7 +174,6 @@ export async function askFamily(ids: unknown, asked: unknown): Promise<{ ok: boo
   if (!parsed.success) return { ok: false };
   const db = await getDb();
   await db.update(eventInbox).set({ asked: parsed.data.asked }).where(and(eq(eventInbox.ownerId, viewer.id), inArray(eventInbox.id, parsed.data.ids)));
-  revalidatePath("/", "layout");
   return { ok: true };
 }
 
@@ -183,6 +183,5 @@ export async function dismissEvents(ids: unknown): Promise<{ ok: boolean }> {
   if (!parsed.success) return { ok: false };
   const db = await getDb();
   await db.delete(eventInbox).where(and(eq(eventInbox.ownerId, viewer.id), inArray(eventInbox.id, parsed.data)));
-  revalidatePath("/", "layout");
   return { ok: true };
 }

@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.5.6",
+      "date": "2026-12-02",
+      "notes": {
+        "he": [
+          "ב„לבדיקה” לחיצה על שם לימים, הודעה קולית, רגע או הצעה מהצ׳אט לא טוענת מחדש את כל הדף: רק הפריט הזה ממתין, והשאר נשארים זמינים."
+        ],
+        "de": [
+          "Unter „Zu prüfen“ lädt ein Klick auf einen Namen für Tage, eine Sprachnachricht, einen Moment oder einen Vorschlag aus dem Chat nicht mehr die ganze Seite neu: nur dieser Eintrag wartet, die anderen bleiben benutzbar."
+        ],
+        "en": [
+          "In “To review”, naming days or taking a voice message, a moment or a suggestion from a chat no longer reloads the whole page: only that item waits, and the others stay usable."
+        ]
+      }
+    },
+    {
       "version": "0.5.5",
       "date": "2026-12-02",
       "notes": {

@@ -209,7 +209,6 @@ export async function publishMoments(ids: unknown, titles: unknown = {}): Promis
     });
     await db.delete(momentInbox).where(eq(momentInbox.id, row.id));
   }
-  revalidatePath("/", "layout");
   return { ok: true, count: rows.length };
 }
 
@@ -223,6 +222,5 @@ export async function discardMoments(ids: unknown): Promise<{ ok: true; count: n
   if (rows.length === 0) return { ok: true, count: 0 };
   await deleteMedia(rows.flatMap((row) => threadFiles(row.thread)));
   await db.delete(momentInbox).where(inArray(momentInbox.id, rows.map((row) => row.id)));
-  revalidatePath("/", "layout");
   return { ok: true, count: rows.length };
 }

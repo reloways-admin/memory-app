@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useBusy } from "./use-busy";
 import { discardMoments, publishMoments, titleMoment, trimMoment } from "@/app/moment-actions";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
@@ -29,33 +29,30 @@ export type MomentItem = {
 export function MomentReview({ lang, items: initial }: { lang: Lang; items: MomentItem[] }) {
   const t = MESSAGES[lang];
   const m = t.moments;
-  const router = useRouter();
   const [items, setItems] = useState(initial);
   const [asking, setAsking] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const { busy, run } = useBusy();
   const day = (iso: string) => new Intl.DateTimeFormat(lang, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}Z`));
   const app = (value: string) => (value === "whatsapp" ? "WhatsApp" : value === "telegram" ? "Telegram" : value);
 
   function publish(ids: string[]) {
-    start(async () => {
+    run(ids, async () => {
       const result = await publishMoments(ids, Object.fromEntries(items.filter((item) => ids.includes(item.id)).map((item) => [item.id, item.title])));
       if (result.ok) {
         setItems((list) => list.filter((item) => !ids.includes(item.id)));
-        router.refresh();
       }
     });
   }
   function leaveOut(id: string) {
-    start(async () => {
+    run([id], async () => {
       if ((await discardMoments([id])).ok) {
         setItems((list) => list.filter((item) => item.id !== id));
         setAsking(null);
-        router.refresh();
       }
     });
   }
   function trim(id: string, index: number) {
-    start(async () => {
+    run([id], async () => {
       const result = await trimMoment(id, index);
       if (result.ok) setItems((list) => list.map((item) => (item.id === id ? { ...item, thread: item.thread.filter((_, i) => i !== index) } : item)));
     });
@@ -100,7 +97,7 @@ export function MomentReview({ lang, items: initial }: { lang: Lang; items: Mome
               <button
                 type="button"
                 onClick={() => publish([item.id])}
-                disabled={pending}
+                disabled={busy.has(item.id)}
                 aria-label={m.publish}
                 title={m.publish}
                 className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ink text-paper hover:bg-ink/85 disabled:opacity-50"
@@ -112,7 +109,7 @@ export function MomentReview({ lang, items: initial }: { lang: Lang; items: Mome
             {asking === item.id && (
               <div role="alert" className="mt-3 flex flex-wrap items-center gap-3 rounded-[14px] bg-red-50 px-4 py-2.5 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-200">
                 <span className="flex-1">{m.removeSure}</span>
-                <button type="button" onClick={() => leaveOut(item.id)} disabled={pending} className="rounded-full bg-red-600 px-3.5 py-1.5 font-medium text-white hover:bg-red-700 disabled:opacity-50">
+                <button type="button" onClick={() => leaveOut(item.id)} disabled={busy.has(item.id)} className="rounded-full bg-red-600 px-3.5 py-1.5 font-medium text-white hover:bg-red-700 disabled:opacity-50">
                   {m.yes}
                 </button>
                 <button type="button" onClick={() => setAsking(null)} className="rounded-full px-3.5 py-1.5 font-medium">
@@ -127,7 +124,7 @@ export function MomentReview({ lang, items: initial }: { lang: Lang; items: Mome
         ))}
       </ul>
       {items.length > 1 && (
-        <button type="button" onClick={() => publish(items.map((item) => item.id))} disabled={pending} className="btn-primary mt-6 rounded-full px-6 py-3 font-medium disabled:opacity-50">
+        <button type="button" onClick={() => publish(items.map((item) => item.id))} disabled={busy.size > 0} className="btn-primary mt-6 rounded-full px-6 py-3 font-medium disabled:opacity-50">
           {m.publishAll(items.length)}
         </button>
       )}

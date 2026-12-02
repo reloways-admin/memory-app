@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useBusy } from "./use-busy";
 import { applyEvents, askFamily, dismissEvents } from "@/app/connect-actions";
 import { formatDayRange, type Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
@@ -29,24 +29,22 @@ export type EventItem = {
 export function EventReview({ lang, items: initial }: { lang: Lang; items: EventItem[] }) {
   const t = MESSAGES[lang];
   const c = t.connect;
-  const router = useRouter();
   const [items, setItems] = useState(initial);
-  const [pending, start] = useTransition();
+  const { busy, run } = useBusy();
   if (items.length === 0) return null;
   const app = (value: string) => (value === "whatsapp" ? "WhatsApp" : value === "telegram" ? "Telegram" : value);
 
   function act(id: string, what: "name" | "ask" | "unask" | "drop") {
-    start(async () => {
+    run([id], async () => {
       const item = items.find((other) => other.id === id);
       if (!item) return;
       if (what === "name") {
-        if ((await applyEvents([id], { [id]: item.name })).ok) setItems((list) => list.filter((other) => other.id !== id));
+        if ((await applyEvents([id], { [id]: item.name }, true)).ok) setItems((list) => list.filter((other) => other.id !== id));
       } else if (what === "drop") {
         if ((await dismissEvents([id])).ok) setItems((list) => list.filter((other) => other.id !== id));
       } else if ((await askFamily([id], what === "ask")).ok) {
         setItems((list) => list.map((other) => (other.id === id ? { ...other, asked: what === "ask" } : other)));
       }
-      router.refresh();
     });
   }
 
@@ -83,19 +81,19 @@ export function EventReview({ lang, items: initial }: { lang: Lang; items: Event
               </span>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" onClick={() => act(item.id, "name")} disabled={pending || !item.name.trim()} className="inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-sm font-medium text-paper hover:bg-ink/85 disabled:opacity-50">
+              <button type="button" onClick={() => act(item.id, "name")} disabled={busy.has(item.id) || !item.name.trim()} className="inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-sm font-medium text-paper hover:bg-ink/85 disabled:opacity-50">
                 <CheckIcon size={16} />
                 {c.name}
               </button>
               <button
                 type="button"
                 onClick={() => act(item.id, item.asked ? "unask" : "ask")}
-                disabled={pending}
+                disabled={busy.has(item.id)}
                 className={`rounded-full px-4 py-2 text-sm font-medium ring-1 disabled:opacity-50 ${item.asked ? "bg-glow-soft ring-glow/40" : "bg-card ring-line hover:ring-ink/30"}`}
               >
                 {item.asked ? `${c.asked} · ${c.unask}` : c.ask}
               </button>
-              <button type="button" onClick={() => act(item.id, "drop")} disabled={pending} className="rounded-full bg-raised px-4 py-2 text-sm font-medium text-soft hover:text-ink disabled:opacity-50">
+              <button type="button" onClick={() => act(item.id, "drop")} disabled={busy.has(item.id)} className="rounded-full bg-raised px-4 py-2 text-sm font-medium text-soft hover:text-ink disabled:opacity-50">
                 {c.dismiss}
               </button>
             </div>

@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useBusy } from "./use-busy";
 import { discardVoices, ownVoiceInbox, publishVoices, titleVoice } from "@/app/voice-actions";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
@@ -33,11 +33,10 @@ export type VoiceItem = {
 export function VoiceReview({ lang, name, items: initial, transcribeOn = false }: { lang: Lang; name: string; items: VoiceItem[]; transcribeOn?: boolean }) {
   const t = MESSAGES[lang];
   const v = t.voiceReview;
-  const router = useRouter();
   const [items, setItems] = useState(initial);
   const [filter, setFilter] = useState<"all" | "own" | "others">(initial.some((item) => item.ownVoice) ? "own" : "all");
   const [asking, setAsking] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const { busy, run } = useBusy();
   const [writing, setWriting] = useState(false);
   const shown = items.filter((item) => (filter === "all" ? true : filter === "own" ? item.ownVoice : !item.ownVoice));
   const labels = { play: t.voice.play, pause: t.voice.pause, cantPlay: t.voice.cantPlay, download: t.voice.download, seek: t.voice.seek };
@@ -49,21 +48,19 @@ export function VoiceReview({ lang, name, items: initial, transcribeOn = false }
   }
   function publish(ids: string[]) {
     if (!ids.length) return;
-    start(async () => {
+    run(ids, async () => {
       const result = await publishVoices(ids, Object.fromEntries(items.filter((item) => ids.includes(item.id)).map((item) => [item.id, item.title])));
       if (result.ok) {
         drop(ids);
-        router.refresh();
       }
     });
   }
   function leaveOut(id: string) {
-    start(async () => {
+    run([id], async () => {
       const result = await discardVoices([id]);
       if (result.ok) {
         drop([id]);
         setAsking(null);
-        router.refresh();
       }
     });
   }
@@ -176,7 +173,7 @@ export function VoiceReview({ lang, name, items: initial, transcribeOn = false }
                 <button
                   type="button"
                   onClick={() => publish([item.id])}
-                  disabled={pending}
+                  disabled={busy.has(item.id)}
                   aria-label={v.publish}
                   title={v.publish}
                   className="grid h-11 w-11 place-items-center rounded-full bg-ink text-paper hover:bg-ink/85 disabled:opacity-50"
@@ -188,7 +185,7 @@ export function VoiceReview({ lang, name, items: initial, transcribeOn = false }
             {asking === item.id && (
               <div role="alert" className="mt-2 flex flex-wrap items-center gap-3 rounded-[14px] bg-red-50 px-4 py-2.5 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-200">
                 <span className="flex-1">{v.removeSure}</span>
-                <button type="button" onClick={() => leaveOut(item.id)} disabled={pending} className="rounded-full bg-red-600 px-3.5 py-1.5 font-medium text-white hover:bg-red-700 disabled:opacity-50">
+                <button type="button" onClick={() => leaveOut(item.id)} disabled={busy.has(item.id)} className="rounded-full bg-red-600 px-3.5 py-1.5 font-medium text-white hover:bg-red-700 disabled:opacity-50">
                   {v.yes}
                 </button>
                 <button type="button" onClick={() => setAsking(null)} className="rounded-full px-3.5 py-1.5 font-medium hover:bg-white/60 dark:hover:bg-white/10">
@@ -202,7 +199,7 @@ export function VoiceReview({ lang, name, items: initial, transcribeOn = false }
 
       <div className="mt-6 flex flex-wrap gap-2">
         {shown.length > 1 && (
-          <button type="button" onClick={() => publish(shown.map((item) => item.id))} disabled={pending || writing} className="btn-primary rounded-full px-6 py-3 font-medium disabled:opacity-50">
+          <button type="button" onClick={() => publish(shown.map((item) => item.id))} disabled={busy.size > 0 || writing} className="btn-primary rounded-full px-6 py-3 font-medium disabled:opacity-50">
             {v.publishAll(shown.length)}
           </button>
         )}

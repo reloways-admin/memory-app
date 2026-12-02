@@ -204,7 +204,6 @@ export async function applyLinks(ids: unknown): Promise<{ ok: true; count: numbe
     }
     await db.delete(linkInbox).where(eq(linkInbox.id, row.id));
   }
-  revalidatePath("/", "layout");
   return { ok: true, count: rows.length };
 }
 
@@ -214,6 +213,5 @@ export async function dismissLinks(ids: unknown): Promise<{ ok: boolean }> {
   if (!parsed.success) return { ok: false };
   const db = await getDb();
   await db.delete(linkInbox).where(and(eq(linkInbox.ownerId, viewer.id), inArray(linkInbox.id, parsed.data)));
-  revalidatePath("/", "layout");
   return { ok: true };
 }

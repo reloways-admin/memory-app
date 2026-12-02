@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useBusy } from "./use-busy";
 import { applyLinks, dismissLinks } from "@/app/link-actions";
 import { formatDate, parseDate, type Lang, type Precision } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
@@ -32,19 +32,17 @@ export type LinkItem = {
 export function LinkReview({ lang, items: initial }: { lang: Lang; items: LinkItem[] }) {
   const t = MESSAGES[lang];
   const l = t.links;
-  const router = useRouter();
   const [items, setItems] = useState(initial);
-  const [pending, start] = useTransition();
+  const { busy, run } = useBusy();
   if (items.length === 0) return null;
   const app = (value: string) => (value === "whatsapp" ? "WhatsApp" : value === "telegram" ? "Telegram" : value);
   const day = (iso: string) => new Intl.DateTimeFormat(lang, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso.slice(0, 10)}T12:00:00Z`));
 
   function act(ids: string[], apply: boolean) {
-    start(async () => {
+    run(ids, async () => {
       const result = apply ? await applyLinks(ids) : await dismissLinks(ids);
       if (result.ok) {
         setItems((list) => list.filter((item) => !ids.includes(item.id)));
-        router.refresh();
       }
     });
   }
@@ -88,10 +86,10 @@ export function LinkReview({ lang, items: initial }: { lang: Lang; items: LinkIt
                 </p>
               </div>
               <div className="flex shrink-0 gap-2">
-                <button type="button" onClick={() => act([item.id], false)} disabled={pending} className="rounded-full bg-raised px-4 py-2 text-sm font-medium text-soft hover:text-ink disabled:opacity-50">
+                <button type="button" onClick={() => act([item.id], false)} disabled={busy.has(item.id)} className="rounded-full bg-raised px-4 py-2 text-sm font-medium text-soft hover:text-ink disabled:opacity-50">
                   {l.dismiss}
                 </button>
-                <button type="button" onClick={() => act([item.id], true)} disabled={pending} className="inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-sm font-medium text-paper hover:bg-ink/85 disabled:opacity-50">
+                <button type="button" onClick={() => act([item.id], true)} disabled={busy.has(item.id)} className="inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-sm font-medium text-paper hover:bg-ink/85 disabled:opacity-50">
                   <CheckIcon size={16} />
                   {l.apply}
                 </button>
@@ -101,7 +99,7 @@ export function LinkReview({ lang, items: initial }: { lang: Lang; items: LinkIt
         })}
       </ul>
       {items.length > 1 && (
-        <button type="button" onClick={() => act(items.map((item) => item.id), true)} disabled={pending} className="btn-primary mt-5 rounded-full px-6 py-3 font-medium disabled:opacity-50">
+        <button type="button" onClick={() => act(items.map((item) => item.id), true)} disabled={busy.size > 0} className="btn-primary mt-5 rounded-full px-6 py-3 font-medium disabled:opacity-50">
           {l.applyAll(items.length)}
         </button>
       )}

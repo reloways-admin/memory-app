@@ -135,7 +135,6 @@ export async function ownVoiceInbox(ids: unknown, own: unknown): Promise<{ ok: b
   if (!parsed.success) return { ok: false };
   const db = await getDb();
   await db.update(voiceInbox).set({ ownVoice: parsed.data.own }).where(and(eq(voiceInbox.ownerId, viewer.id), inArray(voiceInbox.id, parsed.data.ids)));
-  revalidatePath("/inbox");
   return { ok: true };
 }
 
@@ -180,7 +179,6 @@ export async function publishVoices(ids: unknown, titles: unknown = {}): Promise
     await db.delete(voiceInbox).where(eq(voiceInbox.id, row.id));
   }
   translateLater(rows.filter((row) => row.words.trim() || row.transcript?.trim()).flatMap((row) => memoryRefs(row.id)), viewer.id);
-  revalidatePath("/", "layout");
   return { ok: true, count: rows.length };
 }
 
@@ -197,6 +195,5 @@ export async function discardVoices(ids: unknown): Promise<{ ok: true; count: nu
   if (rows.length === 0) return { ok: true, count: 0 };
   await deleteMedia(rows.map((row) => row.audioPath));
   await db.delete(voiceInbox).where(inArray(voiceInbox.id, rows.map((row) => row.id)));
-  revalidatePath("/", "layout");
   return { ok: true, count: rows.length };
 }

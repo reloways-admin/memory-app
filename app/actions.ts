@@ -1541,13 +1541,22 @@ export async function markTrip(day: string, title: string | null): Promise<{ ok:
  * under) and written in the other languages after the page has gone out. An empty name removes it.
  */
 export async function nameEvent(day: string, title: string): Promise<{ ok: boolean }> {
+  const result = await nameEventQuietly(day, title);
+  if (result.ok) refresh();
+  return result;
+}
+
+/**
+ * Naming days without reloading the page that asked (the long "To review" list, where a reload
+ * of everything kept every button waiting): the next page opened shows the name.
+ */
+export async function nameEventQuietly(day: string, title: string): Promise<{ ok: boolean }> {
   const viewer = await requireMember();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return { ok: false };
   const clean = title.replace(/\s+/g, " ").trim().slice(0, 80);
   const db = await getDb();
   if (!clean) {
     await db.delete(eventTitles).where(eq(eventTitles.day, day));
-    refresh();
     return { ok: true };
   }
   const row = { title: clean, names: {}, source: "member", updatedBy: viewer.id, updatedAt: new Date() };
@@ -1561,7 +1570,6 @@ export async function nameEvent(day: string, title: string): Promise<{ ok: boole
       console.error("[events] naming failed:", error instanceof Error ? error.message : "unknown");
     }
   });
-  refresh();
   return { ok: true };
 }
 
