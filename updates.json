@@ -2,6 +2,27 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.5.1",
+      "date": "2026-12-02",
+      "notes": {
+        "he": [
+          "תמונה במסך מלא: לחיצה אחת על תמונה פותחת אותה בגדול. מגדילים בשתי אצבעות או בלחיצה כפולה, ומורידים מ„…”. בטלפון אפשר גם לשמור בתמונות.",
+          "בטלפון, זיכרון שנפתח מציר הזמן מראה את התמונה כמעט על כל המסך, והמילים מתחילות מתחתיה.",
+          "צילום של תמונה מודפסת נשאר ביום שבו צולם. אם ה-AI חושב שהתמונה שבתוכו משנה אחרת, הוא שואל ב„כדאי להסתכל עליהן קודם”."
+        ],
+        "de": [
+          "Fotos im Vollbild: ein Tipp öffnet ein Foto groß. Mit zwei Fingern oder doppeltem Tippen vergrößern, über „…“ herunterladen, am Handy auch in die Fotos sichern.",
+          "Am Handy zeigt eine Erinnerung auf der Zeitleiste ihr Foto fast über den ganzen Bildschirm, die Worte beginnen darunter.",
+          "Ein Foto eines ausgedruckten Fotos bleibt an dem Tag, an dem es aufgenommen wurde. Meint die KI, das Bild darin sei aus einem anderen Jahr, fragt sie unter „Diese zuerst ansehen“."
+        ],
+        "en": [
+          "Photos full screen: one tap opens a photo large. Zoom with two fingers or a double tap, download from “…”, and on a phone save it to Photos.",
+          "On a phone, a memory opened on the timeline shows its photo on almost the whole screen, with the words starting below it.",
+          "A photo of a printed photo stays on the day it was taken. When the AI thinks the picture inside is from another year, it asks under “Look at these first”."
+        ]
+      }
+    },
+    {
       "version": "0.5.0",
       "date": "2026-12-02",
       "notes": {

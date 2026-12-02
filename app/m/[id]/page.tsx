@@ -1,7 +1,8 @@
 import { and, eq, sql } from "drizzle-orm";
 import { memories } from "@/lib/db/schema";
 import Link from "next/link";
-import { LivePhoto } from "@/components/LivePhoto";
+import { OpenablePhoto } from "@/components/PhotoViewer";
+import { downloadName } from "@/lib/download-name";
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { chatLine } from "@/lib/audio";
 import { Transcript } from "@/components/Transcript";
@@ -96,16 +97,26 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
         <div>
           {card.kind === "photo" && full && (
             <div className="print relative mx-auto w-fit" title={t.memory.openOriginal}>
-              {/* A Live Photo plays its moving seconds on a long press, or from LIVE. */}
-              <LivePhoto
+              {/* A tap shows it full screen, to zoom and download; a Live Photo plays on a long press, or from LIVE. */}
+              <OpenablePhoto
                 src={full}
                 clip={mediaUrl(card.clipPath)}
-                href={full}
                 alt={card.text.slice(0, 160)}
-                label={t.memory.playLive}
+                liveLabel={t.memory.playLive}
+                openLabel={t.memory.openOriginal}
                 className="max-h-[78dvh] w-auto max-w-full object-contain"
                 width={card.width ?? undefined}
                 height={card.height ?? undefined}
+                downloadName={downloadName(card)}
+                labels={{
+                  title: t.memory.viewer,
+                  close: t.common.close,
+                  zoomIn: t.memory.zoomIn,
+                  zoomOut: t.memory.zoomOut,
+                  more: t.memory.more,
+                  download: t.memory.download,
+                  save: t.memory.savePhoto,
+                }}
               />
             </div>
           )}

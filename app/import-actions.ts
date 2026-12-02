@@ -178,7 +178,7 @@ export async function sortNextInbox(lang: Lang): Promise<{ ok: true; sorted: num
       : [];
     for (const [index, row] of batch.entries()) {
       const answer = sorted.find((item) => item.index === index);
-      // A photo of a photo loses the day it was photographed again (lib/import/sorted-date.ts).
+      // A photo of a photo keeps its day; the AI's other year is only asked about (lib/import/sorted-date.ts).
       const dated = sortedDate(row, answer);
       // What the person wrote or set while the AI was looking wins: the AI's words only fill an
       // empty box, and its date only a date the person hasn't set, as they stand at this moment.
@@ -194,6 +194,7 @@ export async function sortNextInbox(lang: Lang): Promise<{ ok: true; sorted: num
           care: answer?.care ?? row.care,
           careReason: answer?.care ? answer.careReason || null : row.careReason,
           reprint: dated.reprint,
+          insideYear: dated.insideYear,
           quality: answer?.quality ?? row.quality,
           seenPlace: answer?.seenPlace ?? row.seenPlace,
         })
@@ -453,7 +454,7 @@ export async function dateInbox(ids: unknown, input: unknown): Promise<{ ok: tru
   const db = await getDb();
   const rows = await db
     .update(inbox)
-    .set({ date, approx: date?.length === 4 ? parsed.data.approx : false, dateSource: date ? "person" : null })
+    .set({ date, approx: date?.length === 4 ? parsed.data.approx : false, dateSource: date ? "person" : null, insideYear: null })
     .where(and(eq(inbox.ownerId, viewer.id), inArray(inbox.id, parsedIds.data)))
     .returning({ id: inbox.id });
   revalidatePath("/inbox");
@@ -462,7 +463,7 @@ export async function dateInbox(ids: unknown, input: unknown): Promise<{ ok: tru
 
 /**
  * "It is not a photo of a photo": the camera's date (and place) are the memory's again. Without a
- * camera date the date stays as it is.
+ * camera date the date stays as it is. The AI's other year is no longer asked about.
  */
 export async function notReprint(id: unknown): Promise<{ ok: boolean }> {
   const viewer = await requireMember();
@@ -474,7 +475,26 @@ export async function notReprint(id: unknown): Promise<{ ok: boolean }> {
   const camera = row.takenAt ? cameraDay(row.takenAt) : null;
   await db
     .update(inbox)
-    .set({ reprint: false, ...(camera ? { date: camera, approx: false, dateSource: "camera" } : {}) })
+    .set({ reprint: false, insideYear: null, ...(camera ? { date: camera, approx: false, dateSource: "camera" } : {}) })
+    .where(eq(inbox.id, row.id));
+  revalidatePath("/inbox");
+  return { ok: true };
+}
+
+/**
+ * A photo of a photo goes to the year the AI gave the picture inside ("around" it), as the person
+ * chose under "look first": the day it was photographed is then no longer its date.
+ */
+export async function moveToInsideYear(id: unknown): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  const parsed = z.string().regex(ID).safeParse(id);
+  if (!parsed.success) return { ok: false };
+  const db = await getDb();
+  const row = (await db.select().from(inbox).where(and(eq(inbox.ownerId, viewer.id), eq(inbox.id, parsed.data))).limit(1))[0];
+  if (!row?.insideYear) return { ok: false };
+  await db
+    .update(inbox)
+    .set({ date: String(row.insideYear), approx: true, dateSource: "person", insideYear: null })
     .where(eq(inbox.id, row.id));
   revalidatePath("/inbox");
   return { ok: true };
@@ -526,8 +546,9 @@ export async function publishInbox(ids: unknown, changes: unknown = {}): Promise
       year: date.year,
       month: date.month,
       day: date.day,
-      // A photo of a photo: when and where it was photographed again is not the memory's.
-      takenAt: row.reprint ? null : row.takenAt,
+      // A photo of a photo: where it was photographed again is not the memory's; its camera time
+      // stays while its date is still that day.
+      takenAt: row.reprint && row.dateSource !== "camera" ? null : row.takenAt,
       lat: row.reprint ? null : row.lat,
       lng: row.reprint ? null : row.lng,
       fullPath: row.fullPath,

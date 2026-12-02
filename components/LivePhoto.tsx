@@ -20,6 +20,9 @@ export function LivePhoto({
   width,
   height,
   href,
+  onOpen,
+  openLabel,
+  openClassName = "block",
   label,
   badgeClassName = "start-3 top-3",
 }: {
@@ -32,6 +35,12 @@ export function LivePhoto({
   height?: number;
   /** The photo opens this when tapped (the original, in a new tab). */
   href?: string;
+  /** Or a tap does this instead (components/PhotoViewer.tsx: the photo full screen, on the same page). */
+  onOpen?: () => void;
+  /** What that tap does, for screen readers ("Open full size"). */
+  openLabel?: string;
+  /** The tappable box around the photo ("block"; over the timeline it fills its place, so the photo's max-h-full holds). */
+  openClassName?: string;
   /** What LIVE does, for screen readers ("Play the moving photo"). */
   label: string;
   /** Where LIVE sits in the nearest positioned box around the photo. */
@@ -45,6 +54,8 @@ export function LivePhoto({
   const failed = useRef(false);
   const press = useRef<{ timer: number; x: number; y: number; held: boolean } | null>(null);
   const justHeld = useRef(false);
+  // Where a press began: a swipe (to the next memory) that ends on the photo does not open it.
+  const pressedAt = useRef<{ x: number; y: number } | null>(null);
   const [playing, setPlaying] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -167,6 +178,27 @@ export function LivePhoto({
         <a href={href} target="_blank" rel="noopener" className={`block ${clip ? "[-webkit-touch-callout:none]" : ""}`} onClickCapture={hold.onClickCapture}>
           {still}
         </a>
+      ) : onOpen ? (
+        <button
+          type="button"
+          aria-label={openLabel}
+          onPointerDown={(event) => (pressedAt.current = { x: event.clientX, y: event.clientY })}
+          onClick={(event) => {
+            // A long press played LIVE: the tap that ends it does not open the photo.
+            if (justHeld.current) {
+              justHeld.current = false;
+              return;
+            }
+            const at = pressedAt.current;
+            pressedAt.current = null;
+            // event.detail is 0 for Enter or Space: the keyboard always opens it.
+            if (event.detail > 0 && at && Math.hypot(event.clientX - at.x, event.clientY - at.y) > 10) return;
+            onOpen();
+          }}
+          className={`${openClassName} cursor-zoom-in ${clip ? "[-webkit-touch-callout:none]" : ""}`}
+        >
+          {still}
+        </button>
       ) : (
         still
       )}

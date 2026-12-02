@@ -12,6 +12,8 @@ import type { EventTitle, TimeItem, TimeLevel } from "@/lib/time-item";
 import { Avatar } from "@/components/Avatar";
 import { HeartButton } from "@/components/HeartButton";
 import { LivePhoto } from "@/components/LivePhoto";
+import { OpenablePhoto } from "@/components/PhotoViewer";
+import { downloadName } from "@/lib/download-name";
 import { ChevronIcon, CommentIcon, EditIcon, PlaceIcon, PlayIcon, QuoteIcon, VoiceIcon } from "@/components/Icons";
 import { AudioPlayer, Waveform } from "@/components/AudioPlayer";
 import { ChatThread } from "@/components/ChatThread";
@@ -1363,12 +1365,26 @@ function Sheet({
   const story = item.kind === "story";
   const person = useContext(PersonName);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
   useEffect(() => closeRef.current?.focus({ preventScroll: true }), []);
+  // A photo or a video takes most of a phone's screen, the words starting just below it: the whole
+  // sheet scrolls up to read them. Each memory starts at its photo.
+  const visual = !story && !(item.kind === "chat" && item.thread) && !(item.kind === "audio" && item.audio) && !!(item.video || item.full);
+  useEffect(() => {
+    // In braces: newer browsers return a promise from scrollTo, and an effect may return only a clean-up.
+    sheetRef.current?.scrollTo({ top: 0 });
+  }, [item.id]);
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={item.title ?? date ?? t.time.open} className="fixed inset-0 z-50 flex flex-col bg-[#0b0b0c] md:flex-row">
+    <div
+      ref={sheetRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label={item.title ?? date ?? t.time.open}
+      className={`fixed inset-0 z-50 flex flex-col bg-[#0b0b0c] md:flex-row ${visual ? "overflow-y-auto overscroll-contain md:overflow-hidden" : ""}`}
+    >
       <div
-        className="relative flex min-h-0 flex-1 items-center justify-center px-3 pb-3 pt-16 md:px-16 md:py-10"
+        className={`relative flex items-center justify-center px-3 pb-3 pt-16 md:h-auto md:min-h-0 md:flex-1 md:px-16 md:py-10 ${visual ? "h-[calc(100dvh-7rem)] shrink-0" : "min-h-0 flex-1"}`}
         style={{ touchAction: "pan-y" }}
         onPointerDown={(e) => (start.current = { x: e.clientX, y: e.clientY })}
         onPointerUp={(e) => {
@@ -1428,15 +1444,40 @@ function Sheet({
           </div>
         ) : item.full ? (
           <div key={item.id} className={`relative flex h-full w-full items-center justify-center ${fade ? "time-fade" : ""}`}>
-            <LivePhoto
-              src={item.full}
-              clip={item.clip}
-              alt={item.title ?? item.text.slice(0, 120)}
-              label={t.memory.playLive}
-              style={{ viewTransitionName: "open-media", aspectRatio: String(item.ratio) }}
-              className="max-h-full max-w-full rounded-[14px] object-contain"
-              badgeClassName="end-3 top-3 md:end-5 md:top-5"
-            />
+            {item.kind === "photo" ? (
+              // A tap shows it full screen, to zoom and download (components/PhotoViewer.tsx).
+              <OpenablePhoto
+                src={item.full}
+                clip={item.clip}
+                alt={item.title ?? item.text.slice(0, 120)}
+                liveLabel={t.memory.playLive}
+                openLabel={t.memory.openOriginal}
+                style={{ viewTransitionName: "open-media", aspectRatio: String(item.ratio) }}
+                className="max-h-full max-w-full rounded-[14px] object-contain"
+                badgeClassName="end-3 top-3 md:end-5 md:top-5"
+                openClassName="flex h-full w-full items-center justify-center"
+                downloadName={downloadName({ ...item, id: item.memoryId, fullPath: item.full })}
+                labels={{
+                  title: t.memory.viewer,
+                  close: t.common.close,
+                  zoomIn: t.memory.zoomIn,
+                  zoomOut: t.memory.zoomOut,
+                  more: t.memory.more,
+                  download: t.memory.download,
+                  save: t.memory.savePhoto,
+                }}
+              />
+            ) : (
+              <LivePhoto
+                src={item.full}
+                clip={item.clip}
+                alt={item.title ?? item.text.slice(0, 120)}
+                label={t.memory.playLive}
+                style={{ viewTransitionName: "open-media", aspectRatio: String(item.ratio) }}
+                className="max-h-full max-w-full rounded-[14px] object-contain"
+                badgeClassName="end-3 top-3 md:end-5 md:top-5"
+              />
+            )}
             {item.kind === "video" && (
               <Link
                 href={`/m/${item.memoryId}`}
@@ -1458,7 +1499,8 @@ function Sheet({
           type="button"
           onClick={onClose}
           aria-label={t.common.close}
-          className="absolute start-3 top-3 grid h-11 w-11 place-items-center rounded-full bg-white/12 text-2xl leading-none text-white backdrop-blur-md hover:bg-white/20 md:start-5 md:top-5"
+          // While the words scroll up over the photo, × stays where it is, dark enough to show on a light photo.
+          className={`${visual ? "fixed bg-black/45 ring-1 ring-white/15 md:bg-white/12 md:ring-0" : "absolute bg-white/12"} start-3 top-3 z-10 grid h-11 w-11 place-items-center rounded-full text-2xl leading-none text-white backdrop-blur-md hover:bg-white/20 md:absolute md:start-5 md:top-5`}
         >
           ×
         </button>
@@ -1485,7 +1527,11 @@ function Sheet({
         </button>
       </div>
 
-      <aside className="max-h-[46dvh] shrink-0 overflow-y-auto rounded-t-[24px] bg-card px-5 pb-8 pt-5 text-ink md:max-h-none md:w-[400px] md:rounded-none md:px-8 md:pt-10">
+      <aside
+        className={`shrink-0 rounded-t-[24px] bg-card px-5 pb-8 pt-5 text-ink md:max-h-none md:w-[400px] md:overflow-y-auto md:rounded-none md:px-8 md:pt-10 ${visual ? "min-h-28" : "max-h-[46dvh] overflow-y-auto"}`}
+      >
+        {/* On a phone: a handle, as on a sheet that can be pulled up. */}
+        {visual && <div aria-hidden="true" className="mx-auto -mt-2 mb-3 h-1 w-9 rounded-full bg-line md:hidden" />}
         <p className="text-sm font-medium text-soft">{[date, age !== null ? t.timeline.age(age) : null].filter(Boolean).join(" · ")}</p>
         {item.chat && (
           <p className="mt-1 text-xs text-soft">

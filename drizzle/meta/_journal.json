@@ -253,6 +253,13 @@
       "when": 1796209021750,
       "tag": "0035_people_not_in",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796216217756,
+      "tag": "0036_reprint_inside_year",
+      "breakpoints": true
     }
   ]
 }

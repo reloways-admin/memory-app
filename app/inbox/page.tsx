@@ -132,6 +132,7 @@ export default async function InboxPage() {
     held: row.held,
     checked: row.aiDone,
     reprint: row.reprint,
+    insideYear: row.insideYear,
     clip: !!row.clipPath,
     video: row.kind === "video" ? (row.duration ?? 0) : null,
     full: mediaUrl(row.fullPath) ?? mediaUrl(row.thumbPath) ?? "",

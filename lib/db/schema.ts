@@ -267,11 +267,15 @@ export const inbox = pgTable(
     /** Kept aside by the person: it stays here, unpublished, until they decide. */
     held: boolean("held").notNull().default(false),
     /**
-     * A photo of a photo (a print, a frame, an album page, a screen), as the AI saw it: the camera's
-     * date and place are only when and where it was photographed again, so they are not the
-     * memory's; the date is the AI's estimate of the picture inside, or none, until someone sets it.
+     * A photo of a photo (a print, a frame, an album page, a screen), as the AI saw it. It keeps the
+     * day it was taken; its camera place is only where it was photographed again.
      */
     reprint: boolean("reprint").notNull().default(false),
+    /**
+     * For a photo of a photo with a camera date: the AI's year for the picture inside, when it is
+     * another year. The photo then waits under "look first", and one tap moves it there.
+     */
+    insideYear: integer("inside_year"),
     /** The few moving seconds an iPhone keeps with a Live Photo (m/<id>/live.mov), when brought in with it. */
     clipPath: text("clip_path"),
     /** The AI's 1–5 for how good the picture is to keep: the best of near-identical photos is suggested. */

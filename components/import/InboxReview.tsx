@@ -9,6 +9,7 @@ import {
   discardInbox,
   holdInbox,
   notReprint,
+  moveToInsideYear,
   placeInbox,
   placeNextInbox,
   publishInbox,
@@ -37,9 +38,11 @@ export type InboxItem = {
   date: string | null;
   approx: boolean;
   dateSource: "camera" | "name" | "chat" | "ai" | "person" | null;
-  /** A photo of a photo (the AI's view): the camera's day, shown as only when it was photographed again. */
+  /** A photo of a photo (the AI's view): it keeps the camera's day. */
   reprint: boolean;
   cameraDay: string | null;
+  /** The AI's other year for the picture inside it: asked about under "look first". */
+  insideYear: number | null;
   /** Came with a Live Photo's moving seconds. */
   clip: boolean;
   /** A video of its own: its length in seconds (its frame is the picture shown). */
@@ -250,14 +253,15 @@ export function InboxReview({
       router.refresh();
     });
 
-  const careful = useMemo(() => items.filter((item) => item.care && !item.held), [items]);
+  // What the AI wants the family to look at first: its care, and a photo of a photo it would date otherwise.
+  const careful = useMemo(() => items.filter((item) => (item.care || item.insideYear) && !item.held), [items]);
   const aside = useMemo(() => items.filter((item) => item.held), [items]);
 
   // Days, oldest first; photos without a date at the end.
   const groups = useMemo(() => {
     const byDay = new Map<string, InboxItem[]>();
     for (const item of items) {
-      if (item.held || item.care) continue;
+      if (item.held || item.care || item.insideYear) continue;
       const key = item.date ?? "";
       byDay.set(key, [...(byDay.get(key) ?? []), item]);
     }
@@ -565,7 +569,26 @@ export function InboxReview({
           )}
           {item.reprint && (
             <p className="mt-1 px-1 text-[11px] leading-snug text-soft">
-              {m.reprintNote(item.cameraDay ? formatDate(parseDate(item.cameraDay), lang) : null)}{" "}
+              {m.reprintNote(item.cameraDay ? formatDate(parseDate(item.cameraDay), lang) : null, item.dateSource === "camera")}{" "}
+              {item.insideYear && (
+                <>
+                  {m.insideYear(item.insideYear)}{" "}
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() =>
+                      start(async () => {
+                        await moveToInsideYear(item.id);
+                        router.refresh();
+                      })
+                    }
+                    className="font-semibold text-ink underline decoration-line underline-offset-2"
+                  >
+                    {m.useInsideYear(item.insideYear)}
+                  </button>{" "}
+                  ·{" "}
+                </>
+              )}
               <button
                 type="button"
                 disabled={pending}
