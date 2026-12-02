@@ -110,9 +110,13 @@ function describe(run: { item: TimeItem; key: string }[], countries: string[] = 
 
 /** The name kept for a group: any name whose day falls inside it (the group may have grown since). */
 export function keptTitle(event: Pick<TimeEvent, "from" | "to">, titles: Record<string, EventTitle>): { day: string; title: EventTitle } | null {
+  // A name someone chose wins over one the AI gave, and that over an empty "the AI found none".
+  const rank = (title: EventTitle) => (title.source === "member" ? 2 : title.title ? 1 : 0);
+  let found: { day: string; title: EventTitle } | null = null;
   for (const [day, title] of Object.entries(titles)) {
     if (title.kind === "not_trip") continue;
-    if (day >= event.from && day <= event.to) return { day, title };
+    if (day < event.from || day > event.to) continue;
+    if (!found || rank(title) > rank(found.title)) found = { day, title };
   }
-  return null;
+  return found;
 }

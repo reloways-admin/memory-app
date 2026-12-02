@@ -90,3 +90,30 @@ describe("days that belong together", () => {
     expect(keptTitle(events[0], titles)?.title.title).toBe("Weihnachten 2025");
   });
 });
+
+describe("the name a group shows", () => {
+  const group = { from: "2024-09-13", to: "2024-09-22" };
+
+  it("shows a name someone chose over one the AI gave, wherever it sits in the days", () => {
+    const titles = {
+      "2024-09-13": { title: "Stadtbummel", names: {}, source: "ai" },
+      "2024-09-18": { title: "Tage in der Wohnung", names: {}, source: "member" },
+      "2024-09-22": { title: "Sonnenuntergang", names: {}, source: "ai" },
+    };
+    expect(keptTitle(group, titles)).toEqual({ day: "2024-09-18", title: titles["2024-09-18"] });
+  });
+
+  it("shows the AI's name over an empty one, and the first AI name when there are several", () => {
+    const titles = {
+      "2024-09-13": { title: "", names: {}, source: "none" },
+      "2024-09-15": { title: "Stadtbummel", names: {}, source: "ai" },
+      "2024-09-20": { title: "Sonnenuntergang", names: {}, source: "ai" },
+    };
+    expect(keptTitle(group, titles)?.title.title).toBe("Stadtbummel");
+  });
+
+  it("still keeps an empty mark when it is all there is, and skips days marked not a trip", () => {
+    expect(keptTitle(group, { "2024-09-14": { title: "", names: {}, source: "none" } })?.title.title).toBe("");
+    expect(keptTitle(group, { "2024-09-14": { title: "", names: {}, kind: "not_trip", source: "member" } })).toBeNull();
+  });
+});

@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.5.5",
+      "date": "2026-12-02",
+      "notes": {
+        "he": [
+          "שם שמישהו בחר לימים מנצח בציר הזמן את השם שה-AI הציע לאותה קבוצת ימים."
+        ],
+        "de": [
+          "Ein Name, den jemand für Tage gewählt hat, steht auf der Zeitleiste vor dem Namen, den die KI für diese Tage vorgeschlagen hat."
+        ],
+        "en": [
+          "A name someone chose for some days now shows on the timeline instead of the name the AI suggested for those days."
+        ]
+      }
+    },
+    {
       "version": "0.5.4",
       "date": "2026-12-02",
       "notes": {
