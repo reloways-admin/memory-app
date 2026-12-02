@@ -25,11 +25,14 @@ export default async function JoinPage({ params, searchParams }: PageProps<"/joi
   const t = messagesFor(lang);
   const who = nameFor(settings, lang) || t.app.defaultName;
   const eyebrow = settings?.died ? t.signin.inMemory : t.signin.placeFor;
+  // The photo chosen for invitations, at its own address that opens without signing in.
+  const photoId = settings?.invitePhoto?.match(/^m\/([a-z0-9]{8,20})\/invite\.jpg$/)?.[1];
+  const photo = photoId ? `/p/${photoId}.jpg` : null;
 
   if (!member || invalidParam) {
     return (
       <div className="pt-4">
-        <LifeLine eyebrow={eyebrow} name={who} born={settings?.born ?? null} died={settings?.died ?? null} size="md" />
+        <LifeLine eyebrow={eyebrow} name={who} born={settings?.born ?? null} died={settings?.died ?? null} size="md" photo={photo} />
         <p className="mx-auto mt-12 max-w-sm rounded-[24px] bg-card p-6 text-center text-soft ring-1 ring-line">{t.join.invalid}</p>
       </div>
     );
@@ -37,7 +40,7 @@ export default async function JoinPage({ params, searchParams }: PageProps<"/joi
 
   return (
     <div className="rise pt-4">
-      <LifeLine eyebrow={eyebrow} name={who} born={settings?.born ?? null} died={settings?.died ?? null} />
+      <LifeLine eyebrow={eyebrow} name={who} born={settings?.born ?? null} died={settings?.died ?? null} photo={photo} />
       <section className="mx-auto mt-12 max-w-sm rounded-[24px] bg-card p-7 text-center shadow-[var(--shadow)] ring-1 ring-line">
         <h1 dir="auto" className="text-2xl font-semibold tracking-tight">
           {t.join.welcome(member.name)}

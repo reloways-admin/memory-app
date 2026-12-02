@@ -12,6 +12,7 @@ export function LifeLine({
   died,
   size = "lg",
   placeholder,
+  photo,
 }: {
   eyebrow?: string;
   name: string;
@@ -20,12 +21,22 @@ export function LifeLine({
   size?: "md" | "lg";
   /** Shown faintly while there is no name yet (the setup preview). */
   placeholder?: string;
+  /** Their photo above the name: the one chosen for invitations (app/p/[file]), which opens without signing in. */
+  photo?: string | null;
 }) {
   const from = parseDate(born).year;
   const to = parseDate(died).year;
   const hasYears = from !== null || to !== null;
   return (
     <div className="text-center">
+      {photo && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={photo}
+          alt={name}
+          className={`mx-auto mb-5 rounded-full object-cover shadow-[var(--shadow)] ring-4 ring-card ${size === "lg" ? "h-32 w-32" : "h-24 w-24"}`}
+        />
+      )}
       {eyebrow && <p className="text-[11px] font-semibold tracking-[0.22em] text-soft uppercase rtl:text-sm rtl:tracking-normal">{eyebrow}</p>}
       <p
         dir="auto"

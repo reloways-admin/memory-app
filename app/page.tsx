@@ -60,8 +60,9 @@ export default async function Home({ searchParams }: PageProps<"/">) {
       {coverSrc && cover ? (
         <section className="relative overflow-hidden md:mt-6 md:rounded-[28px]">
           <Link href={`/m/${cover.id}`} className="block">
+            {/* Held at the top: in a portrait the face is near the top, and a wide screen shows only a band of it. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={coverSrc} alt={cover.text.slice(0, 120)} className="h-[62dvh] min-h-80 w-full object-cover md:h-[560px]" />
+            <img src={coverSrc} alt={cover.text.slice(0, 120)} className="h-[62dvh] min-h-80 w-full object-cover object-top md:h-[560px]" />
             <span className="scrim absolute inset-0" />
           </Link>
           <div className="rise pointer-events-none absolute inset-x-0 bottom-0 p-6 text-white md:p-10">{intro}</div>

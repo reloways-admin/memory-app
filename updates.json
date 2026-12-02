@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.5.3",
+      "date": "2026-12-02",
+      "notes": {
+        "he": [
+          "תמונת הפתיחה בעמוד הבית נשארת מעוגנת למעלה, כך שהפנים לא נחתכות במסך רחב.",
+          "בדף ההזמנה מופיעה התמונה שנבחרה עבור ההזמנות, מעל השם."
+        ],
+        "de": [
+          "Das Titelbild auf der Startseite bleibt oben ausgerichtet, damit das Gesicht auf breiten Bildschirmen nicht abgeschnitten wird.",
+          "Auf der Einladungsseite steht das für Einladungen gewählte Foto über dem Namen."
+        ],
+        "en": [
+          "The cover photo on the home page stays anchored to the top, so the face isn't cut off on wide screens.",
+          "The invitation page shows the photo chosen for invitations, above the name."
+        ]
+      }
+    },
+    {
       "version": "0.5.2",
       "date": "2026-12-02",
       "notes": {
