@@ -43,9 +43,10 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   // The admins' First steps list carries the "add the first photos" step itself.
   const steps = isAdmin(viewer) && !settings.onboardingDismissed;
 
-  const intro = (
+  // Over the cover photo the name is smaller, so it stays below the face; without a photo it is large.
+  const intro = (onPhoto: boolean) => (
     <>
-      <h1 className="font-display text-6xl leading-[0.95] md:text-8xl">{nameFor(settings, lang)}</h1>
+      <h1 className={`font-display leading-[0.95] ${onPhoto ? "text-4xl md:text-5xl" : "text-6xl md:text-8xl"}`}>{nameFor(settings, lang)}</h1>
       {settings.fullName && <p className="mt-3 text-lg font-medium opacity-80">{settings.fullName}</p>}
       <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium tabular-nums opacity-75">
         {span && <span dir="ltr">{span}</span>}
@@ -65,10 +66,10 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             <img src={coverSrc} alt={cover.text.slice(0, 120)} className="h-[62dvh] min-h-80 w-full object-cover object-top md:h-[560px]" />
             <span className="scrim absolute inset-0" />
           </Link>
-          <div className="rise pointer-events-none absolute inset-x-0 bottom-0 p-6 text-white md:p-10">{intro}</div>
+          <div className="rise pointer-events-none absolute inset-x-0 bottom-0 p-6 text-white md:p-10">{intro(true)}</div>
         </section>
       ) : (
-        <section className="rise px-4 pb-6 pt-12 md:px-0 md:pt-20">{intro}</section>
+        <section className="rise px-4 pb-6 pt-12 md:px-0 md:pt-20">{intro(false)}</section>
       )}
 
       <div className="px-4 md:px-0">
