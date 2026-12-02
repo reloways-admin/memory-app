@@ -6,11 +6,13 @@ import { saveTranscript, transcribeMemory } from "@/app/actions";
 import { transcribeVoice } from "@/app/voice-actions";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
+import { Translatable } from "./Translate";
 
 /**
  * "What is said": a recording's words, written down by the AI (OpenAI) at the press of a button,
  * shown as such, and correctable by whoever may edit it. A waiting voice message (`voice`) can be
- * written down too; its words go with it when it is published.
+ * written down too; its words go with it when it is published. A published one reads in the
+ * reader's language when a translation is kept (components/Translate.tsx), its original a tap away.
  */
 export function Transcript({
   lang,
@@ -20,6 +22,8 @@ export function Transcript({
   canEdit,
   tone = "light",
   onWritten,
+  kept,
+  canTranslate = false,
 }: {
   lang: Lang;
   target: { kind: "memory" | "voice"; id: string };
@@ -29,6 +33,9 @@ export function Transcript({
   canEdit: boolean;
   tone?: "light" | "dark";
   onWritten?: (text: string) => void;
+  /** Kept translations ("memory.transcript:<id>" → text) for the reader's language. */
+  kept?: Record<string, string>;
+  canTranslate?: boolean;
 }) {
   const t = MESSAGES[lang].transcript;
   const router = useRouter();
@@ -64,7 +71,15 @@ export function Transcript({
   return (
     <div className="mt-4">
       <p className={`text-[11px] font-semibold tracking-[0.08em] uppercase ${soft}`}>{t.title}</p>
-      {draft === null ? (
+      {draft === null && target.kind === "memory" ? (
+        <Translatable
+          key={text}
+          lang={lang}
+          canTranslate={canTranslate}
+          kept={kept}
+          parts={[{ kind: "memory.transcript", id: target.id, text, className: "words mt-1.5 text-[15.5px] leading-relaxed italic" }]}
+        />
+      ) : draft === null ? (
         <p dir="auto" className="words mt-1.5 text-[15.5px] leading-relaxed italic">
           „{text}“
         </p>

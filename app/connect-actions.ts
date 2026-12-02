@@ -78,12 +78,24 @@ export async function suggestFromChat(data: unknown): Promise<{ ok: boolean; pla
       }
     }
   }
+  let eventsAdded = 0;
   for (const event of events) {
-    await db.insert(eventInbox).values({ id: newId(), ownerId: viewer.id, fromDay: event.from, toDay: event.to <= event.from ? event.from : event.to, name: event.name, kind: event.kind, place: event.place, why: event.why || null, chatApp, chatName });
+    const toDay = event.to <= event.from ? event.from : event.to;
+    // The same days from the same chat are suggested once, also when the chat is read again.
+    const twice = (
+      await db
+        .select({ id: eventInbox.id })
+        .from(eventInbox)
+        .where(and(eq(eventInbox.ownerId, viewer.id), eq(eventInbox.chatApp, chatApp), chatName ? eq(eventInbox.chatName, chatName) : isNull(eventInbox.chatName), eq(eventInbox.fromDay, event.from), eq(eventInbox.toDay, toDay)))
+        .limit(1)
+    )[0];
+    if (twice) continue;
+    await db.insert(eventInbox).values({ id: newId(), ownerId: viewer.id, fromDay: event.from, toDay, name: event.name, kind: event.kind, place: event.place, why: event.why || null, chatApp, chatName });
+    eventsAdded++;
   }
   const yearlyAdded = await suggestYearlyDays(db, viewer.id, yearly);
   revalidatePath("/", "layout");
-  return { ok: true, places: placed, events: events.length, yearly: yearlyAdded };
+  return { ok: true, places: placed, events: eventsAdded, yearly: yearlyAdded };
 }
 
 export type SpanPhotos = { count: number; thumbs: string[]; authors: { name: string; n: number }[]; firstDay: string | null };
@@ -109,11 +121,18 @@ async function photosIn(db: Db, from: string, to: string): Promise<SpanPhotos> {
   };
 }
 
+/** Each one's photos, twenty at a time: hundreds of questions at once overflow the local database. */
+async function inTurns<T, R>(items: T[], work: (item: T) => Promise<R>, size = 20): Promise<R[]> {
+  const out: R[] = [];
+  for (let start = 0; start < items.length; start += size) out.push(...(await Promise.all(items.slice(start, start + size).map(work))));
+  return out;
+}
+
 export async function myEventInbox() {
   const viewer = await requireMember();
   const db = await getDb();
   const rows = await db.select().from(eventInbox).where(eq(eventInbox.ownerId, viewer.id)).orderBy(asc(eventInbox.fromDay)).limit(500);
-  return Promise.all(rows.map(async (row) => ({ ...row, photos: await photosIn(db, row.fromDay, row.toDay) })));
+  return inTurns(rows, async (row) => ({ ...row, photos: await photosIn(db, row.fromDay, row.toDay) }));
 }
 
 /** Events put to the whole family, from anyone's chats: "were you there? do you have photos?". */
@@ -121,7 +140,7 @@ export async function familyAsks() {
   await requireMember();
   const db = await getDb();
   const rows = await db.select().from(eventInbox).where(eq(eventInbox.asked, true)).orderBy(asc(eventInbox.fromDay)).limit(200);
-  return Promise.all(rows.map(async (row) => ({ id: row.id, fromDay: row.fromDay, toDay: row.toDay, name: row.name, place: row.place, kind: row.kind, photos: await photosIn(db, row.fromDay, row.toDay) })));
+  return inTurns(rows, async (row) => ({ id: row.id, fromDay: row.fromDay, toDay: row.toDay, name: row.name, place: row.place, kind: row.kind, photos: await photosIn(db, row.fromDay, row.toDay) }));
 }
 
 /**

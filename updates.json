@@ -2,6 +2,33 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.5.2",
+      "date": "2026-12-02",
+      "notes": {
+        "he": [
+          "„מקרוב”: זיכרון נפתח כמרחק החמישי של ציר הזמן. חיצים בשני הצדדים, החלקה או המקשים עוברים לזיכרון הקודם או הבא בזמן, ופס תמונות מראה מה סביבו.",
+          "תגובות: אפשר לערוך תגובה שכתבת. רואים את שלוש האחרונות, ואת הקודמות בלחיצה.",
+          "„לשתף” בכל זיכרון שולח את הקישור אליו, וגם מתמונה במסך מלא.",
+          "תמלול של הודעה קולית מופיע בשפה שלך, והמקור בלחיצה.",
+          "קריאת צ׳אט: אין יותר מגבלה של 200 רגעים, מה שנמצא נשמר תוך כדי, וקריאה חדשה ממשיכה מאיפה שהקודמת נעצרה."
+        ],
+        "de": [
+          "„Ganz nah“: eine Erinnerung öffnet sich als fünfter Abstand der Zeitleiste. Pfeile auf beiden Seiten, Wischen oder die Pfeiltasten gehen zur vorigen oder nächsten Erinnerung, ein Fotostreifen zeigt, was drumherum ist.",
+          "Kommentare: den eigenen Kommentar bearbeiten. Die letzten drei sind zu sehen, die früheren mit einem Tipp.",
+          "„Teilen“ an jeder Erinnerung schickt ihren Link, auch beim Foto im Vollbild.",
+          "Die Abschrift einer Sprachnachricht erscheint in deiner Sprache, das Original mit einem Tipp.",
+          "Einen Chat lesen: keine Grenze von 200 Momenten mehr, Gefundenes wird gleich gesichert, und ein neues Lesen geht dort weiter, wo das letzte aufgehört hat."
+        ],
+        "en": [
+          "“Up close”: a memory opens as the timeline's fifth distance. Arrows on both sides, a swipe or the arrow keys go to the memory before or after, and a strip of photos shows what is around it.",
+          "Comments: edit your own. The last three show, earlier ones a tap away.",
+          "“Share” on every memory sends its link, also from a photo full screen.",
+          "A voice message's transcript shows in your language, with the original a tap away.",
+          "Reading a chat: no more limit of 200 moments, what is found is saved as it goes, and a new reading goes on where the last one stopped."
+        ]
+      }
+    },
+    {
       "version": "0.5.1",
       "date": "2026-12-02",
       "notes": {

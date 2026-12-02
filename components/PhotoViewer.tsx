@@ -14,6 +14,9 @@ export type ViewerLabels = {
   download: string;
   /** Saving to the phone's photos goes through its share sheet ("Save to Photos or share"). */
   save: string;
+  /** Sharing the memory's own address ("Share a link"), and what shows once it is copied. */
+  shareLink?: string;
+  copied?: string;
 };
 
 /**
@@ -123,6 +126,28 @@ function PhotoViewer({
   const [zoom, setZoom] = useState<"min" | "mid" | "max">("min");
   const [menu, setMenu] = useState(false);
   const [file, setFile] = useState<File | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  /** The memory's own address (app/m/[id]): the phone's share sheet, or copied where there is none. */
+  async function shareLink() {
+    setMenu(false);
+    const url = window.location.href.split("#")[0];
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ url });
+      } catch {
+        // Closed without choosing: nothing to do.
+      }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // No clipboard here: the address bar still holds the link.
+    }
+  }
 
   /** Show the photo where `view` says; smoothly for a button or a double tap, at once under a finger. */
   const apply = useCallback((smooth: boolean) => {
@@ -181,8 +206,11 @@ function PhotoViewer({
 
   // × and pulling down go back in the browser's history, so the phone's back closes it the same way.
   const close = useCallback(() => {
-    if (pushed.current) window.history.back();
-    else onClose();
+    // Once only: a second Esc before the browser has gone back closes it here, not the page behind it.
+    if (pushed.current) {
+      pushed.current = false;
+      window.history.back();
+    } else onClose();
   }, [onClose]);
 
   // Open: a history step of its own (the same address), the page held still, the focus on ×.
@@ -468,7 +496,20 @@ function PhotoViewer({
                   {labels.save}
                 </button>
               )}
+              {labels.shareLink && (
+                <button type="button" role="menuitem" onClick={shareLink} className="flex w-full items-center gap-3 px-4 py-3 text-start text-[15px] hover:bg-white/10 focus-visible:bg-white/10">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+                  </svg>
+                  {labels.shareLink}
+                </button>
+              )}
             </div>
+          )}
+          {copied && labels.copied && (
+            <span role="status" className="absolute end-0 top-full mt-2 whitespace-nowrap rounded-full bg-neutral-900/90 px-3.5 py-2 text-sm text-white ring-1 ring-white/10">
+              {labels.copied}
+            </span>
           )}
         </div>
       </div>

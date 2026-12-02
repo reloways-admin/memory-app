@@ -1,6 +1,6 @@
 "use server";
 
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireMember } from "@/lib/auth";
@@ -71,6 +71,31 @@ export async function readChatPart(
   }
 }
 
+/**
+ * How far this chat has been read for moments: the time of the last message in any of its moments,
+ * waiting in this member's "To review" or already on the timeline. A later reading can go on from
+ * there (lib/chat-reading.ts). Null when none of its moments is here yet.
+ */
+export async function chatReadUntil(chatApp: unknown, chatName: unknown): Promise<string | null> {
+  const viewer = await requireMember();
+  const parsed = z.object({ chatApp: z.enum(["whatsapp", "telegram"]), chatName: z.string().trim().max(80).nullable() }).safeParse({ chatApp, chatName });
+  if (!parsed.success) return null;
+  const { chatApp: app, chatName: name } = parsed.data;
+  const db = await getDb();
+  // The thread is in the order of the chat: its last message ends the moment.
+  const lastAt = (thread: typeof momentInbox.thread | typeof memories.thread) => sql<string | null>`max(${thread} -> -1 ->> 'at')`;
+  const [waiting] = await db
+    .select({ at: lastAt(momentInbox.thread) })
+    .from(momentInbox)
+    .where(and(eq(momentInbox.ownerId, viewer.id), eq(momentInbox.chatApp, app), name ? eq(momentInbox.chatName, name) : isNull(momentInbox.chatName)));
+  const [kept] = await db
+    .select({ at: lastAt(memories.thread) })
+    .from(memories)
+    .where(and(eq(memories.kind, "chat"), eq(memories.chatApp, app), name ? eq(memories.chatName, name) : isNull(memories.chatName)));
+  const times = [waiting?.at, kept?.at].filter((at): at is string => typeof at === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(at));
+  return times.length ? times.sort().at(-1)! : null;
+}
+
 /** An id for a moment about to be saved (its files go to m/<id>/…). */
 export async function prepareMoments(n: unknown): Promise<string[]> {
   await requireMember();
@@ -94,7 +119,7 @@ const incoming = z.object({
   title: z.string().trim().max(200),
   why: z.string().trim().max(300).nullable(),
   care: z.boolean(),
-  thread: z.array(threadItem).min(1).max(80),
+  thread: z.array(threadItem).min(1).max(200),
 });
 
 /** Only files of this moment's own folder, of the right kinds (a photo already here is checked against its memory). */

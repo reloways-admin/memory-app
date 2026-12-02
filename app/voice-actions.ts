@@ -179,7 +179,7 @@ export async function publishVoices(ids: unknown, titles: unknown = {}): Promise
     });
     await db.delete(voiceInbox).where(eq(voiceInbox.id, row.id));
   }
-  translateLater(rows.filter((row) => row.words.trim()).flatMap((row) => memoryRefs(row.id)), viewer.id);
+  translateLater(rows.filter((row) => row.words.trim() || row.transcript?.trim()).flatMap((row) => memoryRefs(row.id)), viewer.id);
   revalidatePath("/", "layout");
   return { ok: true, count: rows.length };
 }

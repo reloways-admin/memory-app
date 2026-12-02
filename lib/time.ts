@@ -8,6 +8,7 @@ import type { Lang } from "@/lib/dates";
 import { isLang } from "@/lib/i18n/messages";
 import { getSettings, loadCards } from "@/lib/memories";
 import { maybeTranslated, mediaUrl } from "@/lib/page";
+import { keptTranslations } from "@/lib/translate-run";
 import { googleMapsUrl } from "@/lib/maps";
 import { spotLabel } from "@/lib/geo-shape";
 import { parseVideoUrl } from "@/lib/video";
@@ -42,6 +43,13 @@ export async function timeItems(db: Db, lang: Lang): Promise<{ items: TimeItem[]
       .orderBy(asc(hearts.createdAt)),
     db.select({ day: eventTitles.day, title: eventTitles.title, names: eventTitles.names, kind: eventTitles.kind, source: eventTitles.source, until: eventTitles.until }).from(eventTitles),
   ]);
+  // What is said in recordings, in the reader's language where kept (the missing ones are made after the page).
+  const spoken = await keptTranslations(
+    db,
+    cards.filter((card) => card.transcript?.trim()).map((card) => ({ kind: "memory.transcript" as const, id: card.id })),
+    lang,
+    null,
+  );
   const heartsOf = new Map<string, { id: string; name: string }[]>();
   for (const row of heartRows) heartsOf.set(row.memoryId, [...(heartsOf.get(row.memoryId) ?? []), { id: row.id, name: row.name }]);
 
@@ -70,6 +78,7 @@ export async function timeItems(db: Db, lang: Lang): Promise<{ items: TimeItem[]
       ownVoice: card.ownVoice,
       chat: card.chatApp ? { app: card.chatApp, name: card.chatName, speaker: card.speaker } : null,
       transcript: card.transcript,
+      transcriptTr: spoken[`memory.transcript:${card.id}`] && spoken[`memory.transcript:${card.id}`] !== card.transcript ? spoken[`memory.transcript:${card.id}`] : null,
       thread: threadWithUrls(card.thread),
       ratio: card.width && card.height ? card.width / card.height : card.kind === "video" ? 16 / 9 : 1,
       people: card.people,

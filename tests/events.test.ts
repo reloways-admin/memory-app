@@ -30,6 +30,7 @@ function photo(id: string, date: string, extra: Partial<TimeItem> = {}): TimeIte
     ownVoice: false,
     chat: null,
     transcript: null,
+    transcriptTr: null,
     thread: null,
     ratio: 1,
     people: [],

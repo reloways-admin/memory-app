@@ -114,15 +114,15 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         {recent.length > 0 && total > 4 && (
           <section className="mt-12">
             <h2 className="mb-4 text-xl font-semibold tracking-tight">{t.home.recent}</h2>
-            {/* Each opens over the timeline below (#m=<id>, components/TimeCanvas.tsx). */}
+            {/* Each opens Up close (app/m/[id], components/UpClose.tsx). */}
             <div className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
               {recent.map((card) => {
                 const src =
                   card.kind === "photo" || card.videoPath ? mediaUrl(card.thumbPath) : card.kind === "video" ? (parseVideoUrl(card.videoUrl)?.thumbUrl ?? null) : null;
                 return (
-                  <a
+                  <Link
                     key={card.id}
-                    href={`#m=${card.id}`}
+                    href={`/m/${card.id}`}
                     aria-label={card.title ?? card.text.slice(0, 80)}
                     className="zoom relative block aspect-square w-24 shrink-0 snap-start overflow-hidden rounded-[12px] bg-print md:w-28"
                   >
@@ -137,7 +137,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                         </span>
                       </span>
                     )}
-                  </a>
+                  </Link>
                 );
               })}
             </div>

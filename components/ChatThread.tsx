@@ -63,7 +63,7 @@ export function ChatThread({
                     </a>
                   )}
                   {item.audio && (
-                    <div className={`${small ? "w-56" : "w-64 sm:w-72"} max-w-full py-0.5`}>
+                    <div data-noswipe className={`${small ? "w-56" : "w-64 sm:w-72"} max-w-full py-0.5`}>
                       <AudioPlayer src={item.audio.path} peaks={item.audio.peaks} duration={item.audio.duration} own={item.own} soft={item.own} size="sm" labels={labels} />
                       {item.audio.transcript && (
                         <p dir="auto" className="mt-1.5 text-[13px] leading-snug italic text-ink/80">

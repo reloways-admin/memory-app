@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
+import { ANCHOR_KEY, OPENING_KEY } from "@/components/UpClose";
 import { flushSync } from "react-dom";
 import { nameEvent } from "@/app/actions";
 import { formatDate, formatDayRange, monthName, type Lang } from "@/lib/dates";
@@ -66,7 +68,7 @@ type Row =
   | { kind: "gap"; from: number; to: number }
   | { kind: "undated"; items: TimeItem[] };
 type Anchor = { key: string; y: number };
-type TransitionDoc = Document & { startViewTransition?: (update: () => void) => { finished: Promise<void> } };
+type TransitionDoc = Document & { startViewTransition?: (update: () => void | Promise<void>) => { finished: Promise<void> } };
 
 /** How many squares in a row, per distance (phone, then wider screens). */
 const GRID: Record<TimeLevel, string> = {
@@ -280,7 +282,6 @@ export function TimeCanvas({
   const [level, setLevel] = useState<TimeLevel>(initialLevel);
   const [named, setNamed] = useState<Set<string>>(NONE);
   const [open, setOpen] = useState<number | null>(null);
-  const [moved, setMoved] = useState(false);
   const [where, setWhere] = useState<{ label: string; year: number; pill: boolean } | null>(null);
   const [active, setActive] = useState(false);
   const [drag, setDrag] = useState<{ year: number; top: number } | null>(null);
@@ -297,15 +298,63 @@ export function TimeCanvas({
     openRef.current = open;
   }, [open]);
 
-  // A link with #m=<id> (from "Recently added", or back from a memory's page) opens that memory.
+  const router = useRouter();
+
+  // An older link with #m=<id> opens that memory Up close (a demo copy, which has no page, over the timeline).
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       const id = idInAddress();
       const index = id ? indexOf.get(id) : undefined;
-      if (index !== undefined) setOpen(index);
+      if (index === undefined) return;
+      if (ordered[index].sim) setOpen(index);
+      else router.replace(`/m/${ordered[index].memoryId}`);
     });
     return () => cancelAnimationFrame(frame);
-  }, [indexOf]);
+  }, [indexOf, ordered, router]);
+
+  // Back from "Up close" (components/UpClose.tsx): at the distance asked for, the memory in the
+  // middle of the screen, its photo shrinking back into its tile.
+  useLayoutEffect(() => {
+    let raw: string | null = null;
+    try {
+      raw = window.sessionStorage.getItem(ANCHOR_KEY);
+      window.sessionStorage.removeItem(ANCHOR_KEY);
+    } catch {
+      raw = null;
+    }
+    const done = window.__timelineShown;
+    window.__timelineShown = undefined;
+    const anchor = raw ? (JSON.parse(raw) as { id: string; level?: number; at?: number }) : null;
+    if (!anchor || Date.now() - (anchor.at ?? 0) > 30 * 60 * 1000) {
+      done?.();
+      return;
+    }
+    const want = Math.min(3, Math.max(0, anchor.level ?? levelRef.current)) as TimeLevel;
+    if (want !== levelRef.current) {
+      levelRef.current = want;
+      flushSync(() => setLevel(want));
+      document.cookie = `${ZOOM_COOKIE}=${want}; path=/; max-age=31536000; samesite=lax`;
+    }
+    const tile = document.querySelector<HTMLElement>(`[data-tid="${CSS.escape(anchor.id)}"]`);
+    const item = ordered.find((entry) => entry.id === anchor.id || entry.memoryId === anchor.id);
+    const target = tile ?? (item?.year != null ? document.querySelector<HTMLElement>(`[data-anchor="y-${item.year}"]`) : null);
+    // In the middle of the screen; again just after, as the router may still set the scroll itself.
+    const centre = () => {
+      if (!target) return;
+      const rect = target.getBoundingClientRect();
+      window.scrollBy(0, rect.top - window.innerHeight / 2 + Math.min(rect.height, window.innerHeight * 0.6) / 2);
+    };
+    centre();
+    requestAnimationFrame(centre);
+    window.setTimeout(centre, 120);
+    const media = tile ? (tile.querySelector<HTMLElement>("[data-media]") ?? tile) : null;
+    if (media && done) {
+      media.style.viewTransitionName = "open-media";
+      window.setTimeout(() => (media.style.viewTransitionName = ""), 900);
+    }
+    done?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /** Move to another distance, keeping the anchor where it was, the tiles gliding there. */
   const zoomTo = useCallback((next: number, anchor: Anchor | null) => {
@@ -479,14 +528,49 @@ export function TimeCanvas({
     };
   }, [level, rows]);
 
-  /** Open a memory over the canvas; the tapped photo grows into place. */
+  /**
+   * Open a memory "Up close" (app/m/[id], components/UpClose.tsx): the closest distance, in place, the
+   * tapped photo growing into it. A demo copy (which has no page) opens over the canvas instead.
+   */
   const openItem = useCallback(
     (id: string, from: HTMLElement | null) => {
       const index = indexOf.get(id);
       if (index === undefined) return;
+      const item = ordered[index];
+      if (!item.sim) {
+        try {
+          window.sessionStorage.setItem(ANCHOR_KEY, JSON.stringify({ id: item.memoryId, level: levelRef.current, at: Date.now() }));
+          window.sessionStorage.setItem(OPENING_KEY, "1");
+        } catch {
+          // Without session storage the way back starts at the top.
+        }
+        const href = `/m/${item.memoryId}`;
+        document.documentElement.dataset.vt = "1";
+        const media = from?.querySelector<HTMLElement>("[data-media]") ?? from;
+        const doc = document as TransitionDoc;
+        if (!media || !doc.startViewTransition || reducedMotion()) {
+          router.push(href);
+          return;
+        }
+        media.style.viewTransitionName = "open-media";
+        doc
+          .startViewTransition(
+            () =>
+              new Promise<void>((resolve) => {
+                window.__upCloseShown = () => {
+                  media.style.viewTransitionName = "";
+                  resolve();
+                };
+                router.push(href);
+                window.setTimeout(resolve, 1600);
+              }),
+          )
+          .finished.catch(() => {})
+          .finally(() => (media.style.viewTransitionName = ""));
+        return;
+      }
       window.history.pushState(null, "", urlWith(id));
       pushed.current = true;
-      setMoved(false);
       const media = from?.querySelector<HTMLElement>("[data-media]") ?? from;
       const doc = document as TransitionDoc;
       const show = () => {
@@ -500,8 +584,25 @@ export function TimeCanvas({
       media.style.viewTransitionName = "open-media";
       doc.startViewTransition(show);
     },
-    [indexOf],
+    [indexOf, ordered, router],
   );
+
+  /** Closer: one distance in; from Moments, the memory in the middle of the screen opens Up close. */
+  const closer = useCallback(() => {
+    if (levelRef.current < 3) return zoomTo(levelRef.current + 1, null);
+    let best: HTMLElement | null = null;
+    let bestDistance = Infinity;
+    for (const el of document.querySelectorAll<HTMLElement>("[data-tid]")) {
+      const rect = el.getBoundingClientRect();
+      if (rect.bottom < 0 || rect.top > window.innerHeight) continue;
+      const distance = Math.hypot(rect.left + rect.width / 2 - window.innerWidth / 2, rect.top + rect.height / 2 - window.innerHeight / 2);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = el;
+      }
+    }
+    if (best?.dataset.tid) openItem(best.dataset.tid, best);
+  }, [zoomTo, openItem]);
 
   /** Close it, the photo going back to its place in the canvas (scrolled into view if needed). */
   const closeVisual = useCallback(() => {
@@ -546,7 +647,6 @@ export function TimeCanvas({
       const next = index + dir;
       if (next < 0 || next >= ordered.length) return;
       window.history.replaceState(window.history.state, "", urlWith(ordered[next].id));
-      setMoved(true);
       setOpen(next);
     },
     [ordered],
@@ -560,7 +660,6 @@ export function TimeCanvas({
       if (index === undefined) closeVisual();
       else {
         pushed.current = true;
-        setMoved(openRef.current !== null);
         setOpen(index);
       }
     };
@@ -580,12 +679,12 @@ export function TimeCanvas({
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "+" || e.key === "=") zoomTo(levelRef.current + 1, null);
+      if (e.key === "+" || e.key === "=") closer();
       else if (e.key === "-" || e.key === "_") zoomTo(levelRef.current - 1, null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [close, move, rtl, zoomTo]);
+  }, [close, closer, move, rtl, zoomTo]);
 
   // Nothing scrolls behind an open memory.
   useEffect(() => {
@@ -802,9 +901,8 @@ export function TimeCanvas({
           <button
             type="button"
             aria-label={t.time.zoomIn}
-            disabled={level === 3}
             tabIndex={showTools ? 0 : -1}
-            onClick={() => zoomTo(level + 1, null)}
+            onClick={closer}
             className="grid h-9 w-9 place-items-center rounded-full text-lg font-medium text-ink hover:bg-raised disabled:opacity-30"
           >
             +
@@ -821,7 +919,8 @@ export function TimeCanvas({
           lang={lang}
           t={t}
           rtl={rtl}
-          fade={moved}
+          prev={open! > 0 ? ordered[open! - 1] : null}
+          next={open! < ordered.length - 1 ? ordered[open! + 1] : null}
           viewer={viewer}
           onClose={close}
           onMove={move}
@@ -1334,6 +1433,48 @@ function Tile({
   );
 }
 
+/** The memory before or after the open one, just outside the screen, so a swipe shows it coming in. */
+function Peek({ item, side }: { item: TimeItem; side: 1 | -1 }) {
+  const picture = item.kind === "photo" || item.kind === "video" ? item.full : null;
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 flex items-center justify-center"
+      style={{ transform: `translateX(calc(${side * 100}% + ${side * 24}px))` }}
+    >
+      {picture ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={picture} alt="" draggable={false} style={{ aspectRatio: String(item.ratio) }} className="max-h-full max-w-full rounded-[14px] object-contain" />
+      ) : (
+        <div className="w-full max-w-xl rounded-[22px] bg-glow-soft p-7 text-ink">
+          <QuoteIcon size={24} className="mb-4 text-glow" />
+          {item.title && <p dir="auto" className="mb-3 text-2xl font-semibold leading-snug tracking-tight">{item.title}</p>}
+          {item.text && <p dir="auto" className="words line-clamp-6 text-lg leading-relaxed">{item.text}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** What is said in a recording: in the reader's language when a translation is kept, its original a tap away. */
+function Spoken({ original, translated, lang, t }: { original: string; translated: string | null; lang: Lang; t: Messages }) {
+  const [showOriginal, setShowOriginal] = useState(false);
+  const text = translated && !showOriginal ? translated : original;
+  return (
+    <div className="mt-4">
+      <p className="text-[11px] font-semibold tracking-[0.08em] text-soft uppercase">{t.transcript.title}</p>
+      <p dir="auto" lang={text === translated ? lang : undefined} className="words mt-1.5 text-[15px] leading-relaxed italic">
+        „{text}“
+      </p>
+      {translated && (
+        <button type="button" onClick={() => setShowOriginal((was) => !was)} className="mt-1 text-xs font-medium text-soft underline-offset-2 hover:text-ink hover:underline">
+          {showOriginal ? t.translate.button : t.translate.original}
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** One memory over the canvas: the photo (or the words) large, and everything known about it. */
 function Sheet({
   item,
@@ -1343,7 +1484,8 @@ function Sheet({
   lang,
   t,
   rtl,
-  fade,
+  prev,
+  next,
   viewer,
   onClose,
   onMove,
@@ -1355,12 +1497,76 @@ function Sheet({
   lang: Lang;
   t: Messages;
   rtl: boolean;
-  fade: boolean;
+  /** The memories before and after it in time, shown beside it while a finger moves it. */
+  prev: TimeItem | null;
+  next: TimeItem | null;
   viewer: { id: string; name: string };
   onClose: () => void;
   onMove: (dir: 1 | -1) => void;
 }) {
-  const start = useRef<{ x: number; y: number } | null>(null);
+  // Moving between memories as in a phone's photos: the memory follows the finger, the next one
+  // comes in beside it, and on letting go it settles (or springs back), without a fade.
+  const slideRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number; t: number; id: number; on: boolean; dx: number } | null>(null);
+  const sliding = useRef(false);
+  const GAP = 24;
+  const shift = (px: number, ms = 0) => {
+    const el = slideRef.current;
+    if (!el) return;
+    el.style.transition = ms ? `transform ${ms}ms cubic-bezier(.2,.8,.2,1)` : "none";
+    el.style.transform = px ? `translate3d(${px}px,0,0)` : "";
+  };
+  // A new memory stands in the middle at once, before it is painted: no jump.
+  useLayoutEffect(() => {
+    shift(0);
+    sliding.current = false;
+  }, [item.id]);
+  const beside = (dir: 1 | -1) => (dir === 1 ? next : prev);
+  // Later in time lies to the right (in Hebrew, to the left): it comes in from that side.
+  const physical = (dir: 1 | -1) => ((dir === 1) !== rtl ? -1 : 1);
+  const settle = (dir: 1 | -1, ms: number) => {
+    const width = slideRef.current?.offsetWidth ?? 0;
+    if (!beside(dir) || sliding.current) return;
+    if (!width || reducedMotion()) return onMove(dir);
+    sliding.current = true;
+    shift(physical(dir) * (width + GAP), ms);
+    window.setTimeout(() => onMove(dir), ms);
+  };
+  const slide = (dir: 1 | -1) => settle(dir, 300);
+  const swipeStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.pointerType === "mouse" && e.button !== 0) || sliding.current) return;
+    drag.current = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, on: false, dx: 0 };
+  };
+  const swipeMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d || e.pointerId !== d.id) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (!d.on) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) return void (drag.current = null);
+      if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+      d.on = true;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Not a pointer the browser still tracks: it moves without holding it.
+      }
+    }
+    const dir: 1 | -1 = dx < 0 !== rtl ? 1 : -1;
+    // At the first or last memory it gives a little, and springs back.
+    d.dx = beside(dir) ? dx : dx * 0.3;
+    shift(d.dx);
+  };
+  const swipeEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d || !d.on || e.pointerId !== d.id) return;
+    const width = slideRef.current?.offsetWidth ?? 1;
+    const speed = Math.abs(d.dx) / Math.max(1, performance.now() - d.t);
+    const dir: 1 | -1 = d.dx < 0 !== rtl ? 1 : -1;
+    if (beside(dir) && (Math.abs(d.dx) > width * 0.2 || speed > 0.45)) settle(dir, 240);
+    else shift(0, 240);
+  };
   const date = formatDate(item, lang);
   const story = item.kind === "story";
   const person = useContext(PersonName);
@@ -1384,19 +1590,20 @@ function Sheet({
       className={`fixed inset-0 z-50 flex flex-col bg-[#0b0b0c] md:flex-row ${visual ? "overflow-y-auto overscroll-contain md:overflow-hidden" : ""}`}
     >
       <div
-        className={`relative flex items-center justify-center px-3 pb-3 pt-16 md:h-auto md:min-h-0 md:flex-1 md:px-16 md:py-10 ${visual ? "h-[calc(100dvh-7rem)] shrink-0" : "min-h-0 flex-1"}`}
+        className={`relative flex items-center justify-center overflow-hidden px-3 pb-3 pt-16 md:h-auto md:min-h-0 md:flex-1 md:px-16 md:py-10 ${visual ? "h-[calc(100dvh-7rem)] shrink-0" : "min-h-0 flex-1"}`}
         style={{ touchAction: "pan-y" }}
-        onPointerDown={(e) => (start.current = { x: e.clientX, y: e.clientY })}
-        onPointerUp={(e) => {
-          const s = start.current;
-          start.current = null;
-          if (!s) return;
-          const dx = e.clientX - s.x;
-          if (Math.abs(dx) > 50 && Math.abs(e.clientY - s.y) < 80) onMove(dx < 0 !== rtl ? 1 : -1);
-        }}
+        onDragStart={(e) => e.preventDefault()}
+        onPointerDown={swipeStart}
+        onPointerMove={swipeMove}
+        onPointerUp={swipeEnd}
+        onPointerCancel={swipeEnd}
       >
+        {/* The memory and, just outside the screen, the ones before and after it: a finger moves them together. */}
+        <div ref={slideRef} className="relative flex h-full w-full items-center justify-center">
+        {prev && <Peek item={prev} side={rtl ? 1 : -1} />}
+        {next && <Peek item={next} side={rtl ? -1 : 1} />}
         {story ? (
-          <div key={item.id} style={{ viewTransitionName: "open-media" }} className={`max-h-full w-full max-w-xl overflow-y-auto rounded-[22px] bg-glow-soft p-7 text-ink md:p-10 ${fade ? "time-fade" : ""}`}>
+          <div key={item.id} style={{ viewTransitionName: "open-media" }} className={`max-h-full w-full max-w-xl overflow-y-auto rounded-[22px] bg-glow-soft p-7 text-ink md:p-10`}>
             <QuoteIcon size={24} className="mb-4 text-glow" />
             {item.title && <h2 dir="auto" className="mb-3 text-2xl font-semibold leading-snug tracking-tight">{item.title}</h2>}
             <p dir="auto" className="words text-lg leading-relaxed">{item.text}</p>
@@ -1407,7 +1614,7 @@ function Sheet({
             style={{ viewTransitionName: "open-media" }}
             onPointerDown={(e) => e.stopPropagation()}
             onPointerUp={(e) => e.stopPropagation()}
-            className={`max-h-full w-full max-w-xl overflow-y-auto rounded-[22px] bg-card p-4 text-ink md:p-6 ${fade ? "time-fade" : ""}`}
+            className={`max-h-full w-full max-w-xl overflow-y-auto rounded-[22px] bg-card p-4 text-ink md:p-6`}
           >
             <ChatThread lang={lang} thread={item.thread} />
           </div>
@@ -1418,7 +1625,7 @@ function Sheet({
             style={{ viewTransitionName: "open-media" }}
             onPointerDown={(e) => e.stopPropagation()}
             onPointerUp={(e) => e.stopPropagation()}
-            className={`w-full max-w-xl rounded-[22px] bg-white/[0.07] p-6 text-white ring-1 ring-white/10 md:p-8 ${fade ? "time-fade" : ""}`}
+            className={`w-full max-w-xl rounded-[22px] bg-white/[0.07] p-6 text-white ring-1 ring-white/10 md:p-8`}
           >
             {item.ownVoice && (
               <div className="mb-6">
@@ -1431,7 +1638,7 @@ function Sheet({
             <AudioPlayer src={item.audio} peaks={item.peaks} duration={item.duration} own={item.ownVoice} size="lg" tone="dark" soft={item.ownVoice} labels={audioLabels(t)} />
           </div>
         ) : item.video ? (
-          <div key={item.id} className={`relative flex h-full w-full items-center justify-center ${fade ? "time-fade" : ""}`}>
+          <div key={item.id} className={`relative flex h-full w-full items-center justify-center`}>
             <video
               controls
               playsInline
@@ -1443,7 +1650,7 @@ function Sheet({
             />
           </div>
         ) : item.full ? (
-          <div key={item.id} className={`relative flex h-full w-full items-center justify-center ${fade ? "time-fade" : ""}`}>
+          <div key={item.id} className={`relative flex h-full w-full items-center justify-center`}>
             {item.kind === "photo" ? (
               // A tap shows it full screen, to zoom and download (components/PhotoViewer.tsx).
               <OpenablePhoto
@@ -1493,6 +1700,7 @@ function Sheet({
             <PlayIcon size={28} />
           </Link>
         )}
+        </div>
 
         <button
           ref={closeRef}
@@ -1509,7 +1717,7 @@ function Sheet({
         </span>
         <button
           type="button"
-          onClick={() => onMove(-1)}
+          onClick={() => slide(-1)}
           disabled={index === 0}
           aria-label={t.time.prev}
           className="absolute start-4 top-1/2 hidden h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20 disabled:opacity-0 md:grid"
@@ -1518,7 +1726,7 @@ function Sheet({
         </button>
         <button
           type="button"
-          onClick={() => onMove(1)}
+          onClick={() => slide(1)}
           disabled={index === total - 1}
           aria-label={t.time.next}
           className="absolute end-4 top-1/2 hidden h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20 disabled:opacity-0 md:grid"
@@ -1540,12 +1748,7 @@ function Sheet({
         )}
         {!story && item.title && <h2 dir="auto" className="mt-1.5 text-2xl font-semibold leading-snug tracking-tight">{item.title}</h2>}
         {!story && item.text && <p dir="auto" className="words mt-3 text-[15.5px] leading-relaxed text-ink/90">{item.text}</p>}
-        {item.transcript && (
-          <div className="mt-4">
-            <p className="text-[11px] font-semibold tracking-[0.08em] text-soft uppercase">{t.transcript.title}</p>
-            <p dir="auto" className="words mt-1.5 text-[15px] leading-relaxed italic">„{item.transcript}“</p>
-          </div>
-        )}
+        {item.transcript && <Spoken key={item.id} original={item.transcript} translated={item.transcriptTr} lang={lang} t={t} />}
         {item.people.length > 0 && (
           <div className="mt-5 flex flex-wrap gap-1.5">
             {item.people.map((person) => (

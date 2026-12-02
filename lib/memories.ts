@@ -253,6 +253,72 @@ export async function neighbours(db: Db, id: string): Promise<{ prev: string | n
   return { prev: rows[index - 1]?.id ?? null, next: rows[index + 1]?.id ?? null };
 }
 
+/** A memory beside another one in time, as much as "Up close" needs to show it (paths, not addresses). */
+export type AroundRow = {
+  id: string;
+  kind: string;
+  title: string | null;
+  text: string;
+  precision: "day" | "month" | "year" | "none";
+  approx: boolean;
+  year: number | null;
+  month: number | null;
+  day: number | null;
+  thumbPath: string | null;
+  fullPath: string | null;
+  width: number | null;
+  height: number | null;
+};
+
+/** Where a memory stands in time: enough to order it and to count its day (lib/up-close.ts). */
+export type TimeRow = { id: string; precision: "day" | "month" | "year" | "none"; year: number | null; month: number | null; day: number | null };
+
+/**
+ * The memories around one, in the timeline's order (lib/up-close.ts): dated ones by their time,
+ * the undated ones after them, as on the timeline. The whole order is read light (ids and dates);
+ * only the few shown around it (`span` on each side) come with their words and pictures.
+ */
+export async function aroundMemory(
+  db: Db,
+  id: string,
+  span = 4,
+): Promise<{ rows: TimeRow[]; at: number; shown: AroundRow[]; years: { first: number | null; last: number | null } } | null> {
+  const target = await db.select({ year: memories.year }).from(memories).where(eq(memories.id, id)).limit(1);
+  if (!target[0]) return null;
+  const dated = target[0].year !== null;
+  const [rows, years] = await Promise.all([
+    db
+      .select({ id: memories.id, precision: memories.precision, year: memories.year, month: memories.month, day: memories.day })
+      .from(memories)
+      .where(dated ? isNotNull(memories.year) : isNull(memories.year))
+      .orderBy(...(dated ? TIME_ORDER : [sql`${memories.takenAt} asc nulls first`, asc(memories.id)])),
+    db.select({ first: sql<number | null>`min(${memories.year})`, last: sql<number | null>`max(${memories.year})` }).from(memories),
+  ]);
+  const at = rows.findIndex((row) => row.id === id);
+  if (at < 0) return null;
+  const ids = rows.slice(Math.max(0, at - span * 2), at + span * 2 + 1).map((row) => row.id);
+  const details = await db
+    .select({
+      id: memories.id,
+      kind: memories.kind,
+      title: memories.title,
+      text: sql<string>`left(${memories.text}, 240)`,
+      precision: memories.precision,
+      approx: memories.approx,
+      year: memories.year,
+      month: memories.month,
+      day: memories.day,
+      thumbPath: memories.thumbPath,
+      fullPath: memories.fullPath,
+      width: memories.width,
+      height: memories.height,
+    })
+    .from(memories)
+    .where(inArray(memories.id, ids));
+  const byId = new Map(details.map((row) => [row.id, row]));
+  return { rows, at, shown: ids.flatMap((one) => byId.get(one) ?? []), years: years[0] ?? { first: null, last: null } };
+}
+
 export type PersonRow = {
   id: string;
   name: string;
@@ -389,6 +455,7 @@ export async function memoryComments(db: Db, memoryId: string) {
       id: comments.id,
       text: comments.text,
       createdAt: comments.createdAt,
+      editedAt: comments.editedAt,
       memberId: comments.memberId,
       memberName: members.name,
       memberPhoto: members.photo,

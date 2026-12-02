@@ -428,6 +428,8 @@ export async function transcribeMemory(id: string): Promise<{ ok: true; text: st
     const { transcribe } = await import("@/lib/ai/transcribe");
     const text = await transcribe(db, row.audioPath, viewer.id);
     await db.update(memories).set({ transcript: text, updatedAt: new Date() }).where(eq(memories.id, id));
+    // Readable in every language, as the family's own words are (lib/translate-run.ts).
+    translateLater([{ kind: "memory.transcript", id }], viewer.id);
     refresh();
     return { ok: true, text };
   } catch (error) {
@@ -443,6 +445,7 @@ export async function saveTranscript(id: string, text: unknown): Promise<{ ok: b
   const db = await getDb();
   if (!(await editableMemory(db, viewer, id))) return { ok: false };
   await db.update(memories).set({ transcript: parsed.data.trim() || null, updatedAt: new Date() }).where(eq(memories.id, id));
+  translateLater([{ kind: "memory.transcript", id }], viewer.id);
   refresh();
   return { ok: true };
 }
@@ -668,6 +671,21 @@ export async function deleteComment(id: string): Promise<void> {
   if (!rows[0] || (rows[0].memberId !== viewer.id && !isAdmin(viewer))) return;
   await db.delete(comments).where(eq(comments.id, id));
   refresh();
+}
+
+/** Its writer changes a comment: it then says "edited", and its translations are made again. */
+export async function editComment(id: string, body: string): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  const value = body.trim().slice(0, 4000);
+  if (!value) return { ok: false };
+  const db = await getDb();
+  const rows = await db.select({ memberId: comments.memberId, text: comments.text }).from(comments).where(eq(comments.id, id)).limit(1);
+  if (!rows[0] || rows[0].memberId !== viewer.id) return { ok: false };
+  if (rows[0].text === value) return { ok: true };
+  await db.update(comments).set({ text: value, editedAt: new Date() }).where(eq(comments.id, id));
+  translateLater([{ kind: "comment", id }], viewer.id);
+  refresh();
+  return { ok: true };
 }
 
 export async function toggleHeart(memoryId: string): Promise<{ hearted: boolean }> {
@@ -1236,7 +1254,7 @@ export async function removeMyPhoto(): Promise<{ ok: boolean }> {
 // Translation: made once per text and language, kept for everyone.
 
 const refSchema = z.object({
-  kind: z.enum(["memory.title", "memory.text", "comment", "note", "person.relation", "person.about", "place.about"]),
+  kind: z.enum(["memory.title", "memory.text", "memory.transcript", "comment", "note", "person.relation", "person.about", "place.about"]),
   id: z.string().regex(/^[a-z0-9]{8,20}$/),
 });
 

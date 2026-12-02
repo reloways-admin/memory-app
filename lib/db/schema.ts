@@ -526,6 +526,8 @@ export const comments = pgTable(
     memberId: text("member_id").references(() => members.id, { onDelete: "set null" }),
     text: text("text").notNull(),
     createdAt: createdAt(),
+    /** When its writer last changed it ("edited" shows beside it). */
+    editedAt: timestamp("edited_at", { withTimezone: true }),
   },
   (t) => [index("comments_memory").on(t.memoryId)],
 );
@@ -590,7 +592,7 @@ export const accessRequests = pgTable(
 export const translations = pgTable(
   "translations",
   {
-    kind: text("kind", { enum: ["memory.title", "memory.text", "comment", "note", "person.relation", "person.about", "place.about"] }).notNull(),
+    kind: text("kind", { enum: ["memory.title", "memory.text", "memory.transcript", "comment", "note", "person.relation", "person.about", "place.about"] }).notNull(),
     sourceId: text("source_id").notNull(),
     lang: text("lang", { enum: ["he", "de", "en"] }).notNull(),
     sourceHash: text("source_hash").notNull(),

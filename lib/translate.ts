@@ -15,7 +15,8 @@ export { guessLang };
  * hash no longer matches and it is made again. New texts are translated into all three languages
  * right after they are saved (lib/translate-run.ts); older ones the first time someone reads them.
  */
-export type TextKind = "memory.title" | "memory.text" | "comment" | "note" | "person.relation" | "person.about" | "place.about";
+/** memory.transcript: what is said in a recording, written down (shown with its original a tap away). */
+export type TextKind = "memory.title" | "memory.text" | "memory.transcript" | "comment" | "note" | "person.relation" | "person.about" | "place.about";
 export type TextRef = { kind: TextKind; id: string };
 
 export function refKey(ref: TextRef): string {
@@ -36,7 +37,7 @@ export async function sourceTexts(db: Db, refs: TextRef[]): Promise<Map<string, 
   const placeIds = refs.filter((r) => r.kind === "place.about").map((r) => r.id);
   const [m, c, n, pe, pl] = await Promise.all([
     memoryIds.length
-      ? db.select({ id: memories.id, title: memories.title, text: memories.text }).from(memories).where(inArray(memories.id, memoryIds))
+      ? db.select({ id: memories.id, title: memories.title, text: memories.text, transcript: memories.transcript }).from(memories).where(inArray(memories.id, memoryIds))
       : Promise.resolve([]),
     commentIds.length
       ? db.select({ id: comments.id, text: comments.text }).from(comments).where(inArray(comments.id, commentIds))
@@ -51,6 +52,7 @@ export async function sourceTexts(db: Db, refs: TextRef[]): Promise<Map<string, 
   for (const row of m) {
     if (row.title?.trim() && wanted.has(`memory.title:${row.id}`)) out.set(`memory.title:${row.id}`, row.title);
     if (row.text.trim() && wanted.has(`memory.text:${row.id}`)) out.set(`memory.text:${row.id}`, row.text);
+    if (row.transcript?.trim() && wanted.has(`memory.transcript:${row.id}`)) out.set(`memory.transcript:${row.id}`, row.transcript);
   }
   for (const row of c) if (row.text.trim()) out.set(`comment:${row.id}`, row.text);
   for (const row of n) if (row.text.trim()) out.set(`note:${row.id}`, row.text);
@@ -171,11 +173,12 @@ export async function translateMissing(db: Db, refs: TextRef[], lang: Lang, tran
   return done;
 }
 
-/** The refs of a memory's words (title and text). */
+/** The refs of a memory's words (title, text, and what is said in it, written down). */
 export function memoryRefs(id: string): TextRef[] {
   return [
     { kind: "memory.title", id },
     { kind: "memory.text", id },
+    { kind: "memory.transcript", id },
   ];
 }
 

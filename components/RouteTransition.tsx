@@ -63,7 +63,8 @@ export function RouteTransition({ children }: { children: React.ReactNode }) {
 
   // A new page: read how we got here once, as it first shows.
   if (shown.key !== key) {
-    const nav = typeof document === "undefined" ? "" : document.documentElement.dataset.nav;
+    // A move that animates itself (data-vt: the timeline's "Up close", components/UpClose.tsx) gets no slide.
+    const nav = typeof document === "undefined" || document.documentElement.dataset.vt ? "" : document.documentElement.dataset.nav;
     setShown({ key, motion: nav === "forward" ? "page-in-forward" : nav === "back" ? "page-in-back" : "" });
   }
 
@@ -73,6 +74,7 @@ export function RouteTransition({ children }: { children: React.ReactNode }) {
     else if (document.documentElement.dataset.nav) steps++;
     here = { pathname: location.pathname, search: location.search };
     delete document.documentElement.dataset.nav;
+    delete document.documentElement.dataset.vt;
   }, [key]);
 
   return (

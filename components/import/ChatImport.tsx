@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { addMomentToInbox, chatReadingInfo, prepareMoments, readChatPart } from "@/app/moment-actions";
+import { addMomentToInbox, chatReadingInfo, chatReadUntil, prepareMoments, readChatPart } from "@/app/moment-actions";
+import { linesAfter } from "@/lib/chat-reading";
 import { addLinkSuggestions, matchPhotos, readAroundPhotos, type PhotoMatch } from "@/app/link-actions";
 import { fingerprints } from "@/lib/import/phash-browser";
 import { isMeaningful } from "@/lib/import/phash";
-import type { ChatEvent, ChatMoment, ChatPlace, ChatYearly } from "@/lib/ai";
+import type { ChatMoment, ChatReading } from "@/lib/ai";
 import { suggestFromChat } from "@/app/connect-actions";
 import { addVoicesToInbox, knownVoiceFiles, prepareVoices } from "@/app/voice-actions";
 import { uploadMode } from "@/app/actions";
@@ -629,10 +630,22 @@ async function suggestLinks(chat: Chat, found: Map<number, PhotoMatch>, useAi: b
   return list.length ? (await addLinkSuggestions(list)).count : 0;
 }
 
+/** The most messages one saved moment holds (app/moment-actions.ts). */
+const MOMENT_MESSAGES = 200;
+
+/** A value one part of the work hands to another once it is ready. */
+function later<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+}
+
 /**
  * The AI reads the messages of the two of them, part by part (two at a time): the moments worth
  * keeping (each uploaded with its photos and voice messages), where they were on which days, the
  * events and the days that come back every year. All wait in "To review" (the yearly days on /help/days).
+ * What it finds is saved part by part, in the chat's order, while it reads on: a reading that stops
+ * halfway keeps all it found up to there, and the next one goes on from there (chatReadUntil).
  */
 async function readMoments(
   chat: Chat,
@@ -644,82 +657,101 @@ async function readMoments(
   onProgress: (done: number, all: number) => void,
 ): Promise<{ moments: number; places: number; events: number; yearly: number; failed: number }> {
   const parts = partsOf(lines);
-  const found: ChatMoment[] = [];
-  const placesFound: ChatPlace[] = [];
-  const eventsFound: ChatEvent[] = [];
-  const yearlyFound: ChatYearly[] = [];
-  let failed = 0;
-  let done = 0;
+  const answers = parts.map(() => later<ChatReading | null>());
+  const out = { moments: 0, places: 0, events: 0, yearly: 0, failed: 0 };
   // Reading is most of the work; saving the moments the rest.
   const all = parts.length * 2;
-  const queue = [...parts];
-  await Promise.all(
-    [0, 1].map(async () => {
-      for (let part = queue.shift(); part; part = queue.shift()) {
-        const answer = await readChatPart(
-          part.map((line) => ({ i: line.i, at: line.at, from: line.from, text: line.text.slice(0, 1200), media: line.media })),
-          { personChat: who, meChat: me },
-          lang,
-        ).catch(() => ({ ok: false as const, error: "" }));
-        if (answer.ok) {
-          found.push(...answer.moments);
-          placesFound.push(...answer.places);
-          eventsFound.push(...answer.events);
-          yearlyFound.push(...answer.yearly);
-        } else failed++;
-        onProgress(++done, all);
-      }
-    }),
-  );
-  found.sort((a, b) => a.first - b.first);
-  const ids = found.length ? await prepareMoments(found.length) : [];
-  const mode = found.length ? await uploadMode() : "local";
-  let kept = 0;
-  for (const [k, moment] of found.entries()) {
-    const id = ids[k];
-    const thread: ThreadItem[] = [];
-    let photos = 0;
-    let sounds = 0;
-    for (const message of lines.filter((line) => line.i >= moment.first && line.i <= moment.last)) {
-      const item: ThreadItem = { at: message.at && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(message.at) ? message.at : null, from: message.from, own: message.from === who, ...(message.text ? { text: message.text } : {}) };
+  let read = 0;
+  let saved = 0;
+  let next = 0;
+  const reader = async () => {
+    for (let index = next++; index < parts.length; index = next++) {
+      const answer = await readChatPart(
+        parts[index].map((line) => ({ i: line.i, at: line.at, from: line.from, text: line.text.slice(0, 1200), media: line.media })),
+        { personChat: who, meChat: me },
+        lang,
+      ).catch(() => ({ ok: false as const, error: "" }));
+      onProgress(++read + saved, all);
+      answers[index].resolve(answer.ok ? answer : null);
+    }
+  };
+  const reading = Promise.all([reader(), reader()]);
+  let mode: "blob" | "local" | null = null;
+  for (const answer of answers) {
+    const found = await answer.promise;
+    if (!found) out.failed++;
+    else {
       try {
-        // Photos in this moment that are already here are linked to that memory, not uploaded again.
-        const same = message.media === "photo" ? known.get(message.i) : undefined;
-        const blob = message.file && (message.media === "photo" || message.media === "voice") && !(same?.kind === "memory" && same.full) ? await chat.openFile(message.file) : null;
-        if (same?.kind === "memory" && same.full && same.thumb) {
-          item.photo = { full: same.full, thumb: same.thumb, width: same.width ?? 1200, height: same.height ?? 900, memoryId: same.id };
-        } else if (blob && message.media === "photo") {
-          const prepared = await preparePhoto(new File([blob], baseName(message.file!), { type: blob.type || "image/jpeg" }));
-          photos++;
-          const full = `m/${id}/p${photos}-full.jpg`;
-          const thumb = `m/${id}/p${photos}-thumb.jpg`;
-          await uploadFile(full, prepared.full, mode);
-          await uploadFile(thumb, prepared.thumb, mode);
-          item.photo = { full, thumb, width: prepared.width, height: prepared.height };
+        const moments = [...found.moments].sort((a, b) => a.first - b.first);
+        const ids = moments.length ? await prepareMoments(moments.length) : [];
+        for (const [k, moment] of moments.entries()) {
+          // No id, no folder of its own for its files: left out rather than saved anywhere else.
+          if (!ids[k]) {
+            out.failed++;
+            continue;
+          }
+          mode ??= await uploadMode();
+          const kept = await saveMoment(chat, lines, who, moment, ids[k], mode, known);
+          // Not taken in is told at the end ("… could not be brought in"); nothing to keep is not.
+          if (kept) out.moments++;
+          else if (kept === false) out.failed++;
         }
-        const ext = message.file ? audioExtOf({ name: message.file }) : null;
-        if (blob && message.media === "voice" && ext) {
-          sounds++;
-          const path = `m/${id}/audio-${sounds}.${ext}`;
-          const sound = await readSound(blob, message.file!);
-          await uploadFile(path, blob, mode, AUDIO_TYPES[ext]);
-          item.audio = { path, duration: sound?.duration ?? null, peaks: sound?.peaks ?? null };
+        // Where they were on which day, the events the chat tells about, and the days that come back every year.
+        if (found.places.length || found.events.length || found.yearly.length) {
+          const connected = await suggestFromChat({ chatApp: chat.app, chatName: chat.name, places: found.places, events: found.events, yearly: found.yearly });
+          out.places += connected.places;
+          out.events += connected.events;
+          out.yearly += connected.yearly;
         }
       } catch {
-        // A photo the browser can't open (or a failed upload): the message keeps its words.
+        out.failed++;
       }
-      if (item.text || item.photo || item.audio) thread.push(item);
     }
-    if (thread.length && (await addMomentToInbox({ id, chatApp: chat.app, chatName: chat.name, title: moment.title, why: moment.why, care: moment.care, thread })).ok) kept++;
-    onProgress(parts.length + Math.round(((k + 1) / found.length) * parts.length), all);
+    onProgress(read + ++saved, all);
   }
-  // Where they were on which day, the events the chat tells about, and the days that come back every year.
-  const connected =
-    placesFound.length || eventsFound.length || yearlyFound.length
-      ? await suggestFromChat({ chatApp: chat.app, chatName: chat.name, places: placesFound, events: eventsFound, yearly: yearlyFound }).catch(() => ({ ok: false, places: 0, events: 0, yearly: 0 }))
-      : { ok: true, places: 0, events: 0, yearly: 0 };
+  await reading;
   onProgress(all, all);
-  return { moments: kept, places: connected.places, events: connected.events, yearly: connected.yearly, failed };
+  return out;
+}
+
+/** One moment: its photos and voice messages go to m/<id>/, then it waits in "To review". Null: nothing in it to keep. */
+async function saveMoment(chat: Chat, lines: ChatMessage[], who: string, moment: ChatMoment, id: string, mode: "blob" | "local", known: Map<number, PhotoMatch>): Promise<boolean | null> {
+  const thread: ThreadItem[] = [];
+  let photos = 0;
+  let sounds = 0;
+  // Within what a saved moment may hold (app/moment-actions.ts): a longer one is shortened, not lost.
+  for (const message of lines.filter((line) => line.i >= moment.first && line.i <= moment.last).slice(0, MOMENT_MESSAGES)) {
+    const item: ThreadItem = { at: message.at && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(message.at) ? message.at : null, from: message.from, own: message.from === who, ...(message.text ? { text: message.text.slice(0, 4000) } : {}) };
+    try {
+      // Photos in this moment that are already here are linked to that memory, not uploaded again.
+      const same = message.media === "photo" ? known.get(message.i) : undefined;
+      const blob = message.file && (message.media === "photo" || message.media === "voice") && !(same?.kind === "memory" && same.full) ? await chat.openFile(message.file) : null;
+      if (same?.kind === "memory" && same.full && same.thumb) {
+        item.photo = { full: same.full, thumb: same.thumb, width: same.width ?? 1200, height: same.height ?? 900, memoryId: same.id };
+      } else if (blob && message.media === "photo") {
+        const prepared = await preparePhoto(new File([blob], baseName(message.file!), { type: blob.type || "image/jpeg" }));
+        photos++;
+        const full = `m/${id}/p${photos}-full.jpg`;
+        const thumb = `m/${id}/p${photos}-thumb.jpg`;
+        await uploadFile(full, prepared.full, mode);
+        await uploadFile(thumb, prepared.thumb, mode);
+        item.photo = { full, thumb, width: prepared.width, height: prepared.height };
+      }
+      const ext = message.file ? audioExtOf({ name: message.file }) : null;
+      if (blob && message.media === "voice" && ext) {
+        sounds++;
+        const path = `m/${id}/audio-${sounds}.${ext}`;
+        const sound = await readSound(blob, message.file!);
+        await uploadFile(path, blob, mode, AUDIO_TYPES[ext]);
+        item.audio = { path, duration: sound?.duration ?? null, peaks: sound?.peaks ?? null };
+      }
+    } catch {
+      // A photo the browser can't open (or a failed upload): the message keeps its words.
+    }
+    if (item.text || item.photo || item.audio) thread.push(item);
+  }
+  if (thread.length === 0) return null;
+  return (await addMomentToInbox({ id, chatApp: chat.app, chatName: chat.name, title: moment.title.slice(0, 200), why: moment.why ? moment.why.slice(0, 300) : moment.why, care: moment.care, thread })).ok;
 }
 
 /**
@@ -775,8 +807,12 @@ function BringAll({
   }, [chat, who]);
   const [me, setMe] = useState<string | null>(() => guessSender(others.map(([sender]) => sender), [viewer]) ?? (others.length === 1 ? others[0][0] : null));
   const lines = useMemo(() => (me && who ? chat.all.filter((message) => (message.from === who || message.from === me) && (message.text || message.media)) : []), [chat, who, me]);
-  const chars = useMemo(() => lines.reduce((sum, line) => sum + line.text.length + 40, 0), [lines]);
-  const partCount = useMemo(() => partsOf(lines).length, [lines]);
+  // How far this chat was read for moments before: a new reading can go on from there.
+  const [until, setUntil] = useState<string | null>(null);
+  const [goOn, setGoOn] = useState(true);
+  const toRead = useMemo(() => linesAfter(lines, until && goOn ? until : null), [lines, until, goOn]);
+  const chars = useMemo(() => toRead.reduce((sum, line) => sum + line.text.length + 40, 0), [toRead]);
+  const partCount = useMemo(() => partsOf(toRead).length, [toRead]);
   const [usd, setUsd] = useState<number | null>(null);
   const [usePhotos, setUsePhotos] = useState(photoMessages.length + videoCount > 0);
   const [useVoices, setUseVoices] = useState(chat.voices.length > 0);
@@ -789,11 +825,23 @@ function BringAll({
 
   useEffect(() => {
     let live = true;
-    if (lines.length) void chatReadingInfo(chars, partCount).then((info) => live && setUsd(info.usd));
+    if (toRead.length) void chatReadingInfo(chars, partCount).then((info) => live && setUsd(info.usd));
     return () => {
       live = false;
     };
-  }, [chars, partCount, lines.length]);
+  }, [chars, partCount, toRead.length]);
+
+  useEffect(() => {
+    let live = true;
+    void chatReadUntil(chat.app, chat.name)
+      .then((at) => live && setUntil(at))
+      .catch(() => {
+        // Not known: the whole chat is offered, as before.
+      });
+    return () => {
+      live = false;
+    };
+  }, [chat.app, chat.name]);
 
   // Leaving or reloading the page stops the work: the browser asks first.
   useEffect(() => {
@@ -811,7 +859,7 @@ function BringAll({
     photos: usePhotos && photoMessages.length + videoCount > 0,
     links: useLinks && photoMessages.length > 0,
     voices: useVoices && fresh.length > 0 && !!who,
-    read: useRead && canRead && !!me && lines.length > 0,
+    read: useRead && canRead && !!me && toRead.length > 0,
     find: false,
   };
   chosen.find = chosen.links || chosen.read;
@@ -854,7 +902,7 @@ function BringAll({
       out.failed += done.failed;
     });
     await step("read", async () => {
-      const done = await readMoments(chat, lines, who!, me!, lang, known, (n, all) => set("read", { done: n, all }));
+      const done = await readMoments(chat, toRead, who!, me!, lang, known, (n, all) => set("read", { done: n, all }));
       Object.assign(out, { moments: done.moments, places: done.places, events: done.events, yearly: done.yearly });
       out.failed += done.failed;
     });
@@ -958,9 +1006,24 @@ function BringAll({
                 <Choice key={sender} on={me === sender} onChoose={() => setMe(sender)} title={sender} body={c.messages(n)} />
               ))}
             </div>
-            {me && lines.length > 0 && (
+            {me && until && lines.length > 0 && (
+              <>
+                <h3 className="mt-4 text-sm font-semibold">{d.readWhich}</h3>
+                <div role="radiogroup" aria-label={d.readWhich} className="mt-2 space-y-2">
+                  <Choice
+                    on={goOn}
+                    onChoose={() => setGoOn(true)}
+                    title={d.readAfter(new Intl.DateTimeFormat(lang, { day: "numeric", month: "long", year: "numeric" }).format(new Date(until)))}
+                    body={d.readAfterHelp}
+                  />
+                  <Choice on={!goOn} onChoose={() => setGoOn(false)} title={d.readWhole} body={d.readWholeHelp} />
+                </div>
+              </>
+            )}
+            {me && lines.length > 0 && toRead.length === 0 && <p className="mt-3 text-sm">{d.readNothing}</p>}
+            {me && toRead.length > 0 && (
               <p className="mt-3 text-sm">
-                {t.moments.size(lines.length)}
+                {t.moments.size(toRead.length)}
                 {usd !== null && ` · ${t.moments.cost(new Intl.NumberFormat(lang, { style: "currency", currency: "USD", maximumFractionDigits: usd < 1 ? 2 : 0 }).format(usd))}`}
               </p>
             )}

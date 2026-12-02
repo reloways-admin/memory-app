@@ -243,3 +243,7 @@ select.field[dir="rtl"] {
 @keyframes time-fade { from { opacity: 0; transform: scale(.985); } to { opacity: 1; transform: none; } }
 .time-fade { animation: time-fade 220ms ease both; }
 @media (prefers-reduced-motion: reduce) { .time-fade { animation: none; } }
+
+/* A row that scrolls sideways without a bar (the film strip, components/UpClose.tsx). */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

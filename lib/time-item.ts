@@ -31,6 +31,8 @@ export type TimeItem = {
   chat: { app: string; name: string | null; speaker: string | null } | null;
   /** What is said in a recording, written down. */
   transcript: string | null;
+  /** The same in the reader's language, when a translation is kept and it differs; the original stays a tap away. */
+  transcriptTr: string | null;
   /** A moment from a chat, its file paths already turned into addresses (lib/thread.ts). */
   thread: ThreadItem[] | null;
   /** Width over height. */

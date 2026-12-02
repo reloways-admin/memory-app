@@ -1,15 +1,26 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useDraft } from "@/lib/use-draft";
-import { addComment, deleteComment } from "@/app/actions";
+import { addComment, deleteComment, editComment } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
+import { MESSAGES } from "@/lib/i18n/messages";
 import { Translatable } from "./Translate";
 import { Avatar } from "./Avatar";
 
-type Note = { id: string; text: string; createdAt: string; memberId: string | null; memberName: string | null; memberFace: string | null };
+type Note = {
+  id: string;
+  text: string;
+  createdAt: string;
+  editedAt?: string | null;
+  memberId: string | null;
+  memberName: string | null;
+  memberFace: string | null;
+};
 
 const LOCALE: Record<Lang, string> = { he: "he-IL", de: "de-DE", en: "en-GB" };
+/** How many of the newest comments show at first; the earlier ones are one tap away. */
+const SHOWN = 3;
 
 export function Comments({
   memoryId,
@@ -30,41 +41,109 @@ export function Comments({
   comments: Note[];
   labels: { title: string; placeholder: string; send: string; remove: string };
 }) {
+  const t = MESSAGES[lang];
   const [text, setText, clearText] = useDraft(`comment:${memoryId}`, "");
   const [pending, start] = useTransition();
+  const [all, setAll] = useState(false);
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const when = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "short", year: "numeric" });
+  const hidden = all ? 0 : Math.max(0, comments.length - SHOWN);
+  const shown = comments.slice(hidden);
+
+  const save = () => {
+    if (!editing) return;
+    const value = editing.text.trim();
+    if (!value) return;
+    start(async () => {
+      const result = await editComment(editing.id, value);
+      if (result.ok) setEditing(null);
+    });
+  };
 
   return (
     <section className="border-t border-line pt-6">
       <h2 className="mb-4 text-sm font-medium text-soft">{labels.title}</h2>
-      {comments.length > 0 && (
+      {hidden > 0 && (
+        <button type="button" onClick={() => setAll(true)} className="mb-5 text-sm font-semibold text-glow hover:underline">
+          {t.upClose.earlierComments(hidden)}
+        </button>
+      )}
+      {shown.length > 0 && (
         <ul className="mb-6 space-y-5">
-          {comments.map((note) => (
-            <li key={note.id} className="group flex items-start gap-3">
-              <Avatar name={note.memberName} src={note.memberFace} size={36} />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline justify-between gap-3">
-                  <bdi className="truncate text-sm font-semibold">{note.memberName ?? "—"}</bdi>
-                  <span className="shrink-0 text-xs text-faint">{when.format(new Date(note.createdAt))}</span>
+          {shown.map((note) => {
+            const own = note.memberId === viewer.id;
+            if (editing?.id === note.id) {
+              return (
+                <li key={note.id} className="rounded-[18px] bg-card p-3.5 ring-2 ring-glow">
+                  <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
+                    <Avatar name={note.memberName} src={note.memberFace} size={24} />
+                    {t.upClose.editing}
+                  </div>
+                  <textarea
+                    dir="auto"
+                    autoFocus
+                    value={editing.text}
+                    onChange={(event) => setEditing({ id: note.id, text: event.target.value })}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        event.stopPropagation();
+                        setEditing(null);
+                      }
+                    }}
+                    aria-label={t.upClose.editing}
+                    rows={Math.min(8, Math.max(2, Math.ceil(editing.text.length / 48)))}
+                    maxLength={4000}
+                    className="words block w-full resize-none bg-transparent leading-relaxed outline-none focus-visible:outline-none"
+                  />
+                  <div className="mt-2 flex items-center justify-end gap-2">
+                    <button type="button" onClick={() => setEditing(null)} className="rounded-full px-4 py-2 text-sm font-medium text-soft hover:text-ink">
+                      {t.common.cancel}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={save}
+                      disabled={pending || !editing.text.trim()}
+                      className="btn-primary rounded-full px-5 py-2 text-sm font-medium disabled:opacity-40"
+                    >
+                      {pending ? t.common.saving : t.common.save}
+                    </button>
+                  </div>
+                </li>
+              );
+            }
+            return (
+              <li key={note.id} className="flex items-start gap-3">
+                <Avatar name={note.memberName} src={note.memberFace} size={36} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <bdi className="truncate text-sm font-semibold">{note.memberName ?? "—"}</bdi>
+                    <span className="shrink-0 text-xs text-faint">
+                      {when.format(new Date(note.createdAt))}
+                      {note.editedAt && <> · {t.upClose.edited}</>}
+                    </span>
+                  </div>
+                  <Translatable
+                    lang={lang}
+                    canTranslate={canTranslate}
+                    kept={kept}
+                    parts={[{ kind: "comment", id: note.id, text: note.text, className: "words mt-0.5 leading-relaxed" }]}
+                  />
+                  {(own || admin) && (
+                    <div className="mt-1 flex gap-4 text-xs">
+                      {own && (
+                        <button type="button" onClick={() => setEditing({ id: note.id, text: note.text })} className="font-medium text-glow hover:underline">
+                          {t.common.edit}
+                        </button>
+                      )}
+                      <button type="button" onClick={() => start(() => deleteComment(note.id))} className="text-faint hover:text-ink">
+                        {labels.remove}
+                      </button>
+                    </div>
+                  )}
                 </div>
-                <Translatable
-                  lang={lang}
-                  canTranslate={canTranslate}
-                  kept={kept}
-                  parts={[{ kind: "comment", id: note.id, text: note.text, className: "words mt-0.5 leading-relaxed" }]}
-                />
-                {(note.memberId === viewer.id || admin) && (
-                  <button
-                    type="button"
-                    onClick={() => start(() => deleteComment(note.id))}
-                    className="mt-1 text-xs text-faint opacity-0 hover:text-ink group-hover:opacity-100 focus:opacity-100"
-                  >
-                    {labels.remove}
-                  </button>
-                )}
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
       {/* One card, as on the Wall: the words on top, the button inside it at the end. */}
@@ -75,7 +154,10 @@ export function Comments({
           if (!value) return;
           start(async () => {
             const result = await addComment(memoryId, value);
-            if (result.ok) clearText();
+            if (result.ok) {
+              clearText();
+              setAll(true);
+            }
           });
         }}
         className="flex items-start gap-3"

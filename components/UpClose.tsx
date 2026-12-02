@@ -1,0 +1,530 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { decadesBetween, shareOf } from "@/lib/up-close";
+import { ChevronIcon, QuoteIcon } from "./Icons";
+
+/**
+ * "Up close": the closest distance of the timeline (Life · Years · Months · Moments · Up close), one
+ * memory with everything about it (app/m/[id]). Where you are stays at the top, the life's ruler at
+ * the side and the distances at the bottom; the arrows on both sides of the photo, a sideways swipe
+ * and ← → move through time, the next memory sliding in from the side it comes from (in Hebrew the
+ * other way round). Out is one step back to Moments, at the same spot: −, Esc, a step in the pill,
+ * or the phone's back.
+ *
+ * The timeline (components/TimeCanvas.tsx) opens it in place: the tapped photo grows into this one.
+ * Back there, the timeline finds the memory again (sessionStorage "memory:anchor").
+ */
+
+export type UpClosePeer = { id: string; kind: string; full: string | null; ratio: number; title: string | null; text: string; label: string | null };
+export type UpCloseThumb = { id: string; kind: string; thumb: string | null; title: string | null };
+
+export const ANCHOR_KEY = "memory:anchor";
+export const OPENING_KEY = "memory:opening";
+const FROM_KEY = "memory:from";
+const ZOOM_COOKIE = "memory_zoom";
+const GAP = 24;
+
+type TransitionDoc = Document & { startViewTransition?: (update: () => Promise<void> | void) => { finished: Promise<void> } };
+declare global {
+  interface Window {
+    /** Called once a newly opened page is on screen, to end the view transition that led there. */
+    __upCloseShown?: () => void;
+    __timelineShown?: () => void;
+  }
+}
+
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function remember(id: string, level?: number) {
+  try {
+    const raw = window.sessionStorage.getItem(ANCHOR_KEY);
+    const kept = raw ? (JSON.parse(raw) as { level?: number }).level : undefined;
+    window.sessionStorage.setItem(ANCHOR_KEY, JSON.stringify({ id, level: level ?? kept ?? 3, at: Date.now() }));
+  } catch {
+    // No session storage: the timeline opens where it opens.
+  }
+}
+
+export function UpClose({
+  id,
+  rtl,
+  visual,
+  crumbs,
+  here,
+  prev,
+  next,
+  strip,
+  at,
+  position,
+  ruler,
+  levels,
+  labels,
+  media,
+  details,
+}: {
+  id: string;
+  rtl: boolean;
+  /** One big picture (a photo or a video): it fills the frame, the arrows on its sides. */
+  visual: boolean;
+  /** The steps out, as in the pill: Life › 1979 › July. Each zooms out to its distance. */
+  crumbs: { label: string; level: 0 | 1 | 2 | 3 }[];
+  /** Where it is: "16 July 1979 · age 41". */
+  here: string;
+  prev: UpClosePeer | null;
+  next: UpClosePeer | null;
+  /** The memories around it in time, and where it stands among them. */
+  strip: UpCloseThumb[];
+  at: number;
+  /** "12 of 58 · 16 July": where it stands in its day (or among the undated). */
+  position: string | null;
+  ruler: { from: number; to: number; year: number | null } | null;
+  /** The five distances, the last one this. */
+  levels: string[];
+  labels: { earlier: string; later: string; zoomOut: string; zoomIn: string; film: string; toTimeline: string; rail: string };
+  media: ReactNode;
+  details: ReactNode;
+}) {
+  const router = useRouter();
+  const slideRef = useRef<HTMLDivElement>(null);
+  const topRef = useRef<HTMLDivElement>(null);
+  const filmRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number; t: number; id: number; on: boolean; dx: number } | null>(null);
+  const moving = useRef(false);
+  const leaving = useRef(false);
+  const [writing, setWriting] = useState(false);
+  const [sticky, setSticky] = useState(false);
+  const [hideBar, setHideBar] = useState(false);
+
+  // Shown: end the transition that led here, and remember where we are for the way back.
+  useEffect(() => {
+    const done = window.__upCloseShown;
+    window.__upCloseShown = undefined;
+    if (done) requestAnimationFrame(() => done());
+    try {
+      if (window.sessionStorage.getItem(OPENING_KEY)) {
+        window.sessionStorage.removeItem(OPENING_KEY);
+        window.sessionStorage.setItem(FROM_KEY, String(window.history.length));
+      }
+    } catch {
+      // Without session storage, out goes to the timeline's start.
+    }
+    remember(id);
+  }, [id]);
+
+  // The memories on each side are fetched ahead, so moving is quick.
+  useEffect(() => {
+    if (prev) router.prefetch(`/m/${prev.id}`);
+    if (next) router.prefetch(`/m/${next.id}`);
+  }, [router, prev, next]);
+
+  // The film strip shows this one in its middle.
+  useLayoutEffect(() => {
+    const film = filmRef.current;
+    const current = film?.querySelector<HTMLElement>("[aria-current]");
+    if (!film || !current) return;
+    film.scrollLeft += current.getBoundingClientRect().left - film.getBoundingClientRect().left - (film.clientWidth - current.offsetWidth) / 2;
+  }, [id]);
+
+  // While writing (a comment, a field), the swipe and the arrows rest.
+  useEffect(() => {
+    const check = () => {
+      const el = document.activeElement as HTMLElement | null;
+      setWriting(!!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)));
+    };
+    const later = () => window.setTimeout(check, 0);
+    document.addEventListener("focusin", check);
+    document.addEventListener("focusout", later);
+    return () => {
+      document.removeEventListener("focusin", check);
+      document.removeEventListener("focusout", later);
+    };
+  }, []);
+
+  // Scrolling: once the pill has gone up, the date stays at the top with the arrows beside it; on a
+  // phone the distances step aside while scrolling down and come back on the way up.
+  useEffect(() => {
+    let last = window.scrollY;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const y = window.scrollY;
+      const top = topRef.current?.getBoundingClientRect().bottom ?? 0;
+      setSticky(top < 60);
+      if (y > last + 8 && y > 140) setHideBar(true);
+      else if (y < last - 8 || y < 140) setHideBar(false);
+      last = y;
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  /** One distance out (or further), to the timeline at this memory. */
+  const out = useCallback(
+    (level: number) => {
+      if (leaving.current) return;
+      leaving.current = true;
+      document.cookie = `${ZOOM_COOKIE}=${level}; path=/; max-age=31536000; samesite=lax`;
+      remember(id, level);
+      let back = false;
+      try {
+        back = window.sessionStorage.getItem(FROM_KEY) === String(window.history.length);
+        window.sessionStorage.removeItem(FROM_KEY);
+      } catch {
+        back = false;
+      }
+      const leave = () => (back ? router.back() : router.push("/", { scroll: false }));
+      document.documentElement.dataset.vt = "1";
+      const doc = document as TransitionDoc;
+      if (!doc.startViewTransition || reducedMotion()) return void leave();
+      doc.startViewTransition(
+        () =>
+          new Promise<void>((resolve) => {
+            window.__timelineShown = resolve;
+            leave();
+            window.setTimeout(resolve, 1600);
+          }),
+      );
+    },
+    [id, router],
+  );
+
+  const shift = (px: number, ms = 0) => {
+    const el = slideRef.current;
+    if (!el) return;
+    el.style.transition = ms ? `transform ${ms}ms cubic-bezier(.2,.8,.2,1)` : "none";
+    el.style.transform = px ? `translate3d(${px}px,0,0)` : "";
+  };
+  const beside = (dir: 1 | -1) => (dir === 1 ? next : prev);
+  // Later in time lies to the right (in Hebrew, to the left): it comes in from that side.
+  const physical = (dir: 1 | -1) => ((dir === 1) !== rtl ? -1 : 1);
+
+  /** To another memory, the strip's or the one beside: it slides in, and the address follows. */
+  const goTo = useCallback(
+    (target: string, slide: 0 | 1 | -1, ms = 280) => {
+      if (moving.current || leaving.current) return;
+      moving.current = true;
+      remember(target);
+      document.documentElement.dataset.vt = "1";
+      const width = slideRef.current?.offsetWidth ?? 0;
+      const move = () => router.replace(`/m/${target}`);
+      if (!slide || !width || reducedMotion()) return void move();
+      shift(physical(slide) * (width + GAP), ms);
+      window.setTimeout(move, ms);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [router, rtl],
+  );
+  const go = useCallback(
+    (dir: 1 | -1, ms?: number) => {
+      const target = dir === 1 ? next : prev;
+      if (target && !writing) goTo(target.id, dir, ms);
+    },
+    [next, prev, writing, goTo],
+  );
+
+  // Keys: ← → through time (in Hebrew the other way round), Esc and − out to Moments.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "ArrowRight") go(rtl ? -1 : 1);
+      else if (e.key === "ArrowLeft") go(rtl ? 1 : -1);
+      else if (e.key === "Escape" || e.key === "-" || e.key === "_") out(3);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [go, out, rtl]);
+
+  // A sideways swipe moves through time, following the finger; up and down scrolls the page.
+  const swipeStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.pointerType === "mouse" && e.button !== 0) || moving.current || writing) return;
+    if ((e.target as HTMLElement).closest("[data-noswipe], textarea, input, select, video, iframe")) return;
+    drag.current = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, on: false, dx: 0 };
+  };
+  const swipeMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d || e.pointerId !== d.id) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (!d.on) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) return void (drag.current = null);
+      if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+      d.on = true;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Not a pointer the browser still tracks.
+      }
+    }
+    const dir: 1 | -1 = dx < 0 !== rtl ? 1 : -1;
+    // At the first or last memory it gives a little, and springs back.
+    d.dx = beside(dir) ? dx : dx * 0.3;
+    shift(d.dx);
+  };
+  const swipeEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d || !d.on || e.pointerId !== d.id) return;
+    const width = slideRef.current?.offsetWidth ?? 1;
+    const speed = Math.abs(d.dx) / Math.max(1, performance.now() - d.t);
+    const dir: 1 | -1 = d.dx < 0 !== rtl ? 1 : -1;
+    if (beside(dir) && (Math.abs(d.dx) > width * 0.2 || speed > 0.45)) go(dir, 220);
+    else shift(0, 240);
+  };
+  const swipe = {
+    onPointerDown: swipeStart,
+    onPointerMove: swipeMove,
+    onPointerUp: swipeEnd,
+    onPointerCancel: swipeEnd,
+    onDragStart: (e: React.DragEvent) => e.preventDefault(),
+    style: { touchAction: "pan-y" as const },
+  };
+
+  const pill = (
+    <nav aria-label={here} className="glass flex max-w-full items-center gap-1.5 overflow-hidden rounded-full px-3.5 py-1.5 text-[13px] shadow-[var(--shadow)] ring-1 ring-line/70">
+      {crumbs.map((crumb, index) => (
+        // On a phone the first step (Life) gives way when there are others: the timeline zooms out to it.
+        <span key={`${crumb.level}-${crumb.label}`} className={`shrink-0 items-center gap-1.5 ${index === 0 && crumbs.length > 1 ? "hidden sm:flex" : "flex"}`}>
+          <button type="button" onClick={() => out(crumb.level)} className="text-soft hover:text-ink">
+            {crumb.label}
+          </button>
+          <ChevronIcon size={12} className="text-faint" />
+        </span>
+      ))}
+      <span className="truncate font-semibold">{here}</span>
+    </nav>
+  );
+
+  const arrow = (dir: 1 | -1, className: string, size = 44) => {
+    const target = beside(dir);
+    return (
+      <button
+        type="button"
+        onClick={() => go(dir)}
+        disabled={!target || writing}
+        aria-label={dir === 1 ? labels.later : labels.earlier}
+        title={dir === 1 ? labels.later : labels.earlier}
+        style={{ width: size, height: size }}
+        className={`grid place-items-center rounded-full bg-card/90 text-ink shadow-[var(--shadow)] ring-1 ring-line/70 backdrop-blur-md transition-opacity hover:bg-card disabled:pointer-events-none disabled:opacity-0 ${writing && target ? "!opacity-30" : ""} ${className}`}
+      >
+        <ChevronIcon dir={dir === 1 ? "forward" : "back"} size={size > 40 ? 20 : 17} />
+      </button>
+    );
+  };
+
+  const film =
+    strip.length > 1 ? (
+      <div className="mt-3 flex items-center gap-3">
+        <div ref={filmRef} aria-label={labels.film} className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1">
+          {strip.map((thumb, index) => {
+            const current = index === at;
+            return (
+              <button
+                key={thumb.id}
+                type="button"
+                aria-current={current ? "true" : undefined}
+                aria-label={thumb.title ?? undefined}
+                onClick={() => !current && goTo(thumb.id, Math.abs(index - at) === 1 ? (index > at ? 1 : -1) : 0)}
+                className={`relative shrink-0 overflow-hidden rounded-[9px] bg-print ${current ? "h-14 w-14 ring-[3px] ring-glow" : "h-11 w-11 opacity-75 hover:opacity-100"}`}
+              >
+                {thumb.thumb ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={thumb.thumb} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover" />
+                ) : (
+                  <span className="grid h-full w-full place-items-center bg-glow-soft text-glow">
+                    <QuoteIcon size={14} />
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        {position && <span className="shrink-0 text-xs tabular-nums text-soft">{position}</span>}
+      </div>
+    ) : position ? (
+      <p className="mt-3 text-xs tabular-nums text-soft">{position}</p>
+    ) : null;
+
+  return (
+    <div className="relative mx-auto max-w-6xl px-4 pb-48 md:px-8 md:pe-20 min-[1120px]:pb-28">
+      <div ref={topRef} className="flex justify-center pt-4">
+        {pill}
+      </div>
+
+      {/* Once the page scrolls: the date at the top, the arrows on both sides of it. */}
+      <div
+        aria-hidden={!sticky}
+        className={`fixed inset-x-0 top-14 z-20 border-b border-line/50 bg-paper/95 backdrop-blur-xl transition-[opacity,transform] duration-200 ${sticky ? "opacity-100" : "pointer-events-none -translate-y-2 opacity-0"}`}
+      >
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-3 py-2">
+          {arrow(-1, "", 36)}
+          <div className="flex min-w-0 justify-center">{pill}</div>
+          {arrow(1, "", 36)}
+        </div>
+      </div>
+
+      {visual ? (
+        <div className="mt-4 grid gap-8 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+          <div className="min-w-0">
+            <div className="relative h-[min(64dvh,600px)] overflow-hidden rounded-[18px] bg-print lg:h-[min(70dvh,620px)]" {...swipe}>
+              <div ref={slideRef} className="relative h-full w-full">
+                {prev && <Peek peer={prev} side={rtl ? 1 : -1} />}
+                {next && <Peek peer={next} side={rtl ? -1 : 1} />}
+                <div className="flex h-full w-full items-center justify-center">{media}</div>
+              </div>
+              {arrow(-1, "absolute start-3 top-1/2 -translate-y-1/2")}
+              {arrow(1, "absolute end-3 top-1/2 -translate-y-1/2")}
+            </div>
+            {film}
+          </div>
+          <div className="min-w-0 space-y-7">{details}</div>
+        </div>
+      ) : (
+        <div className="mx-auto mt-4 max-w-[680px]">
+          <div className="overflow-x-clip" {...swipe}>
+            <div ref={slideRef} className="relative">
+              {prev && <Peek peer={prev} side={rtl ? 1 : -1} />}
+              {next && <Peek peer={next} side={rtl ? -1 : 1} />}
+              {media}
+            </div>
+          </div>
+          {/* On a phone the arrows sit under it, with the day each leads to. */}
+          <div className="mt-4 flex items-center justify-between gap-3 lg:hidden">
+            <DayButton dir={-1} peer={prev} label={labels.earlier} disabled={writing} onClick={() => go(-1)} />
+            <DayButton dir={1} peer={next} label={labels.later} disabled={writing} onClick={() => go(1)} />
+          </div>
+          {position && <p className="mt-3 text-xs tabular-nums text-soft">{position}</p>}
+          <div className="mt-8 space-y-7">{details}</div>
+          {/* On a computer they stand on both sides of the column, and stay while it scrolls. */}
+          <div className="pointer-events-none fixed inset-x-0 top-1/2 z-10 hidden -translate-y-1/2 lg:block">
+            <div className="relative mx-auto max-w-[680px]">
+              <div className="pointer-events-auto absolute -start-24 top-0 flex flex-col items-center gap-1.5">
+                {arrow(-1, "")}
+                {prev?.label && <span className="text-xs text-soft">{prev.label}</span>}
+              </div>
+              <div className="pointer-events-auto absolute -end-24 top-0 flex flex-col items-center gap-1.5">
+                {arrow(1, "")}
+                {next?.label && <span className="text-xs text-soft">{next.label}</span>}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* The life: a light on this memory's year (an empty ring when it has none). A tap goes out to the years. */}
+      {ruler && (
+        <button
+          type="button"
+          onClick={() => out(1)}
+          aria-label={labels.rail}
+          className="fixed bottom-[124px] end-0 top-[84px] z-10 w-3 md:w-16 min-[1120px]:bottom-10"
+        >
+          <span className="absolute inset-y-0 end-[5px] w-px bg-gradient-to-b from-line via-faint/50 to-glow md:end-6" />
+          {decadesBetween(ruler.from, ruler.to).map((decade) => (
+            <span
+              key={decade}
+              className="absolute end-9 hidden -translate-y-1/2 text-[11px] font-medium tabular-nums text-faint md:block"
+              style={{ top: `${shareOf(decade, ruler.from, ruler.to) * 100}%` }}
+            >
+              {decade}
+            </span>
+          ))}
+          {ruler.year !== null ? (
+            <span
+              className="absolute end-px h-2.5 w-2.5 -translate-y-1/2 rounded-full bg-glow shadow-[0_0_10px_2px_var(--glow)] md:end-[19px] md:h-3.5 md:w-3.5"
+              style={{ top: `${shareOf(ruler.year, ruler.from, ruler.to) * 100}%` }}
+            />
+          ) : (
+            <span className="absolute bottom-0 end-px h-2.5 w-2.5 translate-y-1/2 rounded-full ring-2 ring-glow md:end-[19px] md:h-3.5 md:w-3.5" />
+          )}
+        </button>
+      )}
+
+      {/* The distances: this is the closest. On a phone they step aside while scrolling down. */}
+      <div
+        className={`safe-bottom fixed bottom-[92px] left-1/2 z-30 -translate-x-1/2 transition-[opacity,transform] duration-300 min-[1120px]:bottom-6 ${
+          hideBar ? "max-md:pointer-events-none max-md:translate-y-6 max-md:opacity-0" : ""
+        }`}
+      >
+        <div className="glass flex items-center gap-0.5 rounded-full p-1 shadow-[var(--shadow-lift)] ring-1 ring-line/70">
+          <button
+            type="button"
+            aria-label={labels.zoomOut}
+            onClick={() => out(3)}
+            className="grid h-9 w-9 place-items-center rounded-full text-lg font-medium text-ink hover:bg-raised"
+          >
+            −
+          </button>
+          {levels.map((name, index) => (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={index === 4}
+              onClick={() => index < 4 && out(index)}
+              className={`whitespace-nowrap rounded-full px-2.5 py-1.5 text-[13px] font-medium transition-colors md:px-3.5 ${index < 2 ? "hidden md:block" : ""} ${
+                index === 4 ? "bg-ink text-paper" : "text-soft hover:text-ink"
+              }`}
+            >
+              {name}
+            </button>
+          ))}
+          <button type="button" aria-label={labels.zoomIn} disabled className="grid h-9 w-9 place-items-center rounded-full text-lg font-medium text-ink disabled:opacity-30">
+            +
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The memory beside this one, just outside the frame: a finger brings it in. */
+function Peek({ peer, side }: { peer: UpClosePeer; side: 1 | -1 }) {
+  const picture = peer.kind === "photo" || peer.kind === "video" ? peer.full : null;
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 flex items-center justify-center"
+      style={{ transform: `translateX(calc(${side * 100}% + ${side * GAP}px))` }}
+    >
+      {picture ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={picture} alt="" draggable={false} style={{ aspectRatio: String(peer.ratio) }} className="max-h-full max-w-full object-contain" />
+      ) : (
+        <div className="w-full rounded-[22px] bg-card p-7 ring-1 ring-line">
+          <QuoteIcon size={22} className="mb-3 text-glow" />
+          {peer.title && <p dir="auto" className="mb-2 text-xl font-semibold leading-snug tracking-tight">{peer.title}</p>}
+          {peer.text && <p dir="auto" className="words line-clamp-6 text-[15px] leading-relaxed text-ink/85">{peer.text}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Earlier / later under a memory without one big picture, with the day it leads to. */
+function DayButton({ dir, peer, label, disabled, onClick }: { dir: 1 | -1; peer: UpClosePeer | null; label: string; disabled: boolean; onClick: () => void }) {
+  if (!peer) return <span />;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      className="inline-flex items-center gap-1.5 rounded-full bg-card px-3.5 py-2 text-sm text-soft ring-1 ring-line hover:text-ink disabled:opacity-40"
+    >
+      {dir === -1 && <ChevronIcon dir="back" size={16} />}
+      <span>{peer.label ?? label}</span>
+      {dir === 1 && <ChevronIcon size={16} />}
+    </button>
+  );
+}

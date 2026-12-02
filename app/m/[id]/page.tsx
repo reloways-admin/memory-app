@@ -6,13 +6,12 @@ import { downloadName } from "@/lib/download-name";
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { chatLine } from "@/lib/audio";
 import { Transcript } from "@/components/Transcript";
-import { ChatThread } from "@/components/ChatThread";
 import { threadWithUrls } from "@/lib/page";
 import { transcriptionAvailable } from "@/lib/ai/transcribe";
 import { notFound } from "next/navigation";
 import { isAdmin } from "@/lib/auth";
-import { formatDate } from "@/lib/dates";
-import { allPeopleAndPlaces, getMemory, heartNames, memoryComments, neighbours } from "@/lib/memories";
+import { formatDate, parseDate, type Lang } from "@/lib/dates";
+import { allPeopleAndPlaces, aroundMemory, getMemory, heartNames, memoryComments, type AroundRow } from "@/lib/memories";
 import { KnowMore } from "@/components/KnowMore";
 import { mediaUrl, pageContext } from "@/lib/page";
 import { parseVideoUrl } from "@/lib/video";
@@ -22,14 +21,18 @@ import { Translatable } from "@/components/Translate";
 import { Comments } from "@/components/Comments";
 import { MemoryActions } from "@/components/MemoryActions";
 import { nameFor } from "@/lib/names";
-import { ChevronIcon, EditIcon, PlaceIcon } from "@/components/Icons";
-import { BackButton } from "@/components/BackButton";
+import { EditIcon, PlaceIcon } from "@/components/Icons";
 import { Avatar } from "@/components/Avatar";
 import { faceUrl } from "@/lib/face";
 import { googleMapsUrl } from "@/lib/maps";
 import { spotLabel } from "@/lib/geo-shape";
 import { keptTranslations } from "@/lib/translate-run";
 import type { TextRef } from "@/lib/translate";
+import { UpClose, type UpClosePeer } from "@/components/UpClose";
+import { ChatMoment, Expandable, ShareButton, WhenWasThis } from "@/components/UpCloseParts";
+import { placeInDay, windowAround } from "@/lib/up-close";
+
+const LOCALE: Record<Lang, string> = { he: "he-IL", de: "de-DE", en: "en-GB" };
 
 export async function generateMetadata({ params }: PageProps<"/m/[id]">) {
   const { db } = await pageContext();
@@ -37,13 +40,26 @@ export async function generateMetadata({ params }: PageProps<"/m/[id]">) {
   return { title: card?.title || card?.text.slice(0, 40) || undefined };
 }
 
+/** The day a memory beside this one leads to, short ("17 July"; with its year when that is another one). */
+function shortWhen(row: Pick<AroundRow, "year" | "month" | "day" | "precision" | "approx">, lang: Lang, year: number | null = row.year): string | null {
+  if (row.year === null || row.precision === "none") return null;
+  if (row.precision === "day" && row.month !== null && row.day !== null && row.year === year) {
+    return new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(row.year, row.month - 1, row.day)));
+  }
+  return formatDate(row, lang);
+}
+
+/**
+ * A memory "Up close" (components/UpClose.tsx): the closest distance of the timeline, with
+ * everything about it. The timeline opens it in place; a link opens it straight here.
+ */
 export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
   const { id } = await params;
   const { db, viewer, settings, lang, t } = await pageContext();
   const card = await getMemory(db, id);
   if (!card) notFound();
   const [around, notes, hearts, inMoments] = await Promise.all([
-    neighbours(db, id),
+    aroundMemory(db, id),
     memoryComments(db, id),
     heartNames(db, id),
     // Moments from chats this photo was sent in (lib/thread.ts: photo.memoryId).
@@ -59,6 +75,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
   const textRefs: TextRef[] = [
     ...(card.title?.trim() ? [{ kind: "memory.title" as const, id: card.id }] : []),
     ...(card.text.trim() ? [{ kind: "memory.text" as const, id: card.id }] : []),
+    ...(card.transcript?.trim() ? [{ kind: "memory.transcript" as const, id: card.id }] : []),
     ...notes.filter((note) => note.text.trim()).map((note) => ({ kind: "comment" as const, id: note.id })),
   ];
   const kept = await keptTranslations(db, textRefs, lang, viewer.id);
@@ -71,294 +88,354 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
   const needDate = card.precision === "none" || card.approx;
   const needPlace = !card.placeId;
   const fillPlaces = !canEdit && (needDate || needPlace) ? (await allPeopleAndPlaces(db)).places : null;
+  const undated = card.precision === "none" || card.year === null;
 
-  // Back to the timeline, with this memory open over it (components/TimeCanvas.tsx).
-  const back = { href: `/#m=${card.id}`, label: t.nav.timeline };
+  // Where it stands in time: the pill, the memories on each side, the film strip, the ruler.
+  const born = parseDate(settings.born).year;
+  const died = parseDate(settings.died).year;
+  const age = card.year !== null && born !== null && card.year >= born ? card.year - born : null;
+  const rows = around?.rows ?? [];
+  const at = around?.at ?? 0;
+  const shownById = new Map((around?.shown ?? []).map((row) => [row.id, row]));
+  const detail = (index: number) => (rows[index] ? shownById.get(rows[index].id) : undefined);
+  const peer = (row: AroundRow | undefined): UpClosePeer | null =>
+    row
+      ? {
+          id: row.id,
+          kind: row.kind,
+          full: row.kind === "photo" || row.kind === "video" ? mediaUrl(row.fullPath ?? row.thumbPath) : null,
+          ratio: row.width && row.height ? row.width / row.height : 1,
+          title: row.title,
+          text: row.text,
+          label: shortWhen(row, lang, card.year),
+        }
+      : null;
+  const span = windowAround(rows.length, at, 4);
+  const strip = rows
+    .slice(span.start, span.end)
+    .flatMap((row) => shownById.get(row.id) ?? [])
+    .map((row) => ({ id: row.id, kind: row.kind, thumb: mediaUrl(row.thumbPath), title: row.title || row.text.slice(0, 60) || null }));
+  const inDay = placeInDay(rows, at);
+  const dayLabel = shortWhen(card, lang);
+  const position = undated
+    ? rows.length > 1
+      ? t.upClose.position(at + 1, rows.length)
+      : null
+    : inDay
+      ? `${t.upClose.position(inDay.n, inDay.of)} · ${dayLabel}`
+      : null;
+  const month = card.month !== null && card.year !== null ? new Intl.DateTimeFormat(LOCALE[lang], { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(card.year, card.month - 1, 1))) : null;
+  const crumbs: { label: string; level: 0 | 1 | 2 | 3 }[] = [{ label: t.time.levels[0], level: 0 }];
+  // The last step says only what the steps before it don't: "1979 › July › 16 July · age 41".
+  const ageLabel = age !== null ? t.timeline.age(age) : null;
+  let here = [date, ageLabel].filter(Boolean).join(" · ");
+  if (undated) {
+    crumbs.push({ label: t.time.undated, level: 3 });
+    here = rows.length > 1 ? t.upClose.position(at + 1, rows.length) : t.time.undated;
+  } else {
+    if (card.precision === "month" || card.precision === "day") crumbs.push({ label: String(card.year), level: 1 });
+    if (card.precision === "day" && month) crumbs.push({ label: month, level: 2 });
+    if (card.precision === "day" && dayLabel) here = [dayLabel, ageLabel].filter(Boolean).join(" · ");
+    if (card.precision === "month" && month) here = [month, ageLabel].filter(Boolean).join(" · ");
+  }
+  const first = around?.years.first ?? null;
+  const last = around?.years.last ?? null;
+  const ruler = first !== null && last !== null ? { from: Math.min(born ?? first, first), to: Math.max(died ?? last, last), year: undated ? null : card.year } : null;
 
-  return (
-    <article className="mx-auto max-w-5xl px-4 pb-16 md:px-8">
-      <nav className="flex items-center justify-between pt-6 text-sm text-soft">
-        <div className="flex items-center gap-1" aria-label={t.memory.olderNewer}>
-          {around.prev && (
-            <Link href={`/m/${around.prev}`} aria-label={t.timeline.previous} className="rounded-full p-2 hover:bg-card hover:text-ink">
-              <ChevronIcon dir="back" size={18} />
-            </Link>
-          )}
-          {around.next && (
-            <Link href={`/m/${around.next}`} aria-label={t.timeline.next} className="rounded-full p-2 hover:bg-card hover:text-ink">
-              <ChevronIcon size={18} />
-            </Link>
-          )}
-        </div>
-        <BackButton href={back.href} label={back.label} />
-      </nav>
+  const visual = (card.kind === "photo" && !!full) || (card.kind === "video" && (!!card.videoPath || !!video));
+  const shown = { viewTransitionName: "open-media" } as const;
+  const viewerLabels = {
+    title: t.memory.viewer,
+    close: t.common.close,
+    zoomIn: t.memory.zoomIn,
+    zoomOut: t.memory.zoomOut,
+    more: t.memory.more,
+    download: t.memory.download,
+    save: t.memory.savePhoto,
+    shareLink: t.upClose.shareLink,
+    copied: t.upClose.copied,
+  };
+  const hasWords = !!(card.title?.trim() || card.text.trim());
 
-      <div className="mt-6 grid gap-10 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <div>
-          {card.kind === "photo" && full && (
-            <div className="print relative mx-auto w-fit" title={t.memory.openOriginal}>
-              {/* A tap shows it full screen, to zoom and download; a Live Photo plays on a long press, or from LIVE. */}
-              <OpenablePhoto
-                src={full}
-                clip={mediaUrl(card.clipPath)}
-                alt={card.text.slice(0, 160)}
-                liveLabel={t.memory.playLive}
-                openLabel={t.memory.openOriginal}
-                className="max-h-[78dvh] w-auto max-w-full object-contain"
-                width={card.width ?? undefined}
-                height={card.height ?? undefined}
-                downloadName={downloadName(card)}
-                labels={{
-                  title: t.memory.viewer,
-                  close: t.common.close,
-                  zoomIn: t.memory.zoomIn,
-                  zoomOut: t.memory.zoomOut,
-                  more: t.memory.more,
-                  download: t.memory.download,
-                  save: t.memory.savePhoto,
-                }}
-              />
+  const media = (
+    <>
+      {card.kind === "photo" && full && (
+        // A tap shows it full screen, to zoom, download or share; a Live Photo plays on a long press, or from LIVE.
+        <OpenablePhoto
+          src={full}
+          clip={mediaUrl(card.clipPath)}
+          alt={card.text.slice(0, 160)}
+          liveLabel={t.memory.playLive}
+          openLabel={t.memory.openOriginal}
+          className="max-h-full max-w-full object-contain"
+          style={{ ...shown, aspectRatio: card.width && card.height ? String(card.width / card.height) : undefined }}
+          openClassName="flex h-full w-full items-center justify-center"
+          badgeClassName="end-3 top-3"
+          width={card.width ?? undefined}
+          height={card.height ?? undefined}
+          downloadName={downloadName(card)}
+          labels={viewerLabels}
+        />
+      )}
+      {card.kind === "video" && card.videoPath && (
+        // A video kept here: played from its parts (app/media), its frame shown until it starts.
+        <video
+          controls
+          playsInline
+          preload="metadata"
+          poster={full ?? undefined}
+          src={mediaUrl(card.videoPath) ?? undefined}
+          width={card.width ?? undefined}
+          height={card.height ?? undefined}
+          style={shown}
+          className="max-h-full max-w-full bg-black"
+        />
+      )}
+      {video && (
+        <iframe
+          src={video.embedUrl}
+          title={card.title ?? "video"}
+          className="aspect-video w-full"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+          allowFullScreen
+          referrerPolicy="strict-origin-when-cross-origin"
+        />
+      )}
+      {card.kind === "audio" && card.audioPath && (
+        // A recording: their own voice comes with a gentle line, and starts softly.
+        <div style={shown} className="rounded-[24px] bg-card p-5 ring-1 ring-line md:p-8">
+          {card.ownVoice ? (
+            <div className="mb-6 rounded-[16px] bg-glow-soft px-4 py-3">
+              <p className="text-sm font-semibold">{t.voice.gentleTitle(nameFor(settings, lang))}</p>
+              <p className="mt-0.5 text-sm text-soft">{t.voice.gentleBody}</p>
             </div>
+          ) : (
+            <p className="mb-5 text-sm font-medium text-soft">{t.voice.tabTold(nameFor(settings, lang))}</p>
           )}
-          {inMoments.length > 0 && (
-            <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-soft">
-              <span>{t.links.inChat}:</span>
-              {inMoments.map((moment) => (
-                <Link key={moment.id} href={`/m/${moment.id}`} className="font-medium text-ink underline underline-offset-2">
-                  <bdi>{moment.title || t.moments.readTitle}</bdi>
-                </Link>
-              ))}
+          <div data-noswipe>
+            <AudioPlayer
+              src={mediaUrl(card.audioPath)!}
+              peaks={card.peaks}
+              duration={card.duration}
+              own={card.ownVoice}
+              size="lg"
+              soft={card.ownVoice}
+              labels={{ play: t.voice.play, pause: t.voice.pause, cantPlay: t.voice.cantPlay, download: t.voice.download, seek: t.voice.seek }}
+            />
+          </div>
+          <Transcript lang={lang} target={{ kind: "memory", id: card.id }} text={card.transcript} canWrite={canEdit && transcriptionAvailable()} canEdit={canEdit} kept={kept} canTranslate={aiOn} />
+          {card.chatApp && (
+            <p className="mt-4 text-sm text-soft">
+              <bdi>{chatLine({ app: card.chatApp, name: card.chatName, speaker: card.speaker }, t.voiceReview.sentBy)}</bdi>
             </p>
           )}
-          {card.kind === "video" && card.videoPath && (
-            // A video kept here: played from its parts (app/media), its frame shown until it starts.
-            <div className="print mx-auto w-fit">
-              <video
-                controls
-                playsInline
-                preload="metadata"
-                poster={full ?? undefined}
-                src={mediaUrl(card.videoPath) ?? undefined}
-                width={card.width ?? undefined}
-                height={card.height ?? undefined}
-                className="max-h-[78dvh] w-auto max-w-full bg-black"
-              />
-            </div>
-          )}
-          {video && (
-            <div className="print">
-              <iframe
-                src={video.embedUrl}
-                title={card.title ?? "video"}
-                className="aspect-video w-full"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-                allowFullScreen
-                referrerPolicy="strict-origin-when-cross-origin"
-              />
-            </div>
-          )}
-          {card.kind === "audio" && card.audioPath && (
-            // A recording: their own voice comes with a gentle line, and starts softly.
-            <div className="rounded-[24px] bg-card p-5 ring-1 ring-line md:p-8">
-              {card.ownVoice ? (
-                <div className="mb-6 rounded-[16px] bg-glow-soft px-4 py-3">
-                  <p className="text-sm font-semibold">{t.voice.gentleTitle(nameFor(settings, lang))}</p>
-                  <p className="mt-0.5 text-sm text-soft">{t.voice.gentleBody}</p>
-                </div>
-              ) : (
-                <p className="mb-5 text-sm font-medium text-soft">{t.voice.tabTold(nameFor(settings, lang))}</p>
-              )}
-              <AudioPlayer
-                src={mediaUrl(card.audioPath)!}
-                peaks={card.peaks}
-                duration={card.duration}
-                own={card.ownVoice}
-                size="lg"
-                soft={card.ownVoice}
-                labels={{ play: t.voice.play, pause: t.voice.pause, cantPlay: t.voice.cantPlay, download: t.voice.download, seek: t.voice.seek }}
-              />
-              <Transcript lang={lang} target={{ kind: "memory", id: card.id }} text={card.transcript} canWrite={canEdit && transcriptionAvailable()} canEdit={canEdit} />
-              {card.chatApp && (
-                <p className="mt-4 text-sm text-soft">
-                  <bdi>{chatLine({ app: card.chatApp, name: card.chatName, speaker: card.speaker }, t.voiceReview.sentBy)}</bdi>
-                </p>
-              )}
-            </div>
-          )}
-          {card.kind === "chat" && card.thread && (
-            // A moment from a chat, as it was written, with its photos and voice messages.
-            <div className="rounded-[24px] bg-card p-4 ring-1 ring-line md:p-6">
-              <ChatThread lang={lang} thread={threadWithUrls(card.thread) ?? []} />
-              {card.chatApp && (
-                <p className="mt-4 text-sm text-soft">
-                  <bdi>{chatLine({ app: card.chatApp, name: card.chatName, speaker: null }, t.voiceReview.sentBy)}</bdi>
-                </p>
-              )}
-            </div>
-          )}
-          {card.kind === "story" && (
-            <div className="rounded-[24px] bg-card px-6 py-8 ring-1 ring-line md:px-10 md:py-12">
-              <Translatable
-                lang={lang}
-                canTranslate={aiOn}
-                kept={kept}
-                parts={[
-                  { kind: "memory.title", id: card.id, text: card.title ?? "", as: "h1", className: "mb-6 font-display text-3xl leading-tight md:text-4xl" },
-                  { kind: "memory.text", id: card.id, text: card.text, className: "words text-lg leading-[1.8]" },
-                ]}
-              />
-            </div>
+        </div>
+      )}
+      {card.kind === "chat" && card.thread && (
+        // A moment from a chat, as it was written: its first messages, and all of them a tap away.
+        <div style={shown} className="rounded-[24px] bg-card p-4 ring-1 ring-line md:p-6">
+          <ChatMoment lang={lang} thread={threadWithUrls(card.thread) ?? []} />
+          {card.chatApp && (
+            <p className="mt-4 text-sm text-soft">
+              <bdi>{chatLine({ app: card.chatApp, name: card.chatName, speaker: null }, t.voiceReview.sentBy)}</bdi>
+            </p>
           )}
         </div>
-
-        <div className="space-y-7">
-          {card.kind !== "story" && (
-            <div>
-              {card.title || card.text ? (
-                <Translatable
-                  lang={lang}
-                  canTranslate={aiOn}
-                  kept={kept}
-                  parts={[
-                    { kind: "memory.title", id: card.id, text: card.title ?? "", as: "h1", className: "mb-3 font-display text-3xl leading-tight" },
-                    { kind: "memory.text", id: card.id, text: card.text, className: "words text-xl leading-relaxed" },
-                  ]}
-                />
-              ) : (
-                <p className="text-sm text-faint">{t.memory.noWords}</p>
-              )}
-            </div>
-          )}
-
-          <dl className="space-y-3 text-sm">
-            {date && (
-              <div>
-                <dt className="sr-only">{t.edit.date}</dt>
-                <dd className="font-display text-lg">{date}</dd>
-              </div>
-            )}
-            {card.placeName && card.placeId && (
-              <div>
-                <dt className="sr-only">{t.memory.place}</dt>
-                <dd className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <Link href={`/places/${card.placeId}`} className="inline-flex items-center gap-1.5 text-soft hover:text-ink">
-                    <PlaceIcon size={16} />
-                    <bdi>{card.placeName}</bdi>
-                  </Link>
-                  <a
-                    href={card.spot?.url ?? googleMapsUrl({ lat: card.lat, lng: card.lng, name: card.placeOriginal ?? card.placeName })}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-xs text-faint underline-offset-2 hover:text-ink hover:underline"
-                  >
-                    {t.places.map}
-                  </a>
-                </dd>
-              </div>
-            )}
-            {card.spot && (
-              <div>
-                <dt className="sr-only">{t.spot.label}</dt>
-                <dd>
-                  <a href={card.spot.url} target="_blank" rel="noopener noreferrer" title={t.spot.open} className="inline-flex items-start gap-1.5 text-sm text-soft underline decoration-line underline-offset-2 hover:text-ink">
-                    {!(card.placeName && card.placeId) && <PlaceIcon size={16} />}
-                    <bdi>{spotLabel(card.spot)}</bdi>
-                    <span aria-hidden="true">↗</span>
-                  </a>
-                </dd>
-              </div>
-            )}
-            {card.people.length > 0 && (
-              <div>
-                <dt className="mb-1.5 text-xs text-faint">{t.memory.people}</dt>
-                <dd className="flex flex-wrap gap-1.5">
-                  {card.people.map((person) => (
-                    <Link
-                      key={person.id}
-                      href={`/people/${person.id}`}
-                      className="rounded-full border border-line bg-card px-3 py-1 hover:border-ink"
-                    >
-                      {person.name}
-                    </Link>
-                  ))}
-                </dd>
-              </div>
-            )}
-            {card.tags.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 text-xs text-soft">
-                {card.tags.map((tag) => (
-                  <span key={tag} className="rounded-full bg-line/60 px-2 py-0.5">
-                    {tag}
-                  </span>
-                ))}
-              </div>
-            )}
-            {card.authorName && (
-              <p className="flex items-center gap-2 text-xs text-faint">
-                <Avatar name={card.authorName} src={card.authorFace} size={26} />
-                <span>{t.memory.by(card.authorName)}</span>
-              </p>
-            )}
-          </dl>
-          {fillPlaces && (
-            <div className="mt-6">
-              <KnowMore lang={lang} memoryId={card.id} needDate={needDate} needPlace={needPlace} places={fillPlaces} born={settings.born ?? null} />
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center gap-2">
-            <HeartButton
-              memoryId={card.id}
-              viewer={{ id: viewer.id, name: viewer.name }}
-              hearts={hearts}
-              labels={{ heart: t.memory.heart, remove: t.memory.removeHeart }}
+      )}
+      {card.kind === "story" && (
+        <div style={shown} className="rounded-[24px] bg-card px-6 py-8 ring-1 ring-line md:px-10 md:py-12">
+          <Expandable lang={lang}>
+            <Translatable
+              lang={lang}
+              canTranslate={aiOn}
+              kept={kept}
+              parts={[
+                { kind: "memory.title", id: card.id, text: card.title ?? "", as: "h1", className: "mb-6 font-display text-3xl leading-tight md:text-4xl" },
+                { kind: "memory.text", id: card.id, text: card.text, className: "words text-lg leading-[1.8]" },
+              ]}
             />
-            {canEdit && (
-              <Link href={`/m/${card.id}/edit`} className="inline-flex items-center gap-1.5 rounded-full border border-line px-3.5 py-2 text-sm text-soft hover:text-ink">
-                <EditIcon size={16} />
-                {t.common.edit}
-              </Link>
-            )}
-          </div>
-
-          <MemoryActions
-            memoryId={card.id}
-            lang={lang}
-            canEdit={canEdit}
-            canSetCover={isAdmin(viewer) && card.kind === "photo"}
-            isCover={settings.coverMemoryId === card.id}
-            photoSrc={card.kind === "photo" ? full : null}
-            isInvite={settings.invitePhotoFrom === card.id}
-            canDescribe={canEdit && card.kind === "photo" && aiOn}
-            aiNote={card.aiNote}
-            labels={{
-              delete: t.common.delete,
-              confirmDelete: t.memory.confirmDelete,
-              setCover: t.memory.setCover,
-              isCover: t.memory.isCover,
-              setInvite: t.memory.setInvite(nameFor(settings, lang)),
-              isInvite: t.memory.isInvite(nameFor(settings, lang)),
-              error: t.common.error,
-              describe: t.memory.describe,
-              describing: t.memory.describing,
-              aiNote: t.memory.aiNote,
-              failed: t.add.aiFailed,
-              suggested: t.add.suggested,
-            }}
-          />
-
-          <Comments
-            memoryId={card.id}
-            viewer={{ id: viewer.id, name: viewer.name, face: faceUrl(viewer) }}
-            admin={isAdmin(viewer)}
-            lang={lang}
-            canTranslate={aiOn}
-            kept={kept}
-            comments={notes.map((note) => ({ ...note, createdAt: note.createdAt.toISOString() }))}
-            labels={{ title: t.memory.comments, placeholder: t.memory.writeComment, send: t.memory.send, remove: t.memory.deleteComment }}
-          />
+          </Expandable>
         </div>
+      )}
+    </>
+  );
+
+  const details = (
+    <>
+      {inMoments.length > 0 && (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-soft">
+          <span>{t.links.inChat}:</span>
+          {inMoments.map((moment) => (
+            <Link key={moment.id} href={`/m/${moment.id}`} className="font-medium text-ink underline underline-offset-2">
+              <bdi>{moment.title || t.moments.readTitle}</bdi>
+            </Link>
+          ))}
+        </p>
+      )}
+      {card.kind !== "story" && (
+        <div>
+          {hasWords ? (
+            <Translatable
+              lang={lang}
+              canTranslate={aiOn}
+              kept={kept}
+              parts={[
+                { kind: "memory.title", id: card.id, text: card.title ?? "", as: "h1", className: "mb-3 font-display text-3xl leading-tight" },
+                { kind: "memory.text", id: card.id, text: card.text, className: "words text-xl leading-relaxed" },
+              ]}
+            />
+          ) : (
+            // No words at all: the date is the heading.
+            <h1 className="font-display text-3xl leading-tight">{date ?? t.time.undated}</h1>
+          )}
+        </div>
+      )}
+
+      {canEdit && undated && <WhenWasThis lang={lang} memoryId={card.id} />}
+
+      <dl className="space-y-3 text-sm">
+        {date && (hasWords || card.kind === "story") && (
+          <div>
+            <dt className="sr-only">{t.edit.date}</dt>
+            <dd className="font-display text-lg">{[date, age !== null ? t.timeline.age(age) : null].filter(Boolean).join(" · ")}</dd>
+          </div>
+        )}
+        {card.placeName && card.placeId && (
+          <div>
+            <dt className="sr-only">{t.memory.place}</dt>
+            <dd className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Link href={`/places/${card.placeId}`} className="inline-flex items-center gap-1.5 text-soft hover:text-ink">
+                <PlaceIcon size={16} />
+                <bdi>{card.placeName}</bdi>
+              </Link>
+              <a
+                href={card.spot?.url ?? googleMapsUrl({ lat: card.lat, lng: card.lng, name: card.placeOriginal ?? card.placeName })}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-faint underline-offset-2 hover:text-ink hover:underline"
+              >
+                {t.places.map}
+              </a>
+            </dd>
+          </div>
+        )}
+        {card.spot && (
+          <div>
+            <dt className="sr-only">{t.spot.label}</dt>
+            <dd>
+              <a href={card.spot.url} target="_blank" rel="noopener noreferrer" title={t.spot.open} className="inline-flex items-start gap-1.5 text-sm text-soft underline decoration-line underline-offset-2 hover:text-ink">
+                {!(card.placeName && card.placeId) && <PlaceIcon size={16} />}
+                <bdi>{spotLabel(card.spot)}</bdi>
+                <span aria-hidden="true">↗</span>
+              </a>
+            </dd>
+          </div>
+        )}
+        {card.people.length > 0 && (
+          <div>
+            <dt className="mb-1.5 text-xs text-faint">{t.memory.people}</dt>
+            <dd className="flex flex-wrap gap-1.5">
+              {card.people.map((person) => (
+                <Link key={person.id} href={`/people/${person.id}`} className="rounded-full border border-line bg-card px-3 py-1 hover:border-ink">
+                  {person.name}
+                </Link>
+              ))}
+            </dd>
+          </div>
+        )}
+        {card.tags.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 text-xs text-soft">
+            {card.tags.map((tag) => (
+              <span key={tag} className="rounded-full bg-line/60 px-2 py-0.5">
+                {tag}
+              </span>
+            ))}
+          </div>
+        )}
+        {card.authorName && (
+          <p className="flex items-center gap-2 text-xs text-faint">
+            <Avatar name={card.authorName} src={card.authorFace} size={26} />
+            <span>{t.memory.by(card.authorName)}</span>
+          </p>
+        )}
+      </dl>
+      {fillPlaces && <KnowMore lang={lang} memoryId={card.id} needDate={needDate} needPlace={needPlace} places={fillPlaces} born={settings.born ?? null} />}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <HeartButton memoryId={card.id} viewer={{ id: viewer.id, name: viewer.name }} hearts={hearts} labels={{ heart: t.memory.heart, remove: t.memory.removeHeart }} />
+        {canEdit && (
+          <Link href={`/m/${card.id}/edit`} className="inline-flex items-center gap-1.5 rounded-full border border-line px-3.5 py-2 text-sm text-soft hover:text-ink">
+            <EditIcon size={16} />
+            {t.common.edit}
+          </Link>
+        )}
+        <ShareButton lang={lang} title={card.title ?? undefined} />
       </div>
-    </article>
+
+      <MemoryActions
+        memoryId={card.id}
+        lang={lang}
+        canEdit={canEdit}
+        canSetCover={isAdmin(viewer) && card.kind === "photo"}
+        isCover={settings.coverMemoryId === card.id}
+        photoSrc={card.kind === "photo" ? full : null}
+        isInvite={settings.invitePhotoFrom === card.id}
+        canDescribe={canEdit && card.kind === "photo" && aiOn}
+        aiNote={card.aiNote}
+        labels={{
+          delete: t.common.delete,
+          confirmDelete: t.memory.confirmDelete,
+          setCover: t.memory.setCover,
+          isCover: t.memory.isCover,
+          setInvite: t.memory.setInvite(nameFor(settings, lang)),
+          isInvite: t.memory.isInvite(nameFor(settings, lang)),
+          error: t.common.error,
+          describe: t.memory.describe,
+          describing: t.memory.describing,
+          aiNote: t.memory.aiNote,
+          failed: t.add.aiFailed,
+          suggested: t.add.suggested,
+        }}
+      />
+
+      <Comments
+        memoryId={card.id}
+        viewer={{ id: viewer.id, name: viewer.name, face: faceUrl(viewer) }}
+        admin={isAdmin(viewer)}
+        lang={lang}
+        canTranslate={aiOn}
+        kept={kept}
+        comments={notes.map((note) => ({ ...note, createdAt: note.createdAt.toISOString(), editedAt: note.editedAt ? note.editedAt.toISOString() : null }))}
+        labels={{ title: t.memory.comments, placeholder: t.memory.writeComment, send: t.memory.send, remove: t.memory.deleteComment }}
+      />
+    </>
+  );
+
+  return (
+    <UpClose
+      id={card.id}
+      rtl={lang === "he"}
+      visual={visual}
+      crumbs={crumbs}
+      here={here || t.time.undated}
+      prev={peer(detail(at - 1))}
+      next={peer(detail(at + 1))}
+      strip={strip}
+      at={strip.findIndex((thumb) => thumb.id === card.id)}
+      position={visual ? position : null}
+      ruler={ruler}
+      levels={[...t.time.levels, t.upClose.level]}
+      labels={{
+        earlier: t.time.prev,
+        later: t.time.next,
+        zoomOut: t.upClose.toTimeline,
+        zoomIn: t.time.zoomIn,
+        film: t.upClose.film,
+        toTimeline: t.upClose.toTimeline,
+        rail: t.time.rail,
+      }}
+      media={media}
+      details={details}
+    />
   );
 }
