@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { openLocalDb, type Db } from "@/lib/db/client";
-import { comments, members, memories, people } from "@/lib/db/schema";
-import { cachedTranslations, personRefs, sourceTexts, translateMissing, type Translator } from "@/lib/translate";
+import { comments, linkInbox, members, memories, momentInbox, people } from "@/lib/db/schema";
+import { cachedTranslations, personRefs, readableRefs, sourceTexts, threadRefs, translateMissing, type TextRef, type Translator } from "@/lib/translate";
 import { googleMapsUrl } from "@/lib/maps";
 import type { Lang } from "@/lib/dates";
 
@@ -80,5 +80,86 @@ describe("googleMapsUrl", () => {
   it("opens the camera's point when there is one, else searches the name", () => {
     expect(googleMapsUrl({ lat: 53.8655, lng: 10.6866, name: "Lübeck" })).toBe("https://www.google.com/maps/search/?api=1&query=53.865500%2C10.686600");
     expect(googleMapsUrl({ lat: null, lng: null, name: "Lübeck" })).toBe("https://www.google.com/maps/search/?api=1&query=L%C3%BCbeck");
+  });
+});
+
+describe("waiting words (To review)", () => {
+  const link: TextRef[] = [
+    { kind: "link.words", id: "lnk00001" },
+    { kind: "link.why", id: "lnk00001" },
+  ];
+  const messages: TextRef[] = [0, 1, 2].map((index) => ({ kind: "moment.message", id: `mom00001-${index}` }));
+
+  beforeAll(async () => {
+    await db.insert(members).values({ id: "member2", name: "Anna", role: "member" });
+    await db.insert(linkInbox).values({ id: "lnk00001", ownerId: "owner1", targetKind: "memory", targetId: "mem00001", chatApp: "telegram", words: "Ein Sommertag am Strand", why: "Am selben Tag geschickt" });
+    await db.insert(momentInbox).values({
+      id: "mom00001",
+      ownerId: "owner1",
+      chatApp: "telegram",
+      title: "Abend am See",
+      thread: [
+        { at: null, from: "Ruth", own: true, text: "Kommst du heute?" },
+        { at: null, from: "Lena", own: false, photo: { full: "m/mem00001/full.jpg", thumb: "m/mem00001/thumb.jpg", width: 10, height: 10 } },
+        { at: null, from: "Lena", own: false, text: "Ja, um acht." },
+      ],
+    });
+  });
+
+  it("only their bringer may have them translated (and so read them)", async () => {
+    const family = [{ kind: "memory.title" as const, id: "mem00001" }];
+    expect(await readableRefs(db, [...family, ...link, ...messages], "owner1")).toHaveLength(6);
+    expect(await readableRefs(db, [...family, ...link, ...messages], "member2")).toEqual(family);
+  });
+
+  it("reads a chat message by its place in the thread, and skips a photo without words", async () => {
+    const texts = await sourceTexts(db, [...link, ...messages]);
+    expect(texts.get("link.words:lnk00001")).toBe("Ein Sommertag am Strand");
+    expect(texts.get("moment.message:mom00001-0")).toBe("Kommst du heute?");
+    expect(texts.has("moment.message:mom00001-1")).toBe(false);
+    expect(texts.get("moment.message:mom00001-2")).toBe("Ja, um acht.");
+  });
+
+  it("a message taken out of the thread is never shown with another's translation", async () => {
+    const fake = fakeTranslator();
+    await translateMissing(db, messages, "he", fake.translate);
+    // The photo (place 1) is taken out: "Ja, um acht." moves to place 1.
+    const [row] = await db.select().from(momentInbox).where(eq(momentInbox.id, "mom00001"));
+    await db.update(momentInbox).set({ thread: row.thread.filter((_, index) => index !== 1) }).where(eq(momentInbox.id, "mom00001"));
+    const again = fakeTranslator();
+    const done = await translateMissing(db, messages, "he", again.translate);
+    expect(again.calls[0].keys).toEqual(["moment.message:mom00001-1"]);
+    expect(done.get("moment.message:mom00001-1")).toBe("[he] Ja, um acht.");
+    expect(done.has("moment.message:mom00001-2")).toBe(false);
+  });
+});
+
+describe("a published chat moment", () => {
+  beforeAll(async () => {
+    await db.insert(memories).values({
+      id: "chat0001",
+      kind: "chat",
+      title: "Am Abend",
+      text: "",
+      precision: "none",
+      approx: false,
+      authorId: "owner1",
+      thread: [
+        { at: null, from: "Ruth", own: true, text: "Bist du schon da?" },
+        { at: null, from: "Lena", own: false, photo: { full: "m/mem00001/full.jpg", thumb: "m/mem00001/thumb.jpg", width: 10, height: 10 } },
+        { at: null, from: "Lena", own: false, text: "Gleich!" },
+      ],
+    });
+  });
+
+  it("its messages with words are translated one by one, for every member", async () => {
+    const [row] = await db.select().from(memories).where(eq(memories.id, "chat0001"));
+    const refs = threadRefs(row.id, row.thread);
+    expect(refs.map((ref) => ref.id)).toEqual(["chat0001-0", "chat0001-2"]);
+    expect(await readableRefs(db, refs, "member2")).toEqual(refs);
+    const fake = fakeTranslator();
+    const done = await translateMissing(db, refs, "he", fake.translate);
+    expect(done.get("memory.message:chat0001-0")).toBe("[he] Bist du schon da?");
+    expect(done.get("memory.message:chat0001-2")).toBe("[he] Gleich!");
   });
 });

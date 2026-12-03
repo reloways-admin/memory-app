@@ -197,6 +197,15 @@ select.field[dir="rtl"] {
     opacity: 0;
     pointer-events: none;
   }
+  /* On "To review" the top bar steps aside too, so the list has the whole screen (app/inbox). */
+  html[data-bars="away"]:has([data-review-page]) .site-header {
+    transform: translateY(-100%);
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+.site-header {
+  transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 300ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -259,3 +268,10 @@ select.field[dir="rtl"] {
 /* A row that scrolls sideways without a bar (the film strip, components/UpClose.tsx). */
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* A side panel open (components/import/SidePanel.tsx): on a wide screen the page steps aside, the panel beside it. */
+@media (min-width: 1100px) {
+  html[data-panel="open"] body {
+    padding-inline-end: min(560px, 50vw);
+  }
+}

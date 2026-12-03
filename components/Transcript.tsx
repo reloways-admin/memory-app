@@ -7,6 +7,7 @@ import { transcribeVoice } from "@/app/voice-actions";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { Translatable } from "./Translate";
+import { useReviewTranslation, Wants } from "./import/ReviewTranslation";
 
 /**
  * "What is said": a recording's words, written down by the AI (OpenAI) at the press of a button,
@@ -38,6 +39,7 @@ export function Transcript({
   canTranslate?: boolean;
 }) {
   const t = MESSAGES[lang].transcript;
+  const review = useReviewTranslation();
   const router = useRouter();
   const [text, setText] = useState(initial);
   const [draft, setDraft] = useState<string | null>(null);
@@ -81,7 +83,8 @@ export function Transcript({
         />
       ) : draft === null ? (
         <p dir="auto" className="words mt-1.5 text-[15.5px] leading-relaxed italic">
-          „{text}“
+          {/* A voice message still waiting under "To review": in my language when that list's switch is on. */}
+          {target.kind === "voice" && <Wants refs={[{ kind: "voice.transcript", id: target.id, text }]} />}„{target.kind === "voice" ? review.text("voice.transcript", target.id, text) : text}“
         </p>
       ) : (
         <textarea dir="auto" value={draft} onChange={(event) => setDraft(event.target.value)} rows={5} maxLength={50000} className="field mt-1.5 text-[15px] leading-relaxed text-ink" />

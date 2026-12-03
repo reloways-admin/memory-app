@@ -167,7 +167,21 @@ export function UpClose({
   useEffect(() => {
     const done = window.__upCloseShown;
     window.__upCloseShown = undefined;
-    if (done) requestAnimationFrame(() => done());
+    if (done) {
+      // The opening animation holds the screen until this says the page is here. Not in requestAnimationFrame:
+      // the browser runs none while the animation holds the screen, so it waited for its 1.6 s timer every time.
+      // The photo gets a moment (at most 250 ms) to be ready, so it grows into a picture, not an empty frame.
+      const photo = document.querySelector<HTMLElement>('[style*="open-media"]')?.querySelector("img");
+      let ended = false;
+      const end = () => {
+        if (ended) return;
+        ended = true;
+        done();
+      };
+      if (photo && !photo.complete) void photo.decode().catch(() => {}).then(end);
+      else end();
+      window.setTimeout(end, 250);
+    }
     try {
       if (window.sessionStorage.getItem(OPENING_KEY)) {
         window.sessionStorage.removeItem(OPENING_KEY);

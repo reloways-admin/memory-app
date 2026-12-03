@@ -30,15 +30,16 @@ export function translateLater(refs: TextRef[], memberId: string | null, langs: 
 
 /**
  * For a page: the translations already kept in the reader's language (a text already in that
- * language maps to itself). Whatever is still missing is made after the page has gone out.
+ * language maps to itself). Whatever is still missing is made after the page has gone out, into
+ * all three languages.
  */
 export async function keptTranslations(db: Db, refs: TextRef[], lang: Lang, memberId: string | null): Promise<Record<string, string>> {
   if (refs.length === 0) return {};
   const kept = await cachedTranslations(db, refs, lang);
+  // Made for the next reader, in all three languages: a translation is always kept in he, de and en.
   translateLater(
     refs.filter((ref) => !kept.has(refKey(ref))),
     memberId,
-    [lang],
   );
   return Object.fromEntries(kept);
 }

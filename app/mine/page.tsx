@@ -4,6 +4,7 @@ import { isAdmin } from "@/lib/auth";
 import { HiddenItemActions } from "@/components/HiddenControls";
 import { TitleRow } from "@/components/BackButton";
 import { MemoryTile } from "@/components/MemoryTile";
+import { More } from "@/components/More";
 import { comments, hearts, memories, notes } from "@/lib/db/schema";
 import { loadCards, type MemoryCard } from "@/lib/memories";
 import { maybeTranslated, mediaUrl, pageContext } from "@/lib/page";
@@ -75,7 +76,8 @@ export default async function MinePage({ searchParams }: { searchParams: Promise
       </nav>
 
       {tab === "comments" ? (
-        <ul className="mt-8 space-y-3">
+        // Shown in steps as the list is scrolled (components/More.tsx): someone may have added thousands.
+        <More as="ul" className="mt-8 flex flex-col gap-3" blockClass="space-y-3">
           {cards.map((card) => (
             <li key={card.id}>
               <Link href={`/m/${card.id}`} className="flex items-start gap-4 rounded-[20px] bg-card p-3 ring-1 ring-line hover:ring-ink/30">
@@ -93,25 +95,25 @@ export default async function MinePage({ searchParams }: { searchParams: Promise
               </Link>
             </li>
           ))}
-        </ul>
+        </More>
       ) : tab === "hidden" ? (
         cards.length > 0 && (
-          <div className="masonry mt-8">
+          <More className="mt-8" blockClass="masonry">
             {cards.map((card) => (
               <div key={card.id}>
                 <MemoryTile card={card} lang={lang} showDate />
                 <HiddenItemActions memoryId={card.id} labels={{ unhide: t.memory.unhide, deleteForever: m.deleteForever, confirmDelete: t.memory.confirmDelete, error: t.common.error }} />
               </div>
             ))}
-          </div>
+          </More>
         )
       ) : (
         cards.length > 0 && (
-          <div className="masonry mt-8">
+          <More className="mt-8" blockClass="masonry">
             {cards.map((card) => (
               <MemoryTile key={card.id} card={card} lang={lang} showDate />
             ))}
-          </div>
+          </More>
         )
       )}
 

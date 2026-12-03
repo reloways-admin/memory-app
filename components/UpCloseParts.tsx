@@ -7,6 +7,8 @@ import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import type { ThreadItem } from "@/lib/thread";
 import { ChatThread } from "./ChatThread";
+import { translateRefs } from "@/app/actions";
+import { guessLang } from "@/lib/lang-guess";
 
 /**
  * Small pieces of "Up close" (components/UpClose.tsx, app/m/[id]): sharing a memory's link, asking
@@ -128,16 +130,113 @@ export function Expandable({ lang, children, lines = 14 }: { lang: Lang; childre
 }
 
 /** A chat moment: its first messages, and all of them one tap away. */
-export function ChatMoment({ lang, thread, first = 6, faces }: { lang: Lang; thread: ThreadItem[]; first?: number; faces?: Record<string, string | null> }) {
-  const t = MESSAGES[lang].upClose;
+/**
+ * A chat moment, Up close. Its messages show in the reader's language where translations are kept
+ * (made into all three languages when it was published, lib/translate.ts "memory.message"), with
+ * "show original" under them, in the same place; one still missing is made on the spot.
+ */
+export function ChatMoment({
+  lang,
+  thread,
+  first = 6,
+  faces,
+  memoryId,
+  kept,
+  canTranslate = false,
+}: {
+  lang: Lang;
+  thread: ThreadItem[];
+  first?: number;
+  faces?: Record<string, string | null>;
+  memoryId?: string;
+  kept?: Record<string, string>;
+  canTranslate?: boolean;
+}) {
+  const t = MESSAGES[lang];
   const [all, setAll] = useState(thread.length <= first + 1);
+  const keyOf = (index: number) => `memory.message:${memoryId}-${index}`;
+  const worded = memoryId ? thread.flatMap((message, index) => (message.text?.trim() ? [{ index, text: message.text }] : [])) : [];
+  // Messages not in my language, and those of them without a translation yet.
+  const foreign = worded.filter((message) => {
+    const guess = guessLang(message.text);
+    return guess !== null && guess !== lang;
+  });
+  const [texts, setTexts] = useState<Record<string, string>>(() => kept ?? {});
+  const differs = (map: Record<string, string>) => worded.some((message) => (map[keyOf(message.index)]?.trim() ?? message.text.trim()) !== message.text.trim());
+  // In my language from the start: kept translations at once, missing ones made on the spot.
+  const [showing, setShowing] = useState(() => differs(kept ?? {}) || (canTranslate && foreign.length > 0));
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const missing = foreign.filter((message) => !texts[keyOf(message.index)]);
+  const source = foreign.map((message) => guessLang(message.text)).find(Boolean) ?? null;
+
+  const retried = useRef(false);
+  const fetchMissing = async (): Promise<boolean> => {
+    if (!memoryId || missing.length === 0) return true;
+    setPending(true);
+    setFailed(false);
+    const result = await translateRefs(
+      missing.map((message) => ({ kind: "memory.message" as const, id: `${memoryId}-${message.index}` })),
+      lang,
+    ).catch(() => ({ ok: false as const, error: "failed" }));
+    setPending(false);
+    if (!result.ok) {
+      // A request cut off while the page was still settling is tried once more, a moment later.
+      if (!retried.current) {
+        retried.current = true;
+        window.setTimeout(() => void fetchMissing(), 1500);
+      } else setFailed(true);
+      return false;
+    }
+    setTexts((before) => ({ ...before, ...result.texts }));
+    return true;
+  };
+
+  // Showing translations, but some messages have none yet: made now (kept for everyone, in all three languages).
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!showing || !canTranslate || asked.current || missing.length === 0) return;
+    asked.current = true;
+    void fetchMissing();
+    // Once, when the moment opens in translation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showing]);
+
+  const shown = showing
+    ? thread.map((message, index) => {
+        const translated = message.text ? texts[keyOf(index)]?.trim() : undefined;
+        return translated && translated !== message.text?.trim() ? { ...message, text: translated } : message;
+      })
+    : thread;
+
   return (
     <div>
-      <ChatThread lang={lang} thread={thread} limit={all ? undefined : first} faces={faces} />
+      <ChatThread lang={lang} thread={shown} limit={all ? undefined : first} faces={faces} />
       {!all && (
         <button type="button" onClick={() => setAll(true)} className="mt-4 text-sm font-semibold text-glow hover:underline">
-          {t.showAll(thread.length)}
+          {t.upClose.showAll(thread.length)}
         </button>
+      )}
+      {(differs(texts) || (canTranslate && foreign.length > 0)) && (
+        <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-faint">
+          {showing && source && <span>{t.translate.from(t.translate.langNames[source] ?? source)}</span>}
+          <button
+            type="button"
+            disabled={pending}
+            onClick={async () => {
+              if (showing) return setShowing(false);
+              if (canTranslate && missing.length > 0) {
+                asked.current = true;
+                if (!(await fetchMissing())) return;
+              }
+              setShowing(true);
+            }}
+            className="font-medium text-soft underline-offset-2 hover:text-ink hover:underline disabled:opacity-60"
+          >
+            {pending ? t.translate.working : showing ? t.translate.original : t.translate.button}
+          </button>
+          {failed && <span>{t.translate.failed}</span>}
+        </p>
       )}
     </div>
   );

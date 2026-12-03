@@ -2,6 +2,42 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.1",
+      "date": "2026-12-03",
+      "notes": {
+        "he": [
+          "\"לבדיקה\" מהירה הרבה יותר כשמחכים בה אלפי פריטים: היא מציירת רק את מה שקרוב למסך, כמו ציר הזמן. בדמו עם כ-4,000 פריטים, בטלפון: מוכנה תוך פחות משנייה במקום כ-9 שניות. הכפתורים והסימונים עובדים כמו קודם.",
+          "ב\"לבדיקה\" יש כפתור \"לתרגם הכול לעברית\": מה שנכתב בצ'אטים ומה שה-AI כתב עליהם מופיע בשפה שלך, ומתורגם תוך כדי גלילה. כל תרגום נשמר לכולם תמיד בעברית, גרמנית ואנגלית. \"להציג במקור\" מחזיר את המקור.",
+          "ב\"לבדיקה\" אפשר לבחור סוג אחד: תמונות, שיחות, הקלטות, השלמות מצ׳אטים או אירועים, כל אחד עם המספר שלו. כך עוברים עליהם לאט, והעמוד נטען מהר יותר.",
+          "לחיצה על תמונה בהשלמות מצ׳אטים או באירועים פותחת אותה בגדול בפאנל בצד, באותו עמוד (משמאל בעברית, מימין בגרמנית ובאנגלית). וידאו, גם עיגול וידאו, מתנגן שם עם קול. אחרי \"לאשר\" או \"לא זה\" מגיעה הבאה.",
+          "בטלפון, ב\"לבדיקה\": הסרגל העליון וסרגל הכפתורים זזים הצידה כשגוללים למטה וחוזרים כשגוללים למעלה. סרגל הכפתורים הוא שורה אחת, ו\"עוד\" פותח את שאר הכפתורים כמו מגירה.",
+          "שיחות מצ׳אטים מתורגמות כשמאשרים אותן, תמיד לשלוש השפות, ומופיעות בשפת הממשק בעמוד הזיכרון ובציר הזמן. \"להציג במקור\" באותו מקום מחזיר את המקור.",
+          "\"שלי\" ומקום עם הרבה זיכרונות נטענים בחלקים: 40 קודם, והבאים כשגוללים למטה. בעמודות, החדשים ביותר עכשיו למעלה.",
+          "תיקון: פתיחת זיכרון מציר הזמן חיכתה תמיד כשנייה וחצי בלי סיבה. עכשיו היא נפתחת מיד."
+        ],
+        "de": [
+          "„Zu prüfen“ ist viel schneller, wenn Tausende Dinge darauf warten: Es zeichnet nur, was nahe am Bildschirm ist, wie die Zeitleiste. In der Demo mit etwa 4.000 Dingen, auf dem Handy: bereit in unter einer Sekunde statt etwa 9 Sekunden. Knöpfe und Markierungen funktionieren wie vorher.",
+          "In „Zu prüfen“ gibt es „Alles auf Deutsch“: Was in den Chats stand und was die KI dazu schrieb, erscheint in deiner Sprache, übersetzt beim Scrollen. Jede Übersetzung wird für alle immer auf Hebräisch, Deutsch und Englisch aufbewahrt. „Original zeigen“ bringt das Original zurück.",
+          "In „Zu prüfen“ lässt sich eine Art wählen: Fotos, Gespräche, Sprachnachrichten, Ergänzungen aus Chats oder Ereignisse, jede mit ihrer Zahl. So geht man sie nach und nach durch, und die Seite lädt schneller.",
+          "Ein Tipp auf ein Foto bei Ergänzungen aus Chats oder Ereignissen öffnet es groß in einem Panel an der Seite, auf derselben Seite (rechts auf Deutsch und Englisch, links auf Hebräisch). Ein Video, auch ein runder Videokreis, spielt dort mit Ton. Nach „Übernehmen“ oder „Nicht das“ kommt das nächste.",
+          "Auf dem Handy, in „Zu prüfen“: Die obere Leiste und die Knopfleiste treten beim Scrollen nach unten zur Seite und kommen nach oben zurück. Die Knopfleiste ist eine Zeile, „Mehr“ öffnet die übrigen Knöpfe wie eine Schublade.",
+          "Gespräche aus Chats werden beim Freigeben übersetzt, immer in alle drei Sprachen, und erscheinen auf der Seite der Erinnerung und in der Zeitleiste in der Sprache der Oberfläche. „Original zeigen“ an derselben Stelle bringt das Original zurück.",
+          "„Meins“ und ein Ort mit vielen Erinnerungen laden in Teilen: erst 40, die nächsten beim Scrollen. In den Spalten stehen die neuesten jetzt oben.",
+          "Behoben: Das Öffnen einer Erinnerung aus der Zeitleiste wartete immer etwa anderthalb Sekunden ohne Grund. Jetzt öffnet sie sofort."
+        ],
+        "en": [
+          "\"To review\" is much faster when thousands of things wait there: it draws only what is near the screen, like the timeline. In the demo with about 4,000 things, on a phone: ready in under a second instead of about 9 seconds. Buttons and marks work as before.",
+          "\"To review\" has an \"Everything in English\" button: what the chats said and what the AI wrote about them appears in your language, translated as you scroll. Every translation is kept for everyone in Hebrew, German and English. \"Show original\" brings the original back.",
+          "\"To review\" can show one kind at a time: photos, conversations, voice messages, what chats add to photos, or events, each with its count. So they can be gone through bit by bit, and the page loads faster.",
+          "Tapping a photo among what chats add to photos, or among events, opens it large in a side panel on the same page (on the right in English and German, on the left in Hebrew). A video, a round video message too, plays there with its sound. After \"Apply\" or \"Not this\" the next one comes.",
+          "On a phone, in \"To review\": the top bar and the button bar step aside when scrolling down and come back when scrolling up. The button bar is one row; \"More\" opens the other buttons like a drawer.",
+          "Conversations from chats are translated when they are published, always into all three languages, and show in the interface's language on the memory's page and on the timeline. \"Show original\" in the same place brings the original back.",
+          "\"Mine\" and a place with many memories load in parts: 40 first, the next ones as you scroll. In the columns, the newest are now at the top.",
+          "Fixed: opening a memory from the timeline always waited about a second and a half for nothing. Now it opens at once."
+        ]
+      }
+    },
+    {
       "version": "0.6.0",
       "date": "2026-12-03",
       "notes": {

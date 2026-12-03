@@ -651,7 +651,30 @@ export const accessRequests = pgTable(
 export const translations = pgTable(
   "translations",
   {
-    kind: text("kind", { enum: ["memory.title", "memory.text", "memory.transcript", "comment", "note", "person.relation", "person.about", "place.about"] }).notNull(),
+    // A plain text column: the kinds are lib/translate.ts's TEXT_KINDS (waiting words included), kept here in step.
+    kind: text("kind", {
+      enum: [
+        "memory.title",
+        "memory.text",
+        "memory.transcript",
+        "memory.message",
+        "comment",
+        "note",
+        "person.relation",
+        "person.about",
+        "place.about",
+        "link.words",
+        "link.why",
+        "moment.title",
+        "moment.why",
+        "moment.message",
+        "event.name",
+        "event.why",
+        "inbox.words",
+        "inbox.care",
+        "voice.transcript",
+      ],
+    }).notNull(),
     sourceId: text("source_id").notNull(),
     lang: text("lang", { enum: ["he", "de", "en"] }).notNull(),
     sourceHash: text("source_hash").notNull(),

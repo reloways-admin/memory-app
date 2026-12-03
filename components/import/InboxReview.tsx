@@ -27,10 +27,25 @@ import { decide } from "@/lib/import/decide";
 import { importSteps, StepsCard, type StepKey } from "./Steps";
 import { TripsSection, type TripSuggestion } from "./TripsSection";
 import { HolidaysSection } from "./HolidaysSection";
+import { Near } from "@/components/Near";
 import type { HolidaySuggestion } from "@/lib/holiday-data";
 import type { HolidaySet } from "@/lib/holidays";
+import { useReviewTranslation, Wants } from "./ReviewTranslation";
 
 type View = "days" | "similar" | "chosen" | "left" | "videos";
+
+/** How many photos are drawn at once when the list opens; the rest as they come near the screen. */
+const AT_ONCE = 16;
+
+/** The space a photo's card takes before it is drawn (components/Near.tsx). */
+function cardGhost() {
+  return (
+    <div aria-hidden="true" className="rounded-[18px] bg-card p-2 ring-1 ring-line">
+      <div className="aspect-square bg-line/25" />
+      <div className="h-[127px] sm:h-[94px]" />
+    </div>
+  );
+}
 
 export type InboxItem = {
   id: string;
@@ -128,6 +143,9 @@ export function InboxReview({
   const m = t.import;
   const router = useRouter();
   const [pending, start] = useTransition();
+  const tr = useReviewTranslation();
+  // On a phone the action bar is one row; the rest of its buttons open above it, like a drawer.
+  const [drawer, setDrawer] = useState(false);
   // What the person chose, per photo; otherwise the default: ordinary photos the AI has looked at.
   const [choice, setChoice] = useState<Record<string, boolean>>({});
   // Each photo is ✓ (goes in), ✗ (left out), or not decided yet: the person's own choice, else as
@@ -267,6 +285,17 @@ export function InboxReview({
     }
     return [...byDay.entries()].sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)));
   }, [items]);
+  // Where each day's photos start on the page: the first few photos are drawn at once (on the server too),
+  // the rest as they come near the screen (components/Near.tsx). Thousands waiting no longer weigh on the page.
+  const startOf = useMemo(() => {
+    const at = new Map<string, number>();
+    let count = careful.length;
+    for (const [day, list] of groups) {
+      at.set(day, count);
+      count += list.length;
+    }
+    return at;
+  }, [careful, groups]);
 
   const toggle = (ids: string[], on: boolean) => choose(ids, on);
 
@@ -379,6 +408,10 @@ export function InboxReview({
     return () => window.clearTimeout(timer);
   }, [aiOn, unsorted, unplaced, unspotted, sortRest, spotRest, placeRest]);
 
+  const cards = (list: InboxItem[], first: number) => (
+    <Near items={list} keyOf={(item) => item.id} size={12} first={Math.max(0, first)} render={card} ghost={cardGhost} />
+  );
+
   const card = (item: InboxItem) => {
     const on = selected.has(item.id);
     const out = leftSet.has(item.id);
@@ -474,9 +507,10 @@ export function InboxReview({
           </button>
         )}
         <div className="px-1 pt-2">
+          <Wants refs={[{ kind: "inbox.care", id: item.id, text: item.care ? item.careReason : null }, { kind: "inbox.words", id: item.id, text: item.words }]} />
           {item.care && item.careReason && (
             <p dir="auto" className="mb-1 text-[12px] font-medium leading-snug text-ink/80">
-              {item.careReason}
+              {tr.text("inbox.care", item.id, item.careReason)}
             </p>
           )}
           {dating === item.id ? (
@@ -614,6 +648,12 @@ export function InboxReview({
             maxLength={4000}
             className="mt-1.5 w-full resize-none rounded-lg bg-transparent px-1 py-1 text-sm outline-none placeholder:text-faint focus:bg-raised"
           />
+          {/* The AI's words in the reader's language, under the words themselves (which stay as they will be kept). */}
+          {(words[item.id] ?? item.words) === item.words && tr.shown("inbox.words", item.id, item.words) && (
+            <p dir="auto" className="px-1 text-[12px] leading-snug text-soft">
+              {tr.text("inbox.words", item.id, item.words)}
+            </p>
+          )}
         </div>
       </article>
     );
@@ -712,7 +752,7 @@ export function InboxReview({
                 <p className="mt-1 max-w-xl text-sm text-soft">{m.careHelp}</p>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{careful.map(card)}</div>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{cards(careful, AT_ONCE)}</div>
           </section>
         )}
 
@@ -730,7 +770,7 @@ export function InboxReview({
                   {all ? m.dayNone : m.dayAll}
                 </button>
               </div>
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{list.map(card)}</div>
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{cards(list, AT_ONCE - (startOf.get(day) ?? 0))}</div>
             </section>
           );
         })}
@@ -754,16 +794,16 @@ export function InboxReview({
                 {m.bringBack}
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{aside.map(card)}</div>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{cards(aside, 0)}</div>
           </section>
         )}
       </div>
       ) : view === "similar" ? (
         <div className="mt-6 space-y-6">
-          {similar.map((list) => (
+          {similar.map((list, index) => (
             <section key={list[0].group} className="rounded-[24px] bg-card/60 p-4 ring-1 ring-line">
               <h2 className="mb-3 text-sm font-semibold text-soft">{m.similarTitle(list.length, list.filter((item) => selected.has(item.id)).length)}</h2>
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{list.map(card)}</div>
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{cards(list, index < 4 ? AT_ONCE : 0)}</div>
             </section>
           ))}
         </div>
@@ -782,7 +822,7 @@ export function InboxReview({
               </button>
             </div>
           )}
-          <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{listed.map(card)}</div>
+          <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{cards(listed, AT_ONCE)}</div>
         </>
       )}
 
@@ -809,8 +849,8 @@ export function InboxReview({
         />
       )}
 
-      {/* The action bar stays at the bottom of the screen. */}
-      <div className="glass fixed inset-x-3 bottom-[5.5rem] z-40 rounded-[20px] border border-line/70 shadow-[var(--shadow-lift)] min-[1120px]:safe-bottom min-[1120px]:inset-x-0 min-[1120px]:bottom-0 min-[1120px]:rounded-none min-[1120px]:border-x-0 min-[1120px]:border-b-0 min-[1120px]:shadow-none">
+      {/* The action bar stays at the bottom of the screen; on a phone it steps aside while scrolling down, with the menu. */}
+      <div className="hide-on-scroll glass fixed inset-x-3 bottom-[5.5rem] z-40 rounded-[20px] border border-line/70 shadow-[var(--shadow-lift)] min-[1120px]:safe-bottom min-[1120px]:inset-x-0 min-[1120px]:bottom-0 min-[1120px]:rounded-none min-[1120px]:border-x-0 min-[1120px]:border-b-0 min-[1120px]:shadow-none">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-3 md:px-8">
           {placing === "all" ? (
             <>
@@ -883,7 +923,10 @@ export function InboxReview({
             </>
           ) : (
             <>
-              <span className="text-sm text-soft tabular-nums">{m.selected(selected.size)}</span>
+              {/* On a phone, closed, the count is in "Publish N" itself: one row. */}
+              <span className={`text-sm text-soft tabular-nums ${drawer ? "" : "max-[1119px]:hidden"}`}>{m.selected(selected.size)}</span>
+              {/* On a computer these stand in the row; on a phone they open above it. */}
+              <div className={`${drawer ? "flex" : "hidden"} order-first basis-full flex-wrap items-center gap-3 border-b border-line/70 pb-3 min-[1120px]:order-none min-[1120px]:contents`}>
               <button type="button" onClick={() => toggle(items.map((item) => item.id), true)} className="text-sm text-soft hover:text-ink">
                 {m.all}
               </button>
@@ -923,6 +966,16 @@ export function InboxReview({
                 className="rounded-full px-4 py-2 text-sm font-medium text-red-700 ring-1 ring-red-600/40 hover:bg-red-50 disabled:text-soft disabled:ring-line disabled:opacity-40"
               >
                 {m.discardLeftShort(leftSet.size)}
+              </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawer((open) => !open)}
+                aria-expanded={drawer}
+                className="ms-auto inline-flex items-center gap-1 rounded-full px-3 py-2 text-sm font-medium text-soft ring-1 ring-line hover:text-ink min-[1120px]:hidden"
+              >
+                <span aria-hidden="true">{drawer ? "▾" : "▴"}</span>
+                {drawer ? m.lessActions : m.moreActions}
               </button>
               <button type="button" disabled={pending || locked || selected.size === 0} onClick={publish} className="btn-primary rounded-full px-6 py-2.5 font-medium disabled:opacity-40">
                 {pending ? m.publishing : m.publish(selected.size)}

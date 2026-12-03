@@ -36,7 +36,7 @@ export function Shell({
   return (
     <div className="min-h-dvh pb-28 min-[1120px]:pb-0">
       {demo && <p className="bg-glow-soft px-4 py-2 text-center text-xs font-medium text-ink">{t.demo.banner}</p>}
-      <header className="glass sticky top-0 z-30 border-b border-line/60">
+      <header className="site-header glass sticky top-0 z-30 border-b border-line/60">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 md:px-8">
           <Link href="/" title={name} className="min-w-0 max-w-[60vw] truncate font-display text-lg min-[1120px]:max-w-[13rem] xl:max-w-[20rem]">
             {name}

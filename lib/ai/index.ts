@@ -9,6 +9,7 @@ import { openaiGenerate } from "./openai";
 import { AiError, aiEnabled, availableProviders, fakeAi, pickProvider, PROVIDER_NAME, type GenerateInput, type Provider } from "./provider";
 import { claudeModel } from "./claude";
 import { openaiModel } from "./openai";
+import { guessLang } from "@/lib/lang-guess";
 
 /**
  * The AI's tasks: photo suggestions, Ask, translation. Each is one structured answer from the
@@ -204,6 +205,10 @@ export async function translateBatch(
   memberId: string | null,
 ): Promise<Translated[]> {
   if (items.length === 0) return [];
+  if (fakeAi()) {
+    // The demo on your own computer: no translation, only the language it would be in, to try the screens.
+    return items.map((item) => ({ key: item.key, sourceLang: guessLang(item.text) ?? "de", text: `(${LANG_NAME[lang]}) ${item.text}` }));
+  }
   const system = `You translate short texts that family and friends wrote in a private memorial album for ${personName || "someone they loved"}.
 Translate each text into ${LANG_NAME[lang]}, faithfully and warmly, the way the writer would have said it in that language.
 Keep line breaks, keep the meaning and the tone, add nothing and explain nothing. Keep emojis.

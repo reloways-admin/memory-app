@@ -18,7 +18,7 @@ import { senderFaces } from "@/lib/thread";
 import { KnowMore } from "@/components/KnowMore";
 import { mediaUrl, pageContext } from "@/lib/page";
 import { parseVideoUrl } from "@/lib/video";
-import { aiEnabled } from "@/lib/ai";
+import { fakeAi, aiEnabled } from "@/lib/ai";
 import { HeartButton } from "@/components/HeartButton";
 import { Translatable } from "@/components/Translate";
 import { Comments } from "@/components/Comments";
@@ -30,6 +30,7 @@ import { faceUrl } from "@/lib/face";
 import { googleMapsUrl } from "@/lib/maps";
 import { spotLabel } from "@/lib/geo-shape";
 import { keptTranslations } from "@/lib/translate-run";
+import { threadRefs } from "@/lib/translate";
 import type { TextRef } from "@/lib/translate";
 import { UpClose, type UpClosePeer } from "@/components/UpClose";
 import { ChatMoment, Expandable, ShareButton, UpCloseVideo, WhenWasThis } from "@/components/UpCloseParts";
@@ -84,6 +85,8 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
     ...(card.text.trim() ? [{ kind: "memory.text" as const, id: card.id }] : []),
     ...(card.transcript?.trim() ? [{ kind: "memory.transcript" as const, id: card.id }] : []),
     ...notes.filter((note) => note.text.trim()).map((note) => ({ kind: "comment" as const, id: note.id })),
+    // A chat moment's messages (made into all three languages when it was published).
+    ...(card.kind === "chat" ? threadRefs(card.id, card.thread) : []),
   ];
   const kept = await keptTranslations(db, textRefs, lang, viewer.id);
   const date = formatDate(card, lang);
@@ -240,7 +243,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
       {card.kind === "chat" && card.thread && (
         // A moment from a chat, as it was written: its first messages, and all of them a tap away.
         <div style={shown} className="rounded-[24px] bg-card p-4 ring-1 ring-line md:p-6">
-          <ChatMoment lang={lang} thread={threadWithUrls(card.thread) ?? []} faces={faces} />
+          <ChatMoment lang={lang} thread={threadWithUrls(card.thread) ?? []} faces={faces} memoryId={card.id} kept={kept} canTranslate={aiOn || fakeAi()} />
           {card.chatApp && (
             <p className="mt-4 text-sm text-soft">
               <bdi>{chatLine({ app: card.chatApp, name: card.chatName, speaker: null }, t.voiceReview.sentBy)}</bdi>

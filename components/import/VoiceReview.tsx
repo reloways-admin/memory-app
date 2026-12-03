@@ -9,6 +9,7 @@ import { AudioPlayer } from "../AudioPlayer";
 import { Transcript } from "../Transcript";
 import { transcribeVoice } from "@/app/voice-actions";
 import { CheckIcon } from "../Icons";
+import { Near } from "@/components/Near";
 
 export type VoiceItem = {
   id: string;
@@ -111,8 +112,14 @@ export function VoiceReview({ lang, name, items: initial, transcribeOn = false }
         ))}
       </div>
 
-      <ul className="mt-5 space-y-4">
-        {shown.map((item) => (
+      {/* Drawn as they come near the screen (components/Near.tsx): a chat can bring a thousand. */}
+      <ul className="mt-5 flex flex-col gap-4">
+        <Near
+          items={shown}
+          keyOf={(item) => item.id}
+          first={6}
+          ghost={() => <li aria-hidden="true" className="h-[268px] sm:h-[210px]" />}
+          render={(item) => (
           <li key={item.id}>
             <p className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-soft">
               {item.ownVoice && <span className="rounded-full bg-glow-soft px-2 py-0.5 font-semibold text-[#8a4b00] dark:text-glow">{t.voice.tag(name)}</span>}
@@ -194,7 +201,8 @@ export function VoiceReview({ lang, name, items: initial, transcribeOn = false }
               </div>
             )}
           </li>
-        ))}
+          )}
+        />
       </ul>
 
       <div className="mt-6 flex flex-wrap gap-2">

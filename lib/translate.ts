@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, eq, inArray, or } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
-import { comments, memories, notes, people, places, translations } from "@/lib/db/schema";
+import { comments, eventInbox, inbox, linkInbox, memories, momentInbox, notes, people, places, translations, voiceInbox } from "@/lib/db/schema";
 import type { Lang } from "@/lib/dates";
 import { guessLang } from "@/lib/lang-guess";
 import { getSettings } from "@/lib/memories";
@@ -16,8 +16,60 @@ export { guessLang };
  * right after they are saved (lib/translate-run.ts); older ones the first time someone reads them.
  */
 /** memory.transcript: what is said in a recording, written down (shown with its original a tap away). */
-export type TextKind = "memory.title" | "memory.text" | "memory.transcript" | "comment" | "note" | "person.relation" | "person.about" | "place.about";
+/** memory.message: one message of a chat moment, "<memory id>-<its place in the thread>". */
+export type TextKind = "memory.title" | "memory.text" | "memory.transcript" | "memory.message" | "comment" | "note" | "person.relation" | "person.about" | "place.about" | WaitingKind;
 export type TextRef = { kind: TextKind; id: string };
+
+/**
+ * Words still waiting under "To review", seen only by whoever brought them: what a chat said and
+ * what the AI wrote about it. Translated on request (app/inbox, components/import/ReviewTranslation.tsx),
+ * like everything else into all three languages. A chat message is "<moment id>-<its place in the thread>".
+ */
+export const WAITING_KINDS = [
+  "link.words",
+  "link.why",
+  "moment.title",
+  "moment.why",
+  "moment.message",
+  "event.name",
+  "event.why",
+  "inbox.words",
+  "inbox.care",
+  "voice.transcript",
+] as const;
+export type WaitingKind = (typeof WAITING_KINDS)[number];
+export const TEXT_KINDS = ["memory.title", "memory.text", "memory.transcript", "memory.message", "comment", "note", "person.relation", "person.about", "place.about", ...WAITING_KINDS] as const;
+
+export function isWaitingKind(kind: TextKind): kind is WaitingKind {
+  return (WAITING_KINDS as readonly string[]).includes(kind);
+}
+
+/** The item a ref belongs to: the moment or memory for one of its messages. */
+function waitingId(ref: TextRef): string {
+  return ref.kind === "moment.message" || ref.kind === "memory.message" ? ref.id.replace(/-\d+$/, "") : ref.id;
+}
+
+/** The refs of a chat moment's messages that have words. */
+export function threadRefs(memoryId: string, thread: { text?: string }[] | null | undefined, limit = Infinity): TextRef[] {
+  return (thread ?? []).slice(0, limit).flatMap((message, index) => (message.text?.trim() ? [{ kind: "memory.message" as const, id: `${memoryId}-${index}` }] : []));
+}
+
+/** Of these refs, those this member may read: everything the family sees, and only their own waiting words. */
+export async function readableRefs(db: Db, refs: TextRef[], memberId: string): Promise<TextRef[]> {
+  const waiting = refs.filter((ref) => isWaitingKind(ref.kind));
+  if (waiting.length === 0) return refs;
+  const ids = (prefix: string) => [...new Set(waiting.filter((ref) => ref.kind.startsWith(prefix)).map(waitingId))];
+  const mine = async (table: typeof linkInbox | typeof momentInbox | typeof eventInbox | typeof inbox | typeof voiceInbox, list: string[]) =>
+    list.length ? (await db.select({ id: table.id }).from(table).where(and(inArray(table.id, list), eq(table.ownerId, memberId)))).map((row) => row.id) : [];
+  const owned = new Set([
+    ...(await mine(linkInbox, ids("link."))),
+    ...(await mine(momentInbox, ids("moment."))),
+    ...(await mine(eventInbox, ids("event."))),
+    ...(await mine(inbox, ids("inbox."))),
+    ...(await mine(voiceInbox, ids("voice."))),
+  ]);
+  return refs.filter((ref) => !isWaitingKind(ref.kind) || owned.has(waitingId(ref)));
+}
 
 export function refKey(ref: TextRef): string {
   return `${ref.kind}:${ref.id}`;
@@ -30,14 +82,25 @@ export function hashText(text: string): string {
 /** The current texts behind the refs (empty ones left out). */
 export async function sourceTexts(db: Db, refs: TextRef[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  const memoryIds = [...new Set(refs.filter((r) => r.kind.startsWith("memory.")).map((r) => r.id))];
+  const memoryIds = [...new Set(refs.filter((r) => r.kind.startsWith("memory.")).map(waitingId))];
   const commentIds = refs.filter((r) => r.kind === "comment").map((r) => r.id);
   const noteIds = refs.filter((r) => r.kind === "note").map((r) => r.id);
   const personIds = [...new Set(refs.filter((r) => r.kind.startsWith("person.")).map((r) => r.id))];
   const placeIds = refs.filter((r) => r.kind === "place.about").map((r) => r.id);
+  const waitingIds = (prefix: string) => [...new Set(refs.filter((r) => r.kind.startsWith(prefix)).map(waitingId))];
+  const [linkIds, momentIds, eventIds, inboxIds, voiceIds] = [waitingIds("link."), waitingIds("moment."), waitingIds("event."), waitingIds("inbox."), waitingIds("voice.")];
+  const [li, mo, ev, ib, vo] = await Promise.all([
+    linkIds.length ? db.select({ id: linkInbox.id, words: linkInbox.words, why: linkInbox.why }).from(linkInbox).where(inArray(linkInbox.id, linkIds)) : Promise.resolve([]),
+    momentIds.length
+      ? db.select({ id: momentInbox.id, title: momentInbox.title, why: momentInbox.why, thread: momentInbox.thread }).from(momentInbox).where(inArray(momentInbox.id, momentIds))
+      : Promise.resolve([]),
+    eventIds.length ? db.select({ id: eventInbox.id, name: eventInbox.name, why: eventInbox.why }).from(eventInbox).where(inArray(eventInbox.id, eventIds)) : Promise.resolve([]),
+    inboxIds.length ? db.select({ id: inbox.id, words: inbox.words, care: inbox.careReason }).from(inbox).where(inArray(inbox.id, inboxIds)) : Promise.resolve([]),
+    voiceIds.length ? db.select({ id: voiceInbox.id, transcript: voiceInbox.transcript }).from(voiceInbox).where(inArray(voiceInbox.id, voiceIds)) : Promise.resolve([]),
+  ]);
   const [m, c, n, pe, pl] = await Promise.all([
     memoryIds.length
-      ? db.select({ id: memories.id, title: memories.title, text: memories.text, transcript: memories.transcript }).from(memories).where(inArray(memories.id, memoryIds))
+      ? db.select({ id: memories.id, title: memories.title, text: memories.text, transcript: memories.transcript, thread: memories.thread }).from(memories).where(inArray(memories.id, memoryIds))
       : Promise.resolve([]),
     commentIds.length
       ? db.select({ id: comments.id, text: comments.text }).from(comments).where(inArray(comments.id, commentIds))
@@ -53,6 +116,10 @@ export async function sourceTexts(db: Db, refs: TextRef[]): Promise<Map<string, 
     if (row.title?.trim() && wanted.has(`memory.title:${row.id}`)) out.set(`memory.title:${row.id}`, row.title);
     if (row.text.trim() && wanted.has(`memory.text:${row.id}`)) out.set(`memory.text:${row.id}`, row.text);
     if (row.transcript?.trim() && wanted.has(`memory.transcript:${row.id}`)) out.set(`memory.transcript:${row.id}`, row.transcript);
+    (row.thread ?? []).forEach((message, index) => {
+      const key = `memory.message:${row.id}-${index}`;
+      if (message.text?.trim() && wanted.has(key)) out.set(key, message.text);
+    });
   }
   for (const row of c) if (row.text.trim()) out.set(`comment:${row.id}`, row.text);
   for (const row of n) if (row.text.trim()) out.set(`note:${row.id}`, row.text);
@@ -61,6 +128,27 @@ export async function sourceTexts(db: Db, refs: TextRef[]): Promise<Map<string, 
     if (row.about?.trim() && wanted.has(`person.about:${row.id}`)) out.set(`person.about:${row.id}`, row.about);
   }
   for (const row of pl) if (row.about?.trim()) out.set(`place.about:${row.id}`, row.about);
+  const put = (key: string, text: string | null | undefined) => {
+    if (text?.trim() && wanted.has(key)) out.set(key, text);
+  };
+  for (const row of li) {
+    put(`link.words:${row.id}`, row.words);
+    put(`link.why:${row.id}`, row.why);
+  }
+  for (const row of mo) {
+    put(`moment.title:${row.id}`, row.title);
+    put(`moment.why:${row.id}`, row.why);
+    row.thread.forEach((message, index) => put(`moment.message:${row.id}-${index}`, message.text));
+  }
+  for (const row of ev) {
+    put(`event.name:${row.id}`, row.name);
+    put(`event.why:${row.id}`, row.why);
+  }
+  for (const row of ib) {
+    put(`inbox.words:${row.id}`, row.words);
+    put(`inbox.care:${row.id}`, row.care);
+  }
+  for (const row of vo) put(`voice.transcript:${row.id}`, row.transcript);
   return out;
 }
 

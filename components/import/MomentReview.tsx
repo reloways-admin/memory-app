@@ -8,6 +8,8 @@ import { MESSAGES } from "@/lib/i18n/messages";
 import type { ThreadItem } from "@/lib/thread";
 import { ChatThread } from "../ChatThread";
 import { CheckIcon } from "../Icons";
+import { Near } from "@/components/Near";
+import { useReviewTranslation, Wants } from "./ReviewTranslation";
 
 export type MomentItem = {
   id: string;
@@ -28,7 +30,37 @@ export type MomentItem = {
  * title, take a message out (×) or the whole moment (asked first: its files are deleted), and
  * publish it (✓) onto the timeline on its day. Hard moments are marked "look first".
  */
+/**
+ * The space a moment takes before it is drawn (components/Near.tsx): its lines of words at a phone's
+ * width and at a computer's, and its photos, as measured in the demo. Near enough; the browser keeps
+ * the screen still when it is drawn.
+ */
+function momentGhost(item: MomentItem) {
+  let narrow = 0;
+  let wide = 0;
+  let photos = 0;
+  for (const message of item.thread) {
+    if (message.photo) photos += 1;
+    else {
+      const length = message.audio ? 90 : Math.max(10, message.text?.length ?? 0);
+      narrow += 1 + Math.ceil(length / 28);
+      wide += 1 + Math.ceil(length / 60);
+    }
+  }
+  const size = { "--narrow": narrow, "--wide": wide, "--photos": photos } as React.CSSProperties;
+  return (
+    <li
+      aria-hidden="true"
+      style={size}
+      className="h-[calc(170px+var(--narrow)*21px+var(--photos)*250px)] rounded-[20px] ring-1 ring-line sm:h-[calc(158px+var(--wide)*21px+var(--photos)*200px)]"
+    />
+  );
+}
+
 export function MomentReview({ lang, items: initial }: { lang: Lang; items: MomentItem[] }) {
+  const tr = useReviewTranslation();
+  // The AI's title as it came: only that is translated (a title being changed here may not be saved yet).
+  const [titled] = useState(() => new Map(initial.map((item) => [item.id, item.title])));
   const t = MESSAGES[lang];
   const m = t.moments;
   const [items, setItems] = useState(initial);
@@ -70,8 +102,15 @@ export function MomentReview({ lang, items: initial }: { lang: Lang; items: Mome
         {m.title}
       </h2>
       <p className="mt-1 max-w-2xl text-sm text-soft">{m.intro}</p>
-      <ul className="mt-6 space-y-6">
-        {ordered.map((item) => (
+      {/* Drawn as they come near the screen (components/Near.tsx). */}
+      <ul className="mt-6 flex flex-col gap-6">
+        <Near
+          items={ordered}
+          keyOf={(item) => item.id}
+          size={5}
+          first={3}
+          ghost={momentGhost}
+          render={(item) => (
           <li key={item.id} className={`rounded-[20px] p-4 ring-1 sm:p-5 ${item.care ? "ring-glow/50" : "ring-line"}`}>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-soft">
               {item.care && <span className="rounded-full bg-glow-soft px-2 py-0.5 font-semibold text-[#8a4b00] dark:text-glow">{m.lookFirst}</span>}
@@ -107,7 +146,23 @@ export function MomentReview({ lang, items: initial }: { lang: Lang; items: Mome
                 <CheckIcon size={20} />
               </button>
             </div>
-            {item.why && <p className="mt-1.5 text-sm text-soft italic">{item.why}</p>}
+            <Wants
+              refs={[
+                { kind: "moment.title", id: item.id, text: titled.get(item.id) === item.title ? item.title : null },
+                { kind: "moment.why", id: item.id, text: item.why },
+                ...item.thread.map((message, index) => ({ kind: "moment.message" as const, id: `${item.id}-${index}`, text: message.text })),
+              ]}
+            />
+            {titled.get(item.id) === item.title && tr.shown("moment.title", item.id, item.title) && (
+              <p dir="auto" className="mt-1 text-sm text-soft">
+                {tr.text("moment.title", item.id, item.title)}
+              </p>
+            )}
+            {item.why && (
+              <p dir="auto" className="mt-1.5 text-sm text-soft italic">
+                {tr.text("moment.why", item.id, item.why)}
+              </p>
+            )}
             {asking === item.id && (
               <div role="alert" className="mt-3 flex flex-wrap items-center gap-3 rounded-[14px] bg-red-50 px-4 py-2.5 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-200">
                 <span className="flex-1">{m.removeSure}</span>
@@ -120,10 +175,16 @@ export function MomentReview({ lang, items: initial }: { lang: Lang; items: Mome
               </div>
             )}
             <div className="mt-4 rounded-[16px] bg-paper p-3 sm:p-4">
-              <ChatThread lang={lang} thread={item.thread} faces={item.faces} onRemove={(index) => trim(item.id, index)} />
+              <ChatThread
+                lang={lang}
+                thread={tr.on ? item.thread.map((message, index) => (message.text ? { ...message, text: tr.text("moment.message", `${item.id}-${index}`, message.text) } : message)) : item.thread}
+                faces={item.faces}
+                onRemove={(index) => trim(item.id, index)}
+              />
             </div>
           </li>
-        ))}
+          )}
+        />
       </ul>
       {items.length > 1 && (
         <button type="button" onClick={() => publish(items.map((item) => item.id))} disabled={busy.size > 0} className="btn-primary mt-6 rounded-full px-6 py-3 font-medium disabled:opacity-50">

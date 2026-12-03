@@ -3,6 +3,7 @@ import { isAdmin } from "@/lib/auth";
 import { getPlace, placeMemories } from "@/lib/memories";
 import { maybeTranslated, pageContext } from "@/lib/page";
 import { MemoryTile } from "@/components/MemoryTile";
+import { More } from "@/components/More";
 import { Translatable } from "@/components/Translate";
 import { PlaceIcon } from "@/components/Icons";
 import { aiEnabled } from "@/lib/ai";
@@ -67,11 +68,12 @@ export default async function PlacePage({ params }: PageProps<"/places/[id]">) {
           )}
         </div>
       </header>
-      <div className="masonry">
+      {/* Shown in steps as the page is scrolled (components/More.tsx): a home town can hold thousands. */}
+      <More blockClass="masonry">
         {cards.map((card) => (
           <MemoryTile key={card.id} card={card} lang={lang} showDate />
         ))}
-      </div>
+      </More>
     </div>
   );
 }

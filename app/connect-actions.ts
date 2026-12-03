@@ -100,12 +100,20 @@ export async function suggestFromChat(data: unknown): Promise<{ ok: boolean; pla
 }
 
 /** `ids` are the memories of `thumbs`, in the same order (a tap opens the photo). */
-export type SpanPhotos = { count: number; thumbs: string[]; ids: string[]; authors: { name: string; n: number }[]; firstDay: string | null };
+/** `large`: each shown one's photo large, its video and its Live Photo seconds (paths), for the side panel. */
+export type SpanPhotos = {
+  count: number;
+  thumbs: string[];
+  ids: string[];
+  large: { full: string | null; video: string | null; clip: string | null }[];
+  authors: { name: string; n: number }[];
+  firstDay: string | null;
+};
 
 /** Everyone's photos and videos from these days: how many, a few to see, and who added them. */
 async function photosIn(db: Db, from: string, to: string): Promise<SpanPhotos> {
   const rows = await db
-    .select({ id: memories.id, thumb: memories.thumbPath, author: members.name, year: memories.year, month: memories.month, day: memories.day })
+    .select({ id: memories.id, thumb: memories.thumbPath, full: memories.fullPath, video: memories.videoPath, clip: memories.clipPath, author: members.name, year: memories.year, month: memories.month, day: memories.day })
     .from(memories)
     .leftJoin(members, eq(members.id, memories.authorId))
     .where(and(SHOWN, eq(memories.precision, "day"), inArray(memories.kind, ["photo", "video"]), gte(dayNumber, asNumber(from)), lte(dayNumber, asNumber(to))))
@@ -115,11 +123,12 @@ async function photosIn(db: Db, from: string, to: string): Promise<SpanPhotos> {
   for (const row of rows) authors.set(row.author ?? "?", (authors.get(row.author ?? "?") ?? 0) + 1);
   const first = rows[0];
   const pad = (n: number | null) => String(n ?? 0).padStart(2, "0");
-  const shown = rows.flatMap((row) => (row.thumb ? [{ id: row.id, thumb: row.thumb }] : [])).slice(0, 6);
+  const shown = rows.flatMap((row) => (row.thumb ? [{ id: row.id, thumb: row.thumb, full: row.full, video: row.video, clip: row.clip }] : [])).slice(0, 6);
   return {
     count: rows.length,
     thumbs: shown.map((row) => row.thumb),
     ids: shown.map((row) => row.id),
+    large: shown.map((row) => ({ full: row.full, video: row.video, clip: row.clip })),
     authors: [...authors.entries()].sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, n })),
     firstDay: first ? `${first.year}-${pad(first.month)}-${pad(first.day)}` : null,
   };

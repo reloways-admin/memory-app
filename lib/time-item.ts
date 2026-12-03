@@ -61,7 +61,7 @@ export type TimeItem = {
 export type PackedTimeItem = Omit<Partial<TimeItem>, "place"> & Pick<TimeItem, "id" | "kind"> & { place?: { name: string } };
 
 /** A chat moment's first messages, as the timeline shows them (components/ChatThread.tsx, limit 6). */
-const THREAD_SHOWN = 6;
+export const THREAD_SHOWN = 6;
 
 export function packTimeline(items: TimeItem[]): PackedTimeItem[] {
   return items.map((item) => {

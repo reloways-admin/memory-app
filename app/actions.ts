@@ -39,7 +39,7 @@ import {
 } from "@/lib/db/schema";
 import { dateValue, parseDate, type Lang } from "@/lib/dates";
 import { hashToken, newId, newToken } from "@/lib/ids";
-import { isLang } from "@/lib/i18n/messages";
+import { isLang, LANGS } from "@/lib/i18n/messages";
 import { DEFAULT_LANG, LANG_COOKIE } from "@/lib/i18n";
 import { deleteMedia, isAudioPath, isSafeMediaPath, readMedia, saveMedia, storageMode } from "@/lib/storage";
 import { AUDIO_EXTS, audioPathFor, cleanPeaks, type AudioExt } from "@/lib/audio";
@@ -49,8 +49,8 @@ import { parseVideoUrl } from "@/lib/video";
 import { getShow, showAccess, slideCandidates } from "@/lib/slideshows";
 import { getMemory, getSettings, loadCards, SHOWN, type MemoryCard } from "@/lib/memories";
 import { buildCorpus } from "@/lib/corpus";
-import { AiError, aiEnabled, askMemories, nameEvents, suggestForPhotos, suggestForShow, translateBatch, type PhotoSuggestion, type ShowIdeas, type ShowMemory } from "@/lib/ai";
-import { memoryRefs, personRefs, placeRefs, translateMissing, type TextRef } from "@/lib/translate";
+import { AiError, aiEnabled, askMemories, fakeAi, nameEvents, suggestForPhotos, suggestForShow, translateBatch, type PhotoSuggestion, type ShowIdeas, type ShowMemory } from "@/lib/ai";
+import { memoryRefs, personRefs, placeRefs, readableRefs, TEXT_KINDS, translateMissing, type TextRef } from "@/lib/translate";
 import { spotSchema, type Spot } from "@/lib/geo-shape";
 import { spotsLater } from "@/lib/geo";
 import { findPlace } from "@/lib/import/places";
@@ -1274,8 +1274,9 @@ export async function removeMyPhoto(): Promise<{ ok: boolean }> {
 // Translation: made once per text and language, kept for everyone.
 
 const refSchema = z.object({
-  kind: z.enum(["memory.title", "memory.text", "memory.transcript", "comment", "note", "person.relation", "person.about", "place.about"]),
-  id: z.string().regex(/^[a-z0-9]{8,20}$/),
+  kind: z.enum(TEXT_KINDS),
+  // A chat message in a waiting moment: "<moment id>-<its place>".
+  id: z.string().regex(/^[a-z0-9]{8,20}(-\d{1,4})?$/),
 });
 
 export async function translateRefs(
@@ -1283,12 +1284,16 @@ export async function translateRefs(
   lang: Lang,
 ): Promise<{ ok: true; texts: Record<string, string> } | { ok: false; error: string }> {
   const viewer = await requireMember();
-  if (!aiEnabled()) return { ok: false, error: "off" };
+  if (!aiEnabled() && !fakeAi()) return { ok: false, error: "off" };
   const parsed = z.array(refSchema).max(300).safeParse(refs);
   if (!parsed.success || !isLang(lang)) return { ok: false, error: "invalid" };
   const db = await getDb();
+  // Waiting words ("To review") are only their bringer's to read, so only theirs to translate.
+  const readable = await readableRefs(db, parsed.data, viewer.id);
   try {
-    const done = await translateMissing(db, parsed.data, lang, (items, target, personName) => translateBatch(db, items, target, personName, viewer.id));
+    const done = await translateMissing(db, readable, lang, (items, target, personName) => translateBatch(db, items, target, personName, viewer.id));
+    // Always in all three languages: the other two are made after the answer has gone out.
+    translateLater(readable, viewer.id, LANGS.filter((other) => other !== lang));
     return { ok: true, texts: Object.fromEntries(done) };
   } catch (error) {
     return { ok: false, error: error instanceof AiError ? error.message : "failed" };

@@ -142,19 +142,24 @@ export async function myLinkInbox() {
   const inboxIds = rows.filter((row) => row.targetKind === "inbox").map((row) => row.targetId);
   const [kept, waiting] = await Promise.all([
     memoryIds.length
-      ? db.select({ id: memories.id, thumb: memories.thumbPath, precision: memories.precision, approx: memories.approx, year: memories.year, month: memories.month, day: memories.day, text: memories.text, placeId: memories.placeId }).from(memories).where(inArray(memories.id, memoryIds))
+      ? db
+          .select({ id: memories.id, thumb: memories.thumbPath, full: memories.fullPath, video: memories.videoPath, clip: memories.clipPath, precision: memories.precision, approx: memories.approx, year: memories.year, month: memories.month, day: memories.day, text: memories.text, placeId: memories.placeId })
+          .from(memories)
+          .where(inArray(memories.id, memoryIds))
       : [],
-    inboxIds.length ? db.select({ id: inbox.id, thumb: inbox.thumbPath, date: inbox.date, words: inbox.words, place: inbox.place }).from(inbox).where(inArray(inbox.id, inboxIds)) : [],
+    inboxIds.length
+      ? db.select({ id: inbox.id, thumb: inbox.thumbPath, full: inbox.fullPath, video: inbox.videoPath, clip: inbox.clipPath, date: inbox.date, words: inbox.words, place: inbox.place }).from(inbox).where(inArray(inbox.id, inboxIds))
+      : [],
   ]);
   return rows.flatMap((row) => {
     if (row.targetKind === "memory") {
       const target = kept.find((memory) => memory.id === row.targetId);
-      return target ? [{ ...row, thumb: target.thumb, now: { precision: target.precision, approx: target.approx, year: target.year, month: target.month, day: target.day, words: target.text, hasPlace: !!target.placeId } }] : [];
+      return target ? [{ ...row, thumb: target.thumb, full: target.full, video: target.video, clip: target.clip, now: { precision: target.precision, approx: target.approx, year: target.year, month: target.month, day: target.day, words: target.text, hasPlace: !!target.placeId } }] : [];
     }
     const target = waiting.find((item) => item.id === row.targetId);
     if (!target) return [];
     const date = parseDate(target.date);
-    return [{ ...row, thumb: target.thumb, now: { precision: date.precision, approx: date.approx, year: date.year, month: date.month, day: date.day, words: target.words, hasPlace: !!target.place } }];
+    return [{ ...row, thumb: target.thumb, full: target.full, video: target.video, clip: target.clip, now: { precision: date.precision, approx: date.approx, year: date.year, month: date.month, day: date.day, words: target.words, hasPlace: !!target.place } }];
   });
 }
 

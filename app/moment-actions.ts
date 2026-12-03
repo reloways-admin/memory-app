@@ -1,11 +1,11 @@
 "use server";
 
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, like, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireMember } from "@/lib/auth";
 import { getDb } from "@/lib/db/client";
-import { memories, momentInbox } from "@/lib/db/schema";
+import { memories, momentInbox, translations } from "@/lib/db/schema";
 import { AiError, aiEnabled, chatReadingCost, fakeAi, findChatMoments, type ChatReading } from "@/lib/ai";
 import { AUDIO_PATH, cleanPeaks } from "@/lib/audio";
 import { deleteMedia, isSafeMediaPath } from "@/lib/storage";
@@ -14,6 +14,8 @@ import { isLang } from "@/lib/i18n/messages";
 import { newId } from "@/lib/ids";
 import { parseDate } from "@/lib/dates";
 import { threadFiles, type ThreadItem } from "@/lib/thread";
+import { threadRefs, type TextRef } from "@/lib/translate";
+import { translateLater } from "@/lib/translate-run";
 
 /**
  * Moments from a chat (components/import/ChatImport.tsx): the AI reads the conversation between
@@ -189,6 +191,7 @@ export async function publishMoments(ids: unknown, titles: unknown = {}): Promis
   if (!parsed.success || !named.success) return { ok: false };
   const db = await getDb();
   const rows = await db.select().from(momentInbox).where(and(eq(momentInbox.ownerId, viewer.id), inArray(momentInbox.id, parsed.data)));
+  const toTranslate: TextRef[] = [];
   for (const row of rows) {
     const date = parseDate(row.sentAt ? row.sentAt.toISOString().slice(0, 10) : null);
     await db.insert(memories).values({
@@ -208,7 +211,14 @@ export async function publishMoments(ids: unknown, titles: unknown = {}): Promis
       authorId: viewer.id,
     });
     await db.delete(momentInbox).where(eq(momentInbox.id, row.id));
+    // The memory keeps the moment's id: translations made while it waited go with it (checked against
+    // their words when read), and the rest are made now, in all three languages.
+    await db.update(translations).set({ kind: "memory.message" }).where(and(eq(translations.kind, "moment.message"), like(translations.sourceId, `${row.id}-%`)));
+    await db.update(translations).set({ kind: "memory.title" }).where(and(eq(translations.kind, "moment.title"), eq(translations.sourceId, row.id)));
+    await db.delete(translations).where(and(eq(translations.kind, "moment.why"), eq(translations.sourceId, row.id)));
+    toTranslate.push({ kind: "memory.title", id: row.id }, ...threadRefs(row.id, row.thread));
   }
+  translateLater(toTranslate, viewer.id);
   return { ok: true, count: rows.length };
 }
 

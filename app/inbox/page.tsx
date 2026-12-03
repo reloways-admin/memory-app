@@ -1,12 +1,13 @@
+import Link from "next/link";
 import { pageContext, mediaUrl } from "@/lib/page";
-import { aiEnabled } from "@/lib/ai";
+import { aiEnabled, fakeAi } from "@/lib/ai";
 import { geoProvider } from "@/lib/geo";
 import { inboxCounts, myInbox } from "@/app/import-actions";
 import { InboxReview, type InboxItem } from "@/components/import/InboxReview";
 import { similarGroups } from "@/lib/import/similar";
 import { TitleRow } from "@/components/BackButton";
-import { eventTitles, memories, places } from "@/lib/db/schema";
-import { and, isNotNull, sql } from "drizzle-orm";
+import { eventInbox, eventTitles, linkInbox, memories, momentInbox, places, voiceInbox } from "@/lib/db/schema";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { formatDayRange } from "@/lib/dates";
 import { countryCounts, countryName, findTrips, homeCountry } from "@/lib/trips";
 import type { TripSuggestion } from "@/components/import/TripsSection";
@@ -23,6 +24,7 @@ import { faceUrl } from "@/lib/face";
 import { myLinkInbox } from "@/app/link-actions";
 import { myEventInbox } from "@/app/connect-actions";
 import { EventReview, type EventItem } from "@/components/import/EventReview";
+import { ReviewTranslation } from "@/components/import/ReviewTranslation";
 import { LinkReview, type LinkItem } from "@/components/import/LinkReview";
 import { holidaySetsOf, holidaySuggestions } from "@/lib/holiday-data";
 import { isAdmin } from "@/lib/auth";
@@ -30,25 +32,55 @@ import { isAdmin } from "@/lib/auth";
 export const metadata = { title: "✓" };
 export const maxDuration = 120;
 
-/** My photos waiting to be looked over before the family sees them. */
-export default async function InboxPage() {
+const SHOWS = ["all", "photos", "chats", "voices", "links", "events"] as const;
+type Show = (typeof SHOWS)[number];
+
+/**
+ * My photos waiting to be looked over before the family sees them, with what my chats brought.
+ * "?show=" keeps one kind only (photos, conversations, voice messages, links, events), to go
+ * through them a kind at a time; only that kind is loaded.
+ */
+export default async function InboxPage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
   const { db, settings, lang, t, viewer } = await pageContext();
+  const asked = (await searchParams).show;
+  const show: Show = (SHOWS as readonly string[]).includes(asked ?? "") ? (asked as Show) : "all";
+  const wants = (kind: Exclude<Show, "all">) => show === "all" || show === kind;
+  const none = Promise.resolve([] as never[]);
   const country = sql<string | null>`${memories.spot} ->> 'country'`;
-  const [rows, counts, known, keptCountries, tripMarks, voiceRows, momentRows, linkRows, eventRows] = await Promise.all([
-    myInbox(),
-    inboxCounts(),
-    db.select({ name: places.name, names: places.names }).from(places).limit(500),
+  const howMany = (table: typeof voiceInbox | typeof momentInbox | typeof linkInbox | typeof eventInbox) =>
     db
-      .select({ country, n: sql<number>`count(*)::int` })
-      .from(memories)
-      .where(and(isNotNull(memories.spot), sql`${memories.spot} ->> 'country' is not null`))
-      .groupBy(country),
-    db.select({ day: eventTitles.day, title: eventTitles.title, names: eventTitles.names, kind: eventTitles.kind }).from(eventTitles).where(isNotNull(eventTitles.kind)),
-    myVoiceInbox(),
-    myMomentInbox(),
-    myLinkInbox(),
-    myEventInbox(),
+      .select({ n: sql<number>`count(*)::int` })
+      .from(table)
+      .where(eq(table.ownerId, viewer.id))
+      .then((found) => found[0]?.n ?? 0);
+  const [rows, counts, known, keptCountries, tripMarks, voiceRows, momentRows, linkRows, eventRows, waitingCounts] = await Promise.all([
+    wants("photos") ? myInbox() : none,
+    inboxCounts(),
+    wants("photos") ? db.select({ name: places.name, names: places.names }).from(places).limit(500) : none,
+    wants("photos")
+      ? db
+          .select({ country, n: sql<number>`count(*)::int` })
+          .from(memories)
+          .where(and(isNotNull(memories.spot), sql`${memories.spot} ->> 'country' is not null`))
+          .groupBy(country)
+      : none,
+    wants("photos") ? db.select({ day: eventTitles.day, title: eventTitles.title, names: eventTitles.names, kind: eventTitles.kind }).from(eventTitles).where(isNotNull(eventTitles.kind)) : none,
+    wants("voices") ? myVoiceInbox() : none,
+    wants("chats") ? myMomentInbox() : none,
+    wants("links") ? myLinkInbox() : none,
+    wants("events") ? myEventInbox() : none,
+    Promise.all([howMany(momentInbox), howMany(voiceInbox), howMany(linkInbox), howMany(eventInbox)]),
   ]);
+  const [chatCount, voiceCount, linkCount, eventCount] = waitingCounts;
+  const tabs: { key: Show; n: number }[] = [
+    { key: "all", n: counts.waiting + chatCount + voiceCount + linkCount + eventCount },
+    { key: "photos", n: counts.waiting },
+    { key: "chats", n: chatCount },
+    { key: "voices", n: voiceCount },
+    { key: "links", n: linkCount },
+    { key: "events", n: eventCount },
+  ];
+  const nothing = tabs[0].n === 0;
   const events: EventItem[] = eventRows.map((row) => ({
     id: row.id,
     fromDay: row.fromDay,
@@ -61,13 +93,26 @@ export default async function InboxPage() {
     chatApp: row.chatApp,
     chatName: row.chatName,
     photos: (() => {
-      const shown = row.photos.thumbs.flatMap((thumb, i) => (mediaUrl(thumb) ? [{ thumb: mediaUrl(thumb)!, id: row.photos.ids[i] }] : []));
-      return { count: row.photos.count, authors: row.photos.authors, thumbs: shown.map((photo) => photo.thumb), ids: shown.map((photo) => photo.id) };
+      const shown = row.photos.thumbs.flatMap((thumb, i) => {
+        const large = row.photos.large[i];
+        return mediaUrl(thumb) ? [{ thumb: mediaUrl(thumb)!, id: row.photos.ids[i], full: mediaUrl(large?.full) ?? mediaUrl(thumb), video: mediaUrl(large?.video), clip: mediaUrl(large?.clip) }] : [];
+      });
+      return {
+        count: row.photos.count,
+        authors: row.photos.authors,
+        thumbs: shown.map((photo) => photo.thumb),
+        ids: shown.map((photo) => photo.id),
+        large: shown.map(({ full, video, clip }) => ({ full, video, clip })),
+      };
     })(),
   }));
   const links: LinkItem[] = linkRows.map((row) => ({
     id: row.id,
     thumb: mediaUrl(row.thumb),
+    // For the side panel: the photo large, or its video (a round video message too), or a Live Photo's seconds.
+    full: mediaUrl(row.full) ?? mediaUrl(row.thumb),
+    video: mediaUrl(row.video),
+    clip: mediaUrl(row.clip),
     now: row.now,
     date: row.date,
     approx: row.approx,
@@ -211,14 +256,35 @@ export default async function InboxPage() {
   );
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
+    <div data-review-page className="mx-auto max-w-5xl px-4 py-8 md:px-8">
       <TitleRow title={t.import.reviewTitle} back={{ href: "/import", label: t.common.back }} />
       <p className="mt-3 max-w-2xl text-soft">{t.import.reviewIntro}</p>
+      {/* One kind at a time (photos, conversations, voice messages…), each with how many wait. */}
+      {!nothing && (
+        <nav aria-label={t.import.filter.label} className="mt-5 flex flex-wrap gap-2">
+          {tabs
+            .filter((tab) => tab.key === "all" || tab.key === show || tab.n > 0)
+            .map((tab) => (
+              <Link
+                key={tab.key}
+                href={tab.key === "all" ? "/inbox" : `/inbox?show=${tab.key}`}
+                aria-current={tab.key === show ? "page" : undefined}
+                className={`rounded-full px-4 py-2 text-sm font-medium ring-1 ${tab.key === show ? "bg-ink text-paper ring-ink" : "bg-card text-ink ring-line hover:ring-ink/40"}`}
+              >
+                {t.import.filter[tab.key]} <span className="tabular-nums opacity-70">{tab.n}</span>
+              </Link>
+            ))}
+        </nav>
+      )}
+      {show !== "all" && tabs.find((tab) => tab.key === show)?.n === 0 && <p className="mt-8 text-soft">{t.import.filter.none}</p>}
+      {/* One switch for the whole list: what the chats said and what the AI wrote, in my language. */}
+      <ReviewTranslation lang={lang} enabled={aiEnabled() || fakeAi()}>
       <EventReview lang={lang} items={events} />
       <LinkReview lang={lang} items={links} />
       <MomentReview lang={lang} items={moments} />
       <VoiceReview lang={lang} name={nameFor(settings, lang)} items={voices} transcribeOn={transcriptionAvailable()} />
-      {(items.length > 0 || (voices.length === 0 && moments.length === 0 && links.length === 0 && events.length === 0)) && <InboxReview lang={lang} items={items} unsorted={counts.unsorted} unplaced={counts.unplaced} unspotted={counts.unspotted} placeOptions={placeOptions} aiOn={aiEnabled()} geoOn={geoProvider() !== null} trips={trips} home={home ? countryName(home, lang) : ""} holidays={holidays} holidaySets={holidaySetsOf(settings)} canChooseSets={isAdmin(viewer)} />}
+      {(items.length > 0 || nothing) && <InboxReview lang={lang} items={items} unsorted={counts.unsorted} unplaced={counts.unplaced} unspotted={counts.unspotted} placeOptions={placeOptions} aiOn={aiEnabled()} geoOn={geoProvider() !== null} trips={trips} home={home ? countryName(home, lang) : ""} holidays={holidays} holidaySets={holidaySetsOf(settings)} canChooseSets={isAdmin(viewer)} />}
+      </ReviewTranslation>
     </div>
   );
 }

@@ -16,7 +16,9 @@ import { findEvents, keptTitle } from "@/lib/events";
 import { countryName } from "@/lib/trips";
 import { holidaysIn, ownDayIn } from "@/lib/holidays";
 import { holidaySetsOf, ownDaysOf } from "@/lib/holiday-data";
-import type { EventTitle, TimeItem, TimeLevel } from "@/lib/time-item";
+import { THREAD_SHOWN, type EventTitle, type TimeItem, type TimeLevel } from "@/lib/time-item";
+import { threadRefs } from "@/lib/translate";
+import type { ThreadItem } from "@/lib/thread";
 import { threadWithUrls } from "@/lib/page";
 
 /** The zoom the reader last chose (components/TimeCanvas.tsx keeps it in a cookie), so a page drawn again opens at it. */
@@ -50,6 +52,15 @@ export async function timeItems(db: Db, lang: Lang): Promise<{ items: TimeItem[]
     lang,
     null,
   );
+  // The first messages of each chat moment (all the timeline shows), in the reader's language where kept.
+  const said = await keptTranslations(
+    db,
+    cards.filter((card) => card.kind === "chat").flatMap((card) => threadRefs(card.id, card.thread, THREAD_SHOWN)),
+    lang,
+    null,
+  );
+  const inMyLanguage = (id: string, thread: ThreadItem[] | null): ThreadItem[] | null =>
+    thread?.map((message, index) => (message.text && said[`memory.message:${id}-${index}`] ? { ...message, text: said[`memory.message:${id}-${index}`] } : message)) ?? null;
   const heartsOf = new Map<string, { id: string; name: string }[]>();
   for (const row of heartRows) heartsOf.set(row.memoryId, [...(heartsOf.get(row.memoryId) ?? []), { id: row.id, name: row.name }]);
 
@@ -79,7 +90,7 @@ export async function timeItems(db: Db, lang: Lang): Promise<{ items: TimeItem[]
       chat: card.chatApp ? { app: card.chatApp, name: card.chatName, speaker: card.speaker } : null,
       transcript: card.transcript,
       transcriptTr: spoken[`memory.transcript:${card.id}`] && spoken[`memory.transcript:${card.id}`] !== card.transcript ? spoken[`memory.transcript:${card.id}`] : null,
-      thread: threadWithUrls(card.thread),
+      thread: threadWithUrls(inMyLanguage(card.id, card.thread)),
       ratio: card.width && card.height ? card.width / card.height : card.kind === "video" ? 16 / 9 : 1,
       people: card.people,
       place:
