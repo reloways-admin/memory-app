@@ -108,13 +108,16 @@ const firstWord = (name: string) => name.trim().split(/\s+/)[0]?.toLowerCase() ?
 
 /**
  * How likely a photo is a good one to offer: people named, hearts, comments, words; more for a
- * selfie, for the chooser in it with him (`favour`: the chooser's name), and for a trip; less for
- * a screenshot or a document.
+ * selfie, for the person remembered in it (`subject`: their card's names, app/subject-actions.ts),
+ * for the chooser in it with them (`favour`: the chooser's name), and for a trip; less for a
+ * screenshot or a document.
  */
-export function calmScore(photo: CalmPhoto, favour: string[] = []): number {
+export function calmScore(photo: CalmPhoto, favour: string[] = [], subject: string[] = []): number {
   const words = `${photo.title ?? ""} ${photo.text} ${photo.tags.join(" ")} ${photo.look ?? ""}`;
   const wanted = new Set(favour.map(firstWord).filter(Boolean));
   const together = photo.people.some((name) => wanted.has(firstWord(name)));
+  const them = new Set(subject.map((name) => name.trim().toLowerCase()).filter(Boolean));
+  const shown = photo.people.some((name) => them.has(name.trim().toLowerCase()));
   return (
     photo.people.length * 2 +
     photo.hearts * 2 +
@@ -122,6 +125,7 @@ export function calmScore(photo: CalmPhoto, favour: string[] = []): number {
     (photo.title || photo.text.trim() ? 1 : 0) +
     (SELFIE.test(words) ? 4 : 0) +
     (together ? 4 : 0) +
+    (shown ? 3 : 0) +
     (TRIP.test(words) ? 2 : 0) -
     (NOT_A_MOMENT.test(words) ? 6 : 0)
   );
@@ -138,7 +142,14 @@ export function calmPick(size: number, event: boolean): number {
  * A year's groups for the AI: each event that starts in it, then the rest of the year, each with
  * its best photos by calmScore (at most 20 for an event, 36 for the rest) and how many to pick.
  */
-export function calmGroups(year: number, photos: CalmPhoto[], events: TimeEvent[], keptName: (event: TimeEvent) => string | null, favour: string[] = []): CalmGroup[] {
+export function calmGroups(
+  year: number,
+  photos: CalmPhoto[],
+  events: TimeEvent[],
+  keptName: (event: TimeEvent) => string | null,
+  favour: string[] = [],
+  subject: string[] = [],
+): CalmGroup[] {
   const inYear = photos.filter((photo) => photo.year === year);
   if (inYear.length === 0) return [];
   const byId = new Map(inYear.map((photo) => [photo.id, photo]));
@@ -152,7 +163,7 @@ export function calmGroups(year: number, photos: CalmPhoto[], events: TimeEvent[
     hearts: photo.hearts,
     look: photo.look?.replace(/\s+/g, " ").trim().slice(0, 240) || null,
   });
-  const best = (list: CalmPhoto[], most: number) => [...list].sort((a, b) => calmScore(b, favour) - calmScore(a, favour)).slice(0, most);
+  const best = (list: CalmPhoto[], most: number) => [...list].sort((a, b) => calmScore(b, favour, subject) - calmScore(a, favour, subject)).slice(0, most);
   const groups: CalmGroup[] = [];
   for (const event of events) {
     const members = event.ids.flatMap((id) => byId.get(id) ?? []);

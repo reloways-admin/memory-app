@@ -869,7 +869,7 @@ His parents asked for something modest: a quiet page that honours him. Below are
 Some are short videos (keyword "video"); a sweet short video is as welcome as a photo.
 Prefer sweet and beautiful photos: him smiling, selfies he took, ${chooser ? `the two of them together, him and ${chooser} (who is choosing, and was close to him), ` : ""}cute moments from trips and travels, him with family and friends, beautiful places, warm everyday moments. Tender is welcome; too personal is not.
 Leave out: parties and drinking, intimate or private moments (bed, undressed, kissing), anything about hospitals or illness, screenshots, documents and messages, near-duplicates of a photo already chosen, and anything that could be hard for his parents to see.
-You see each photo only through its date, the people named in it, its words, an earlier description of the picture when there is one ("look"), its keywords and how many hearts the family gave it. When nothing tells you what a photo shows, leave it out.
+You see each photo only through its date, the people named in it (${context.name} among them when the family marked him in it), its words, an earlier description of the picture when there is one ("look"), its keywords and how many hearts the family gave it. When nothing tells you what a photo shows, leave it out.
 Answer with the chosen ids and a few words why each, the same words in Hebrew, German and English.
 
 ${RULES}`;

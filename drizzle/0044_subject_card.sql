@@ -1,0 +1,2 @@
+ALTER TABLE "settings" ADD COLUMN "subject_person_id" text;--> statement-breakpoint
+ALTER TABLE "settings" ADD CONSTRAINT "settings_subject_person_id_people_id_fk" FOREIGN KEY ("subject_person_id") REFERENCES "public"."people"("id") ON DELETE set null ON UPDATE no action;

@@ -8,12 +8,24 @@ import { PageTabs } from "@/components/PageTabs";
 import { PeopleTree } from "@/components/PeopleTree";
 import { nameFor } from "@/lib/names";
 import { roleIn } from "@/lib/roles";
+import { isAdmin } from "@/lib/auth";
+import { lifeSpan } from "@/lib/dates";
+import { Avatar } from "@/components/Avatar";
+import { SubjectMake } from "@/components/SubjectMake";
 
-/** Everyone here, as a list or as a tree around the person remembered (?view=tree). */
+/**
+ * Everyone here, as a list or as a tree around the person remembered (?view=tree). The person
+ * remembered has a card of their own at the top (app/subject-actions.ts), not among the others.
+ */
 export default async function PeoplePage({ searchParams }: PageProps<"/people">) {
   const view = (await searchParams).view === "tree" ? "tree" : "list";
   const { db, viewer, settings, lang, t } = await pageContext();
-  const people = await listPeople(db);
+  const everyone = await listPeople(db);
+  const subject = settings.subjectPersonId ? (everyone.find((person) => person.id === settings.subjectPersonId) ?? null) : null;
+  const people = everyone.filter((person) => person.id !== settings.subjectPersonId);
+  const who = nameFor(settings, lang);
+  const portrait = mediaUrl(settings.invitePhoto);
+  const span = lifeSpan(settings.born, settings.died);
   // Relations in the reader's language (Schwester, אחות), where a translation is kept.
   const kept = await keptTranslations(
     db,
@@ -26,6 +38,45 @@ export default async function PeoplePage({ searchParams }: PageProps<"/people">)
       <header className="mb-8">
         <TitleRow title={t.people.title} back={{ href: "/", label: t.common.back }} />
         <p className="mt-2 text-soft">{t.people.intro}</p>
+        {/* The person remembered: their own card, first and apart, or for an admin the way to make it. */}
+        {subject ? (
+          <section aria-label={who} className="mt-6 flex flex-wrap items-center gap-5 rounded-[24px] bg-card p-5 ring-1 ring-glow/40 md:p-6">
+            <Avatar name={who} src={portrait} size={88} className="ring-2 ring-glow/60" />
+            <div className="min-w-0 flex-1 basis-60">
+              <p dir="auto" className="font-display text-2xl leading-tight">
+                {who}
+              </p>
+              {span && (
+                <p dir="ltr" className="mt-0.5 text-sm tabular-nums text-soft rtl:text-end">
+                  {span}
+                </p>
+              )}
+              <p className="mt-1 text-sm font-medium">{t.people.subjectCount(who, subject.count)}</p>
+              <p className="mt-2 max-w-xl text-sm text-soft">{t.people.subjectHelp(who)}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Link href={`/people/${subject.id}`} className="btn-primary rounded-full px-5 py-2.5 text-sm font-medium">
+                {t.people.subjectOpen(who)}
+              </Link>
+              {settings.facesOn && (
+                <Link href={`/people/${subject.id}/faces`} className="rounded-full px-5 py-2.5 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
+                  {t.faces.button(who)}
+                </Link>
+              )}
+            </div>
+          </section>
+        ) : isAdmin(viewer) ? (
+          <section className="mt-6 flex flex-wrap items-center gap-5 rounded-[24px] bg-card p-5 ring-1 ring-line md:p-6">
+            <Avatar name={who} src={portrait} size={64} />
+            <div className="min-w-0 flex-1 basis-60">
+              <p dir="auto" className="font-display text-xl leading-tight">
+                {who}
+              </p>
+              <p className="mt-1 text-sm text-soft">{t.people.subjectMakeHelp(who)}</p>
+            </div>
+            <SubjectMake label={t.people.subjectMake(who)} />
+          </section>
+        ) : null}
         <AddPersonForm lang={lang} who={nameFor(settings, lang)} />
         {people.length > 0 && (
           <PageTabs
@@ -44,8 +95,9 @@ export default async function PeoplePage({ searchParams }: PageProps<"/people">)
           <p className="-mt-2 mb-6 max-w-2xl text-sm text-soft">{t.people.treeHelp}</p>
           <PeopleTree
             t={t}
-            who={nameFor(settings, lang)}
-            photo={mediaUrl(settings.invitePhoto)}
+            who={who}
+            photo={portrait}
+            whoHref={subject ? `/people/${subject.id}` : null}
             people={people.map((person) => ({
               id: person.id,
               name: person.name,

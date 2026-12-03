@@ -97,7 +97,12 @@ export async function suggestCalmYear(year: unknown, lang: unknown): Promise<{ o
     db.select({ name: places.name }).from(places),
   ]);
   const events = findEvents(items, titles).filter((event) => event.from.startsWith(String(parsedYear.data)));
-  // The one choosing counts too: photos of the two of them together come first (lib/calm.ts: calmScore).
+  // The person remembered, by their card's names, and the one choosing: photos with them, and of
+  // the two of them together, come first (lib/calm.ts: calmScore).
+  const [card] = settingsRow?.subjectPersonId
+    ? await db.select({ name: people.name, names: people.names }).from(people).where(eq(people.id, settingsRow.subjectPersonId)).limit(1)
+    : [];
+  const subject = card ? [card.name, ...Object.values(card.names ?? {})].filter((name): name is string => !!name) : [];
   const groups = calmGroups(
     parsedYear.data,
     photos,
@@ -107,6 +112,7 @@ export async function suggestCalmYear(year: unknown, lang: unknown): Promise<{ o
       return kept ? kept.names[lang as Lang] || kept.title || null : null;
     },
     [viewer.name],
+    subject,
   );
   try {
     const picks = await chooseCalm(

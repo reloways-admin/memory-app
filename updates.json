@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.12",
+      "date": "2026-12-03",
+      "notes": {
+        "he": [
+          "באנשים יש עכשיו כרטיס מיוחד לאדם שזוכרים כאן, בראש העמוד: תמונה, שנים ומספר הזיכרונות. מנהל מכין אותו בלחיצה. אפשר לסמן אותו בזיכרונות ולמצוא לפי הפנים, וה-AI של המבחר נותן עדיפות לתמונות המסומנות.",
+          "בעץ, החברים, העבודה ועוד אנשים מופיעים עכשיו באותה תמונה, מתחת, ולא בצד."
+        ],
+        "de": [
+          "Unter Menschen gibt es jetzt oben eine eigene Karte für den Menschen, an den hier erinnert wird: Foto, Jahre, Zahl der Erinnerungen. Ein Admin legt sie mit einem Tippen an. Man kann ihn markieren und über das Gesicht finden; die KI der Auswahl bevorzugt markierte Fotos.",
+          "Im Baum stehen Freunde, Arbeit und weitere Menschen jetzt im selben Bild, darunter, nicht mehr daneben."
+        ],
+        "en": [
+          "People now has a card of its own for the person remembered here, at the top: a photo, the years and the number of memories. An admin makes it with one tap. They can be marked in memories and found by face, and the selection's AI prefers the photos they are marked in.",
+          "In the tree, friends, work and more people now stand in the same picture, below, not at the side."
+        ]
+      }
+    },
+    {
       "version": "0.6.11",
       "date": "2026-12-03",
       "notes": {

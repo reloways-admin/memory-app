@@ -1,17 +1,5 @@
 import type { ThreadItem } from "../thread";
-import {
-  type AnyPgColumn,
-  boolean,
-  doublePrecision,
-  index,
-  integer,
-  jsonb,
-  pgTable,
-  primaryKey,
-  serial,
-  text,
-  timestamp,
-} from "drizzle-orm/pg-core";
+import { type AnyPgColumn, boolean, doublePrecision, index, integer, jsonb, pgTable, primaryKey, serial, text, timestamp } from "drizzle-orm/pg-core";
 import type { Spot } from "../geo-shape";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).defaultNow().notNull();
@@ -60,6 +48,11 @@ export const settings = pgTable("settings", {
    * Turning it off deletes every face pattern kept.
    */
   facesOn: boolean("faces_on").notNull().default(false),
+  /**
+   * The card of the person remembered among the people (app/subject-actions.ts): so their memories
+   * gather on it, they can be found by face, and the selection's AI knows the photos they are in.
+   */
+  subjectPersonId: text("subject_person_id").references((): AnyPgColumn => people.id, { onDelete: "set null" }),
   /** The quiet selection is what everyone sees first (lib/calm.ts); the whole archive is a tap away. */
   calmOn: boolean("calm_on").notNull().default(false),
   /** Show "Set up by <owner>" on the door page (chosen on setup). */

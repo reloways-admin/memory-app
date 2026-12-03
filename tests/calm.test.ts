@@ -65,6 +65,13 @@ describe("the AI's candidates", () => {
     expect(calmScore(photo("plain0003", 2024, { text: "חברים וילדים" }))).toBe(calmScore(photo("plain0004", 2024, { text: "משהו אחר" })));
   });
 
+  it("the person remembered, marked in a photo, counts more", () => {
+    const withThem = photo("subje0001", 2024, { text: "Ein Nachmittag", people: ["Ruth"] });
+    const without = photo("subje0002", 2024, { text: "Ein Nachmittag", people: ["Karl"] });
+    expect(calmScore(withThem, [], ["Ruth", "רות"])).toBeGreaterThan(calmScore(without, [], ["Ruth", "רות"]));
+    expect(calmScore(withThem)).toBe(calmScore(without));
+  });
+
   it("reads the AI's why in the reader's language, or as written before", () => {
     const why = JSON.stringify({ he: "חיוך על החוף", de: "Ein Lächeln am Strand", en: "A smile on the beach" });
     expect(calmWhyIn(why, "de")).toBe("Ein Lächeln am Strand");

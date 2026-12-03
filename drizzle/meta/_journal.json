@@ -309,6 +309,13 @@
       "when": 1796322826669,
       "tag": "0043_date_guess",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796327689622,
+      "tag": "0044_subject_card",
+      "breakpoints": true
     }
   ]
 }
