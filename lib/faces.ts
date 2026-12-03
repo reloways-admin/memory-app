@@ -21,12 +21,20 @@ export const FACES_TO_LEARN = 3;
 
 /**
  * Marking without asking (an admin presses it, app/face-actions.ts): a face is sure enough only when
- * at least SURE_VOTES of the faces named for them by hand are nearer than SURE_FACE, much stricter
- * than a suggestion, and only once AUTO_AFTER faces were named for them by hand.
+ * many of the faces named for them by hand are nearer than SURE_FACE, much stricter than a
+ * suggestion: at least SURE_VOTES, and at least SURE_SHARE of all of them, so a few wrong yeses among
+ * many (someone else in a photo of two) can't make that someone's faces count. Only once AUTO_AFTER
+ * faces were named for them by hand.
  */
 export const SURE_FACE = 0.45;
 export const SURE_VOTES = 3;
+export const SURE_SHARE = 0.1;
 export const AUTO_AFTER = 10;
+
+/** How many of the faces named by hand must be near for a face to be sure. */
+export function votesNeeded(own: number): number {
+  return Math.max(SURE_VOTES, Math.ceil(own * SURE_SHARE));
+}
 
 /** Where a face is on a photo, as parts of its width and height (0 to 1). */
 export type FaceBox = { x: number; y: number; w: number; h: number };
@@ -71,13 +79,14 @@ export function nearestFaces<T extends { pattern: number[] }>(named: number[][],
 }
 
 /**
- * The faces sure enough to be named for someone without asking: near (SURE_FACE) at least SURE_VOTES
- * of the faces named for them by hand (`own`), and nearer to theirs than to any face named for
+ * The faces sure enough to be named for someone without asking: near (SURE_FACE) at least
+ * votesNeeded of the faces named for them by hand (`own`), and nearer to theirs than to any face named for
  * someone else (`others`). At most one face a photo (the nearest), and none on a photo where a face is
  * theirs already (`theirPhotos`). The nearest first.
  */
 export function sureFaces<T extends { memoryId: string; pattern: number[] }>(own: number[][], others: number[][], open: T[], theirPhotos: Set<string>): (T & { distance: number })[] {
   if (own.length < AUTO_AFTER) return [];
+  const needed = votesNeeded(own.length);
   const best = new Map<string, T & { distance: number }>();
   for (const face of open) {
     if (theirPhotos.has(face.memoryId)) continue;
@@ -88,7 +97,7 @@ export function sureFaces<T extends { memoryId: string; pattern: number[] }>(own
       if (d <= SURE_FACE) near += 1;
       if (d < nearest) nearest = d;
     }
-    if (near < SURE_VOTES) continue;
+    if (near < needed) continue;
     if (others.some((pattern) => distance(pattern, face.pattern) <= nearest)) continue;
     const had = best.get(face.memoryId);
     if (!had || nearest < had.distance) best.set(face.memoryId, { ...face, distance: nearest });

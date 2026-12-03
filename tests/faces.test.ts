@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUTO_AFTER, distance, faceCrop, nearestFaces, PATTERN_LENGTH, SAME_FACE, SURE_FACE, SURE_VOTES, sureFaces, validBox, validPattern } from "@/lib/faces";
+import { AUTO_AFTER, distance, faceCrop, nearestFaces, PATTERN_LENGTH, SAME_FACE, SURE_FACE, SURE_VOTES, sureFaces, validBox, validPattern, votesNeeded } from "@/lib/faces";
 
 const pattern = (value: number, at = -1, other = value) => Array.from({ length: PATTERN_LENGTH }, (_, i) => (i === at ? other : value));
 
@@ -88,5 +88,23 @@ describe("marking the sure faces without asking", () => {
     const one = [pattern(0.5), ...Array.from({ length: AUTO_AFTER - 1 }, () => pattern(-0.5))];
     expect(sureFaces(one, [], [{ id: "x", memoryId: "m", pattern: pattern(0.5) }], new Set())).toEqual([]);
     expect(SURE_VOTES).toBeGreaterThan(1);
+  });
+});
+
+describe("how many faces named by hand must be near", () => {
+  it("grows with the faces named by hand: a tenth of them, at least three", () => {
+    expect(votesNeeded(10)).toBe(3);
+    expect(votesNeeded(40)).toBe(4);
+    expect(votesNeeded(198)).toBe(20);
+  });
+
+  it("a few wrong yeses among many don't make someone else's face sure", () => {
+    // 40 named by hand: 3 of them (wrongly) another face X, the rest far from X.
+    const x = pattern(0.5);
+    const own = [...Array.from({ length: 3 }, (_, i) => pattern(0.5, i, 0.55)), ...Array.from({ length: 37 }, () => pattern(-0.5))];
+    expect(sureFaces(own, [], [{ id: "x", memoryId: "m", pattern: x }], new Set())).toEqual([]);
+    // With a fourth near, a tenth of 40, it is.
+    const more = [pattern(0.5, 5, 0.55), ...own.slice(0, 39)];
+    expect(sureFaces(more, [], [{ id: "x", memoryId: "m", pattern: x }], new Set()).map((face) => face.id)).toEqual(["x"]);
   });
 });

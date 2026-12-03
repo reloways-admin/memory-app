@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.14",
+      "date": "2026-12-03",
+      "notes": {
+        "he": [
+          "הסימון האוטומטי של פנים זהיר יותר: פנים נחשבות בטוחות רק כשהן דומות מאוד לעשירית לפחות מהפנים שאושרו ביד (ולא פחות מ־3). כך כמה „כן” בטעות לא מושכים אחריהם פנים של מישהו אחר."
+        ],
+        "de": [
+          "Das automatische Markieren von Gesichtern ist vorsichtiger: Ein Gesicht gilt nur als sicher, wenn es mindestens einem Zehntel der von Hand bestätigten Gesichter sehr ähnlich ist (mindestens 3). So ziehen ein paar falsche Ja keine fremden Gesichter nach."
+        ],
+        "en": [
+          "Marking faces by itself is more careful: a face counts as sure only when it is very like at least a tenth of the faces said yes to by hand (and at least 3). A few wrong yeses no longer pull in someone else's faces."
+        ]
+      }
+    },
+    {
       "version": "0.6.13",
       "date": "2026-12-03",
       "notes": {
