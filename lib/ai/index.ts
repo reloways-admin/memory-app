@@ -764,3 +764,69 @@ ${RULES}`;
       why: photo.why.trim().slice(0, 300),
     }));
 }
+
+// ---------------------------------------------------------------------------------------------
+// The quiet selection (lib/calm.ts): a few photos per event and per year, chosen with care.
+
+const calmSchema = z.object({
+  picks: z.array(
+    z.object({
+      id: z.string(),
+      why: z
+        .object({ he: z.string(), de: z.string(), en: z.string() })
+        .describe("A few words why this one, the same in Hebrew, German and English."),
+    }),
+  ),
+});
+
+export type CalmCandidate = { id: string; day: string | null; people: string[]; words: string; tags: string[]; hearts: number; look?: string | null };
+/** Why the AI suggests one, in all three languages (the family reads three). */
+export type CalmWhy = { he: string; de: string; en: string };
+/** An event (its name and days) or the rest of a year, with how many to choose at most. */
+export type CalmGroup = { key: string; name: string | null; days: string; pick: number; candidates: CalmCandidate[] };
+
+export async function chooseCalm(db: Db, groups: CalmGroup[], context: PlaceContext, lang: Lang, memberId: string | null, chooser = ""): Promise<{ id: string; why: CalmWhy }[]> {
+  const filled = groups.filter((group) => group.candidates.length > 0 && group.pick > 0);
+  if (filled.length === 0) return [];
+  if (fakeAi()) {
+    // The demo on your own computer: the first ones of each group, to try the screens.
+    const why = { he: "הדגמה, בלי AI.", de: "Demo, ohne KI.", en: "Demo, without AI." };
+    return filled.flatMap((group) => group.candidates.slice(0, group.pick).map((candidate) => ({ id: candidate.id, why })));
+  }
+  const system = `You help a family keep the memories of ${context.name}. ${about(context)}
+His parents asked for something modest: a quiet page that honours him. Below are groups of photos: an event (with its name and days) or the rest of a year. For each group choose up to the number given in "pick": the full number when enough photos fit, fewer when few do.
+Prefer sweet and beautiful photos: him smiling, selfies he took, ${chooser ? `the two of them together, him and ${chooser} (who is choosing, and was close to him), ` : ""}cute moments from trips and travels, him with family and friends, beautiful places, warm everyday moments. Tender is welcome; too personal is not.
+Leave out: parties and drinking, intimate or private moments (bed, undressed, kissing), anything about hospitals or illness, screenshots, documents and messages, near-duplicates of a photo already chosen, and anything that could be hard for his parents to see.
+You see each photo only through its date, the people named in it, its words, an earlier description of the picture when there is one ("look"), its keywords and how many hearts the family gave it. When nothing tells you what a photo shows, leave it out.
+Answer with the chosen ids and a few words why each, the same words in Hebrew, German and English.
+
+${RULES}`;
+  const line = (candidate: CalmCandidate) =>
+    [
+      candidate.id,
+      candidate.day ?? "?",
+      candidate.people.join(", ") || "-",
+      candidate.words.replace(/\s+/g, " ").slice(0, 200) || "-",
+      candidate.look?.slice(0, 240) || "-",
+      candidate.tags.join(", ") || "-",
+      `♥${candidate.hearts}`,
+    ].join(" | ");
+  const text = filled
+    .map((group) => `<group key="${group.key}" pick="${group.pick}" days="${group.days}"${group.name ? ` name="${group.name.replace(/"/g, "'")}"` : ""}>\nid | day | people | words | look | keywords | hearts\n${group.candidates.map(line).join("\n")}\n</group>`)
+    .join("\n\n");
+  const result = await generate(db, "calm", { name: "calm_selection", system, parts: [{ type: "text", text }], schema: calmSchema, effort: "low" }, memberId);
+  // Only ids that were offered, and never more than a group's own number.
+  const groupOf = new Map(filled.flatMap((group) => group.candidates.map((candidate) => [candidate.id, group] as const)));
+  const taken = new Map<string, number>();
+  const out: { id: string; why: CalmWhy }[] = [];
+  for (const pick of result.picks) {
+    const group = groupOf.get(pick.id);
+    if (!group || out.some((other) => other.id === pick.id)) continue;
+    const count = taken.get(group.key) ?? 0;
+    if (count >= group.pick) continue;
+    taken.set(group.key, count + 1);
+    const short = (text: string) => text.trim().slice(0, 200);
+    out.push({ id: pick.id, why: { he: short(pick.why.he), de: short(pick.why.de), en: short(pick.why.en) } });
+  }
+  return out;
+}

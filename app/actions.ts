@@ -56,6 +56,7 @@ import { spotsLater } from "@/lib/geo";
 import { findPlace } from "@/lib/import/places";
 import { namesLater, translateLater } from "@/lib/translate-run";
 import { nameFor } from "@/lib/names";
+import { calmForShare, type Calm, type Where } from "@/lib/calm";
 import { cardForInvitee, isUnclaimed } from "@/lib/my-card";
 import { appUrl } from "@/lib/google";
 import { emailSignInAvailable, sendInvitation, sendSignInLink } from "@/lib/mail";
@@ -216,7 +217,17 @@ const shared = z.object({
   placeName: z.string().max(120).optional().nullable(),
   /** The exact place, chosen in the place search (components/PlaceField.tsx). */
   spot: spotSchema.nullable().optional(),
+  /** Shared for everyone (the selection) or personal (the personal area), when the place has the selection on (lib/calm.ts). */
+  where: z.enum(["all", "personal"]).optional(),
 });
+
+/** What sharing "for everyone" or "personal" sets, only while the place has the selection on (lib/calm.ts: calmForShare). */
+async function shareCalm(db: Db, where: Where | undefined, kind: string, viewer: Viewer): Promise<{ calm?: Calm }> {
+  if (!where) return {};
+  const row = await getSettings(db);
+  if (!row?.calmOn) return {};
+  return { calm: calmForShare(where, kind, isAdmin(viewer)) };
+}
 
 /**
  * The people that still exist, and the album place: the one chosen, else the place of that name
@@ -257,16 +268,18 @@ export async function createPhotoMemories(input: unknown): Promise<{ ok: true; c
   const viewer = await requireMember();
   const parsed = z.object({ items: z.array(photoItem).min(1).max(50) }).and(shared).safeParse(input);
   if (!parsed.success) return { ok: false };
-  const { items, personIds, placeId, placeName, spot } = parsed.data;
+  const { items, personIds, placeId, placeName, spot, where } = parsed.data;
   for (const item of items) {
     if (!isSafeMediaPath(item.fullPath) || !isSafeMediaPath(item.thumbPath)) return { ok: false };
     if (!item.fullPath.startsWith(`m/${item.id}/`) || !item.thumbPath.startsWith(`m/${item.id}/`)) return { ok: false };
   }
   const db = await getDb();
   const { validPeople, validPlace } = await knownIds(db, personIds, placeId, { placeName, spot, viewerId: viewer.id });
+  const share = await shareCalm(db, where, "photo", viewer);
   for (const item of items) {
     const date = parseDate(item.date, item.approx);
     await db.insert(memories).values({
+      ...share,
       id: item.id,
       kind: "photo",
       text: item.text,
@@ -328,6 +341,7 @@ export async function createStoryOrVideo(input: unknown): Promise<{ ok: true; id
   const date = parseDate(data.date, data.approx);
   const id = newId();
   await db.insert(memories).values({
+    ...(await shareCalm(db, data.where, data.kind, viewer)),
     id,
     kind: data.kind,
     title: data.title,
@@ -388,6 +402,7 @@ export async function createRecording(input: unknown): Promise<{ ok: true; id: s
   const { validPeople, validPlace } = await knownIds(db, data.personIds, data.placeId, { placeName: data.placeName, spot: data.spot, viewerId: viewer.id });
   const date = parseDate(data.date, data.approx);
   await db.insert(memories).values({
+    ...(await shareCalm(db, data.where, "audio", viewer)),
     id: data.id,
     kind: "audio",
     title: data.title,
@@ -670,15 +685,16 @@ async function invitePhotoUrl(row: { invitePhoto: string | null } | null | undef
 // ---------------------------------------------------------------------------------------------
 // Comments and hearts
 
-export async function addComment(memoryId: string, body: string): Promise<{ ok: boolean }> {
+/** A comment: for everyone who sees the memory, or personal (only in the personal area: lib/calm.ts). */
+export async function addComment(memoryId: string, body: string, personal: unknown = false): Promise<{ ok: boolean }> {
   const viewer = await requireMember();
-  const value = body.trim().slice(0, 4000);
+  const value = typeof body === "string" ? body.trim().slice(0, 4000) : "";
   if (!value) return { ok: false };
   const db = await getDb();
   const exists = await db.select({ id: memories.id }).from(memories).where(eq(memories.id, memoryId)).limit(1);
   if (!exists[0]) return { ok: false };
   const id = newId();
-  await db.insert(comments).values({ id, memoryId, memberId: viewer.id, text: value });
+  await db.insert(comments).values({ id, memoryId, memberId: viewer.id, text: value, personal: personal === true });
   translateLater([{ kind: "comment", id }], viewer.id);
   refresh();
   return { ok: true };
@@ -1076,13 +1092,14 @@ export async function aiDescribeMemory(id: string, lang: Lang): Promise<{ ok: tr
 // ---------------------------------------------------------------------------------------------
 // The wall: words without a photo
 
-export async function addNote(body: string): Promise<{ ok: boolean }> {
+/** A note on the wall: for everyone, or personal (only in the personal area: lib/calm.ts). */
+export async function addNote(body: string, personal: unknown = false): Promise<{ ok: boolean }> {
   const viewer = await requireMember();
-  const value = body.trim().slice(0, 4000);
+  const value = typeof body === "string" ? body.trim().slice(0, 4000) : "";
   if (!value) return { ok: false };
   const db = await getDb();
   const id = newId();
-  await db.insert(notes).values({ id, memberId: viewer.id, text: value });
+  await db.insert(notes).values({ id, memberId: viewer.id, text: value, personal: personal === true });
   translateLater([{ kind: "note", id }], viewer.id);
   refresh();
   return { ok: true };

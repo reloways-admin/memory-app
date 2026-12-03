@@ -1,3 +1,4 @@
+import type { Calm } from "@/lib/calm";
 import type { Spot } from "@/lib/geo-shape";
 import type { ThreadItem } from "@/lib/thread";
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from "drizzle-orm";
@@ -61,6 +62,11 @@ export type MemoryCard = {
   /** When it was hidden from the family, and by whom (null: shown). Only getMemory and the Hidden page read hidden ones. */
   hiddenAt: Date | null;
   hiddenBy: string | null;
+  /** The quiet selection (lib/calm.ts): "suggested", "in", "out" or null, and the AI's words why. */
+  calm: Calm | null;
+  calmWhy: string | null;
+  /** Kept for these members only (hidden from everyone else), or null. */
+  onlyFor: string[] | null;
 };
 
 /** Shown to the family: not hidden. Every page that shows memories keeps to these. */
@@ -127,6 +133,9 @@ export async function loadCards(
       createdAt: memories.createdAt,
       hiddenAt: memories.hiddenAt,
       hiddenBy: memories.hiddenBy,
+      calm: memories.calm,
+      calmWhy: memories.calmWhy,
+      onlyFor: memories.onlyFor,
     })
     .from(memories)
     .leftJoin(places, eq(places.id, memories.placeId))
@@ -461,13 +470,18 @@ export async function getSettings(db: Db) {
   return rows[0] ?? null;
 }
 
-export async function memoryComments(db: Db, memoryId: string) {
+/**
+ * A memory's comments, oldest first. For someone who sees only the selection (`forSelection`),
+ * only those written for everyone and their own personal ones (lib/calm.ts).
+ */
+export async function memoryComments(db: Db, memoryId: string, forSelection?: { viewerId: string }) {
   const rows = await db
     .select({
       id: comments.id,
       text: comments.text,
       createdAt: comments.createdAt,
       editedAt: comments.editedAt,
+      personal: comments.personal,
       memberId: comments.memberId,
       memberName: members.name,
       memberPhoto: members.photo,
@@ -475,7 +489,11 @@ export async function memoryComments(db: Db, memoryId: string) {
     })
     .from(comments)
     .leftJoin(members, eq(members.id, comments.memberId))
-    .where(eq(comments.memoryId, memoryId))
+    .where(
+      forSelection
+        ? and(eq(comments.memoryId, memoryId), sql`(${comments.personal} = false or ${comments.memberId} = ${forSelection.viewerId})`)
+        : eq(comments.memoryId, memoryId),
+    )
     .orderBy(asc(comments.createdAt));
   return rows.map(({ memberPhoto, memberPicture, ...row }) => ({ ...row, memberFace: faceUrl({ photo: memberPhoto, picture: memberPicture }) }));
 }

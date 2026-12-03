@@ -7,6 +7,7 @@ import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { Translatable } from "./Translate";
 import { Avatar } from "./Avatar";
+import { ShareWhere } from "./ShareWhere";
 
 type Note = {
   id: string;
@@ -16,6 +17,8 @@ type Note = {
   memberId: string | null;
   memberName: string | null;
   memberFace: string | null;
+  /** Written as personal: only in the personal area (lib/calm.ts). */
+  personal?: boolean;
 };
 
 const LOCALE: Record<Lang, string> = { he: "he-IL", de: "de-DE", en: "en-GB" };
@@ -31,11 +34,14 @@ export function Comments({
   kept,
   comments,
   labels,
+  choice = false,
 }: {
   memoryId: string;
   viewer: { id: string; name: string; face: string | null };
   admin: boolean;
   lang: Lang;
+  /** While the place has the selection on: for everyone or personal (components/ShareWhere.tsx). */
+  choice?: boolean;
   canTranslate?: boolean;
   kept?: Record<string, string>;
   comments: Note[];
@@ -46,6 +52,7 @@ export function Comments({
   const [pending, start] = useTransition();
   const [all, setAll] = useState(false);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [shareTo, setShareTo] = useState<"all" | "personal">("all");
   const when = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "short", year: "numeric" });
   const hidden = all ? 0 : Math.max(0, comments.length - SHOWN);
   const shown = comments.slice(hidden);
@@ -118,6 +125,7 @@ export function Comments({
                   <div className="flex items-baseline justify-between gap-3">
                     <bdi className="truncate text-sm font-semibold">{note.memberName ?? "—"}</bdi>
                     <span className="shrink-0 text-xs text-faint">
+                      {note.personal && <span className="me-1.5 rounded-full bg-raised px-2 py-0.5 text-[11px] font-semibold text-soft ring-1 ring-line">{t.calm.personalTag}</span>}
                       {when.format(new Date(note.createdAt))}
                       {note.editedAt && <> · {t.upClose.edited}</>}
                     </span>
@@ -153,7 +161,7 @@ export function Comments({
           const value = text.trim();
           if (!value) return;
           start(async () => {
-            const result = await addComment(memoryId, value);
+            const result = await addComment(memoryId, value, choice && shareTo === "personal");
             if (result.ok) {
               clearText();
               setAll(true);
@@ -174,6 +182,11 @@ export function Comments({
             maxLength={4000}
             className="words block w-full resize-none bg-transparent px-4 pb-1 pt-3 leading-relaxed outline-none placeholder:text-faint"
           />
+          {choice && (
+            <div className="px-4 pb-1">
+              <ShareWhere lang={lang} value={shareTo} onChange={setShareTo} writing />
+            </div>
+          )}
           <div className="flex justify-end px-2 pb-2">
             <button
               type="submit"

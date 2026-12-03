@@ -28,7 +28,7 @@ export default async function MePage({ searchParams }: PageProps<"/me">) {
   const params = await searchParams;
   const googleResult = params.google;
   const tab: Tab = TABS.find((name) => name === params.tab) ?? (googleResult ? "signin" : "me");
-  const { db, viewer, settings, lang, t } = await pageContext();
+  const { db, viewer, settings, lang, t } = await pageContext({ quiet: true });
   const me = (await db.select({ email: members.email, newsEmail: members.newsEmail }).from(members).where(eq(members.id, viewer.id)).limit(1))[0];
   return (
     <div className="mx-auto max-w-xl px-4 py-8 md:px-8">

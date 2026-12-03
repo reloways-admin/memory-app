@@ -1,24 +1,29 @@
-import { count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, or } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { faceUrl } from "@/lib/face";
 import { accessRequests, members, notes } from "@/lib/db/schema";
 
-export type NoteRow = { id: string; text: string; createdAt: Date; memberId: string | null; memberName: string | null; memberFace: string | null };
+export type NoteRow = { id: string; text: string; createdAt: Date; memberId: string | null; memberName: string | null; memberFace: string | null; personal: boolean };
 
-/** The wall, newest first. */
-export async function listNotes(db: Db, limit = 300): Promise<NoteRow[]> {
+/**
+ * The wall, newest first. On the selection (`forSelection`), only the notes written for everyone,
+ * and the viewer's own personal ones; the personal area shows them all (lib/calm.ts).
+ */
+export async function listNotes(db: Db, limit = 300, forSelection?: { viewerId: string }): Promise<NoteRow[]> {
   const rows = await db
     .select({
       id: notes.id,
       text: notes.text,
       createdAt: notes.createdAt,
       memberId: notes.memberId,
+      personal: notes.personal,
       memberName: members.name,
       memberPhoto: members.photo,
       memberPicture: members.picture,
     })
     .from(notes)
     .leftJoin(members, eq(members.id, notes.memberId))
+    .where(forSelection ? or(eq(notes.personal, false), and(eq(notes.personal, true), eq(notes.memberId, forSelection.viewerId))) : undefined)
     .orderBy(desc(notes.createdAt), desc(notes.id))
     .limit(limit);
   return rows.map(({ memberPhoto, memberPicture, ...row }) => ({ ...row, memberFace: faceUrl({ photo: memberPhoto, picture: memberPicture }) }));

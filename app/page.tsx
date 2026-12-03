@@ -16,6 +16,10 @@ import { eventNamesLater, savedZoom, timeItems } from "@/lib/time";
 import { packTimeline } from "@/lib/time-item";
 import { findEvents, keptTitle } from "@/lib/events";
 import { parseVideoUrl } from "@/lib/video";
+import { cookies } from "next/headers";
+import { seesCalm, VIEW_COOKIE } from "@/lib/calm";
+import { AreaSwitch } from "@/components/AreaSwitch";
+import { CalmHome } from "@/components/CalmHome";
 
 /**
  * The home page: who this place is for, the first-visit cards, what happened on this day in other
@@ -25,7 +29,11 @@ import { parseVideoUrl } from "@/lib/video";
 export default async function Home({ searchParams }: PageProps<"/">) {
   const params = await searchParams;
   const welcome = params.welcome === "1";
-  const { db, viewer, settings, lang, t } = await pageContext();
+  const { db, viewer, settings, lang, t, calm } = await pageContext({ quiet: true });
+  // The quiet selection first, when the place turned it on and something is chosen (lib/calm.ts).
+  if (seesCalm(calm.ready, calm.access, (await cookies()).get(VIEW_COOKIE)?.value)) {
+    return <CalmHome db={db} settings={settings} lang={lang} t={t} viewer={viewer} canLeave={calm.access !== "family"} />;
+  }
   const [{ items, titles }, zoom, total, today, recent, cover, faces] = await Promise.all([
     timeItems(db, lang),
     savedZoom(),
@@ -60,8 +68,15 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     </>
   );
 
+  // Whoever may see both areas (lib/calm.ts) switches here: the selection, or the personal area.
+  const canSwitch = calm.ready && calm.access !== "family";
   return (
     <div className="mx-auto max-w-6xl md:px-8">
+      {canSwitch && (
+        <div className="pb-4 md:pb-0">
+          <AreaSwitch now="all" labels={{ label: t.calm.areaLabel, calm: t.calm.areaCalm, all: t.calm.areaAll }} />
+        </div>
+      )}
       {coverSrc && cover ? (
         <section className="relative overflow-hidden md:mt-6 md:rounded-[28px]">
           <Link href={`/m/${cover.id}`} className="block">

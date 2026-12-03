@@ -1,16 +1,21 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useDraft } from "@/lib/use-draft";
 import { addNote } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { Avatar } from "./Avatar";
+import { ShareWhere } from "./ShareWhere";
 
-/** Writing on the wall: one card, with my photo and name beside the button, as it will appear. */
-export function WallComposer({ lang, me }: { lang: Lang; me: { name: string; face: string | null } }) {
+/**
+ * Writing on the wall: one card, with my photo and name beside the button, as it will appear.
+ * While the place has the selection on (`choice`), for everyone or personal (lib/calm.ts).
+ */
+export function WallComposer({ lang, me, choice = false }: { lang: Lang; me: { name: string; face: string | null }; choice?: boolean }) {
   const t = MESSAGES[lang];
   const [text, setText, clearText] = useDraft("wall", "");
+  const [where, setWhere] = useState<"all" | "personal">("all");
   const [pending, start] = useTransition();
   return (
     <form
@@ -19,7 +24,7 @@ export function WallComposer({ lang, me }: { lang: Lang; me: { name: string; fac
         const value = text.trim();
         if (!value) return;
         start(async () => {
-          const result = await addNote(value);
+          const result = await addNote(value, choice && where === "personal");
           if (result.ok) clearText();
         });
       }}
@@ -33,6 +38,11 @@ export function WallComposer({ lang, me }: { lang: Lang; me: { name: string; fac
         maxLength={4000}
         className="words w-full resize-none bg-transparent px-2 py-1.5 text-lg outline-none placeholder:text-faint"
       />
+      {choice && (
+        <div className="px-1 pb-2">
+          <ShareWhere lang={lang} value={where} onChange={setWhere} writing />
+        </div>
+      )}
       <div className="flex items-center justify-between gap-3 ps-1">
         <span className="flex min-w-0 items-center gap-2 text-sm text-soft">
           <Avatar name={me.name} src={me.face} size={28} />

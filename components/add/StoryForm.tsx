@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { useDraft } from "@/lib/use-draft";
 import { createStoryOrVideo } from "@/app/actions";
+import { ShareWhere } from "@/components/ShareWhere";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { parseVideoUrl } from "@/lib/video";
@@ -17,11 +18,14 @@ export function StoryForm({
   lang,
   people: initialPeople,
   places: initialPlaces,
+  share = null,
 }: {
   kind: "story" | "video";
   lang: Lang;
   people: Option[];
   places: Option[];
+  /** While the place has the selection on: for everyone or personal (components/ShareWhere.tsx). */
+  share?: { admin: boolean } | null;
 }) {
   const t = MESSAGES[lang];
   const router = useRouter();
@@ -38,6 +42,8 @@ export function StoryForm({
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const video = kind === "video" ? parseVideoUrl(videoUrl) : null;
+  // Words go to everyone by default; a video to the personal area, until chosen otherwise.
+  const [shareTo, setShareTo] = useState<"all" | "personal">(kind === "story" ? "all" : "personal");
 
   return (
     <form
@@ -56,6 +62,7 @@ export function StoryForm({
             placeId: where.placeId,
             placeName: where.placeName,
             spot: where.spot,
+            where: share ? shareTo : undefined,
           });
           if (result.ok) {
             clearTitle();
@@ -136,6 +143,7 @@ export function StoryForm({
           <PlaceField lang={lang} places={places} value={where} onChange={setWhere} />
         </fieldset>
       </div>
+      {share && <ShareWhere lang={lang} value={shareTo} onChange={setShareTo} writing={kind === "story"} admin={share.admin} />}
       {error && <p className="text-sm text-red-600">{error}</p>}
       <button
         type="submit"

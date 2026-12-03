@@ -2,6 +2,27 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.6",
+      "date": "2026-12-03",
+      "notes": {
+        "he": [
+          "\"המבחר\": עמוד שקט עם תמונות נבחרות לכל שנה ולכל אירוע, כל מה שהמשפחה כתבה ומקום לכתוב. כשמנהל מפעיל אותו, כל מי שמוזמן רואה רק אותו. את האזור האישי (כל הזיכרונות) רואים המנהלים ומי שהם מאשרים, ועוברים ביניהם בלחצן בראש הדף.",
+          "כשהמבחר פועל, בכל שיתוף בוחרים \"לכולם\" או \"אישי\": תמונה, סיפור, הקלטה, פתק על הקיר ותגובה. אישי מופיע רק באזור האישי. תמונה של מי שאינו מנהל ששותפה לכולם מחכה לאישור של מנהל.",
+          "למנהלים: בתפריט › המבחר, ה-AI מציע תמונות מתוקות ויפות (סלפי, שניכם ביחד, טיולים; עד 6 לאירוע ועד 10 לשנה) עם הסבר בשלוש השפות, ואפשר להוסיף תמונות בעצמכם לפי שנה. שם גם בוחרים מי רואה את האישי. משהו מיוחד מאוד אפשר לשמור \"רק ל…\" אנשים מסוימים."
+        ],
+        "de": [
+          "„Die Auswahl“: eine stille Seite mit ausgewählten Fotos zu jedem Jahr und Ereignis, allem, was die Familie geschrieben hat, und einem Platz zum Schreiben. Ist sie an, sehen Eingeladene nur sie. Den persönlichen Bereich sehen Admins und wen sie freigeben; oben wechselt man.",
+          "Ist die Auswahl an, wählt man beim Teilen „Für alle“ oder „Persönlich“: Foto, Geschichte, Aufnahme, Notiz und Kommentar. Persönliches erscheint nur im persönlichen Bereich. Fotos von Nicht-Admins für alle warten auf einen Admin.",
+          "Für Admins: Im Menü › Die Auswahl schlägt die KI schöne, liebe Fotos vor (Selfies, euch beide, Reisen; bis zu 6 pro Ereignis, 10 pro Jahr), mit Begründung in drei Sprachen; ihr könnt selbst Fotos nach Jahr hinzufügen. Dort legt ihr fest, wer das Persönliche sieht."
+        ],
+        "en": [
+          "\"The selection\": a quiet page with chosen photos for each year and event, everything the family wrote and a place to write. When an admin turns it on, invited people see only it. The personal area is for admins and whoever they approve; a switch at the top moves between them.",
+          "With the selection on, every share asks \"For everyone\" or \"Personal\": photos, stories, recordings, wall notes and comments. Personal appears only in the personal area. A photo shared for everyone by someone who is not an admin waits for an admin.",
+          "For admins: in the menu › The selection, the AI suggests sweet, beautiful photos (selfies, the two of you, trips; up to 6 per event, 10 per year) with reasons in three languages, and you can add photos yourself by year. There you choose who sees the personal area."
+        ]
+      }
+    },
+    {
       "version": "0.6.5",
       "date": "2026-12-03",
       "notes": {

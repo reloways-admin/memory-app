@@ -14,6 +14,8 @@ import { inbox, voiceInbox, momentInbox, linkInbox, eventInbox } from "@/lib/db/
 import "./globals.css";
 import { cookies } from "next/headers";
 import { THEME_COOKIE, themeOf } from "@/lib/theme";
+import { seesCalm, VIEW_COOKIE } from "@/lib/calm";
+import { calmState } from "@/lib/calm-access";
 
 // One family for everything: Google Sans (Hebrew and Latin), from Google Fonts, served by the app.
 const googleSans = Google_Sans({
@@ -39,9 +41,11 @@ async function placeInfo() {
           db.select({ n: count() }).from(eventInbox).where(eq(eventInbox.ownerId, viewer.id)),
         ])).reduce((sum, rows) => sum + Number(rows[0]?.n ?? 0), 0)
       : 0;
-    return { settings, viewer, pending, waiting };
+    // The quiet selection (lib/calm.ts): on with something in it, and what this viewer may see.
+    const calm = viewer ? await calmState(db, settings, viewer) : { ready: false, access: "family" as const };
+    return { settings, viewer, pending, waiting, calm };
   } catch {
-    return { settings: null, viewer: null, pending: 0, waiting: 0 };
+    return { settings: null, viewer: null, pending: 0, waiting: 0, calm: { ready: false, access: "family" as const } };
   }
 }
 
@@ -70,16 +74,18 @@ export async function generateViewport(): Promise<Viewport> {
 }
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const { settings, viewer, pending, waiting } = await placeInfo();
+  const { settings, viewer, pending, waiting, calm: calmInfo } = await placeInfo();
   const lang = await viewerLang(viewer?.lang, settings?.defaultLang);
   const t = messagesFor(lang);
+  // In the quiet selection the frame is quiet too: no menu of sections, no lists to work through (lib/calm.ts).
+  const calm = !!viewer && seesCalm(calmInfo.ready, calmInfo.access, (await cookies()).get(VIEW_COOKIE)?.value);
   // Light unless this device chose dark (components/ThemeSwitch.tsx).
   const theme = themeOf((await cookies()).get(THEME_COOKIE)?.value);
   return (
     <html lang={lang} dir={t.dir} data-theme={theme} className={googleSans.variable}>
       <body className="bg-paper text-ink antialiased">
         {viewer && settings ? (
-          <Shell t={t} lang={lang} theme={theme} name={nameFor(settings, lang)} viewer={viewer} pendingRequests={pending} waiting={waiting} demo={isDemo()}>
+          <Shell t={t} lang={lang} theme={theme} calm={calm} calmReady={calmInfo.ready} canLeave={calmInfo.access !== "family"} name={nameFor(settings, lang)} viewer={viewer} pendingRequests={pending} waiting={waiting} demo={isDemo()}>
             {children}
           </Shell>
         ) : (

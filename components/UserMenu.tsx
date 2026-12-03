@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { signOut } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
-import { HeartIcon, InboxIcon, KeyIcon, MenuIcon, PlaceIcon, ShowsIcon, SignOutIcon, UserIcon, VoiceIcon } from "./Icons";
+import { AlbumIcon, HeartIcon, InboxIcon, KeyIcon, MenuIcon, PlaceIcon, ShowsIcon, SignOutIcon, StackIcon, UserIcon, VoiceIcon } from "./Icons";
+import { chooseView } from "@/app/calm-actions";
 
 /** The viewer's own menu: my settings, places, the admin page (with waiting requests), signing out. */
 export function UserMenu({
@@ -13,6 +14,9 @@ export function UserMenu({
   admin,
   pending,
   waiting = 0,
+  calm = false,
+  calmReady = false,
+  canLeave = true,
   labels,
 }: {
   lang: Lang;
@@ -23,7 +27,26 @@ export function UserMenu({
   pending: number;
   /** Photos of mine waiting for my review: a number on my picture and in the menu. */
   waiting?: number;
-  labels: { family: string; settings: string; mine: string; review: string; places: string; shows: string; voice: string; signOut: string; pending: string };
+  /** In the quiet selection (lib/calm.ts): only my settings, all the memories, and signing out. */
+  calm?: boolean;
+  /** The place shows the selection first: from all the memories, the way back to it. */
+  calmReady?: boolean;
+  /** May go from the selection to all the memories: only an admin, or someone an admin let. */
+  canLeave?: boolean;
+  labels: {
+    calmAll: string;
+    calmBack: string;
+    calmManage: string;
+    family: string;
+    settings: string;
+    mine: string;
+    review: string;
+    places: string;
+    shows: string;
+    voice: string;
+    signOut: string;
+    pending: string;
+  };
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -76,6 +99,17 @@ export function UserMenu({
             <UserIcon size={19} className={icon} />
             {labels.settings}
           </Link>
+          {/* Between the quiet selection and all the memories (app/calm-actions.ts: chooseView). */}
+          {((calm && canLeave) || (!calm && calmReady)) && (
+            <form action={() => chooseView(calm ? "all" : "calm")}>
+              <button type="submit" className={`${item} w-full text-start`}>
+                <StackIcon size={19} className={icon} />
+                {calm ? labels.calmAll : labels.calmBack}
+              </button>
+            </form>
+          )}
+          {!calm && (
+          <>
           <Link href="/mine" onClick={() => setOpen(false)} className={item}>
             <HeartIcon size={19} className={icon} />
             {labels.mine}
@@ -97,6 +131,14 @@ export function UserMenu({
             <ShowsIcon size={19} className={icon} />
             {labels.shows}
           </Link>
+          </>
+          )}
+          {admin && (
+            <Link href="/calm" onClick={() => setOpen(false)} className={item}>
+              <AlbumIcon size={19} className={icon} />
+              {labels.calmManage}
+            </Link>
+          )}
           {admin && (
             <Link href={pending > 0 ? "/family?tab=requests" : "/family"} onClick={() => setOpen(false)} className={item}>
               <KeyIcon size={19} className={icon} />

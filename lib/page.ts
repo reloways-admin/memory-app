@@ -10,6 +10,8 @@ import type { Messages } from "@/lib/i18n/messages";
 import { getSettings } from "@/lib/memories";
 import { setNamesLang } from "@/lib/local-names";
 import { namesLater } from "@/lib/translate-run";
+import { onlyCalm, type CalmAccess } from "@/lib/calm";
+import { calmState } from "@/lib/calm-access";
 
 export type PageContext = {
   db: Db;
@@ -17,19 +19,27 @@ export type PageContext = {
   settings: Settings;
   lang: Lang;
   t: Messages;
+  /** The quiet selection (lib/calm.ts): whether it is on with something in it, and what this viewer may see. */
+  calm: { ready: boolean; access: CalmAccess };
 };
 
-/** What every signed-in page needs. Before the place is set up, everything goes to /setup. */
-export async function pageContext(): Promise<PageContext> {
+/**
+ * What every signed-in page needs. Before the place is set up, everything goes to /setup. While the
+ * quiet selection is on, someone who may see only it (lib/calm.ts) is sent home from every page but
+ * those that say `quiet` (the home page, their own settings, a memory of the selection).
+ */
+export async function pageContext(options: { quiet?: boolean } = {}): Promise<PageContext> {
   const viewer = await requireMember();
   const db = await getDb();
   const settings = await getSettings(db);
   if (!settings) redirect("/setup");
+  const calm = await calmState(db, settings, viewer);
+  if (onlyCalm(calm.ready, calm.access) && !options.quiet) redirect("/");
   const lang = await viewerLang(viewer.lang, settings.defaultLang);
   // Names of people and places in the reader's language (lib/local-names.ts); older ones filled in now and then.
   setNamesLang(lang);
   namesLater(null, false);
-  return { db, viewer, settings, lang, t: messagesFor(lang) };
+  return { db, viewer, settings, lang, t: messagesFor(lang), calm };
 }
 
 /**

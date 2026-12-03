@@ -4,6 +4,7 @@ import { fingerprint } from "@/lib/import/phash-browser";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { aiSuggestPhotos, createPhotoMemories, prepareUploads, uploadMode } from "@/app/actions";
+import { ShareWhere } from "@/components/ShareWhere";
 import { formatDate, parseDate, type Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { DateField, type DateState } from "../DateField";
@@ -38,11 +39,14 @@ export function PhotoUploader({
   people: initialPeople,
   places: initialPlaces,
   aiOn,
+  share = null,
 }: {
   lang: Lang;
   people: Option[];
   places: Option[];
   aiOn: boolean;
+  /** While the place has the selection on: for everyone or personal (components/ShareWhere.tsx). */
+  share?: { admin: boolean } | null;
 }) {
   const t = MESSAGES[lang];
   const router = useRouter();
@@ -58,6 +62,8 @@ export function PhotoUploader({
   const [ai, setAi] = useState<"idle" | "working" | "failed">("idle");
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  // Photos go to the personal area by default; for everyone when chosen (an admin's straight in).
+  const [shareTo, setShareTo] = useState<"all" | "personal">("personal");
 
   // Free the previews when the page closes.
   const previews = useRef<string[]>([]);
@@ -181,7 +187,7 @@ export function PhotoUploader({
       }
       // Saved in groups, so one bad photo doesn't hold up the rest for long.
       for (let start = 0; start < done.length; start += 20) {
-        const result = await createPhotoMemories({ items: done.slice(start, start + 20), personIds, placeId: where.placeId, placeName: where.placeName, spot: where.spot });
+        const result = await createPhotoMemories({ items: done.slice(start, start + 20), personIds, placeId: where.placeId, placeName: where.placeName, spot: where.spot, where: share ? shareTo : undefined });
         if (!result.ok) throw new Error("save");
       }
       // Off to where they now live: their month, if they share one.
@@ -365,6 +371,11 @@ export function PhotoUploader({
           </ul>
 
           <div className="safe-bottom sticky bottom-20 z-20 flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-paper/95 p-3 shadow-[var(--shadow-lift)] backdrop-blur md:bottom-4">
+            {share && (
+              <div className="w-full">
+                <ShareWhere lang={lang} value={shareTo} onChange={setShareTo} admin={share.admin} />
+              </div>
+            )}
             <button
               type="button"
               onClick={save}

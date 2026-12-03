@@ -20,6 +20,9 @@ export function Shell({
   t,
   lang,
   theme,
+  calm = false,
+  calmReady = false,
+  canLeave = true,
   name,
   viewer,
   pendingRequests = 0,
@@ -31,6 +34,12 @@ export function Shell({
   lang: Lang;
   /** Light unless this device chose dark (lib/theme.ts). */
   theme: Theme;
+  /** This viewer is in the quiet selection (lib/calm.ts): a quiet frame, all the memories in the menu. */
+  calm?: boolean;
+  /** The place shows the selection first: the menu offers the way back to it. */
+  calmReady?: boolean;
+  /** May leave the selection for all the memories (an admin, or someone an admin let see everything). */
+  canLeave?: boolean;
   name: string;
   viewer: Viewer;
   pendingRequests?: number;
@@ -40,13 +49,14 @@ export function Shell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-dvh pb-28 min-[1120px]:pb-0">
+    <div className={`min-h-dvh min-[1120px]:pb-0 ${calm ? "" : "pb-28"}`}>
       {demo && <p className="bg-glow-soft px-4 py-2 text-center text-xs font-medium text-ink">{t.demo.banner}</p>}
       <header className="site-header glass sticky top-0 z-30 border-b border-line/60">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 md:px-8">
           <Link href="/" title={name} className="min-w-0 max-w-[60vw] truncate font-display text-lg min-[1120px]:max-w-[13rem] xl:max-w-[20rem]">
             {name}
           </Link>
+          {!calm && (
           <nav className="hidden min-w-0 flex-1 items-center gap-1 min-[1120px]:flex" aria-label={t.nav.timeline}>
             <NavLink href="/" exact>
               {t.nav.timeline}
@@ -58,11 +68,14 @@ export function Shell({
             <NavLink href="/shows">{t.nav.shows}</NavLink>
             <NavLink href="/ask">{t.nav.ask}</NavLink>
           </nav>
+          )}
           <div className="ms-auto flex shrink-0 items-center gap-2">
-            <Link href="/add" className="btn-primary hidden items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium min-[1120px]:flex">
-              <PlusIcon size={16} strokeWidth={2.2} />
-              {t.nav.add}
-            </Link>
+            {!calm && (
+              <Link href="/add" className="btn-primary hidden items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium min-[1120px]:flex">
+                <PlusIcon size={16} strokeWidth={2.2} />
+                {t.nav.add}
+              </Link>
+            )}
             {/* The language, one tap away on every page (components/LangSwitch.tsx). */}
             <ThemeSwitch initial={theme} labels={{ toDark: t.theme.toDark, toLight: t.theme.toLight }} />
             <LangSwitch lang={lang} label={t.nav.language} />
@@ -72,8 +85,14 @@ export function Shell({
               picture={faceUrl(viewer)}
               admin={isAdmin(viewer)}
               pending={isAdmin(viewer) ? pendingRequests : 0}
-              waiting={waiting}
+              waiting={calm ? 0 : waiting}
+              calm={calm}
+              calmReady={calmReady}
+              canLeave={canLeave}
               labels={{
+                calmAll: t.calm.all,
+                calmBack: t.calm.back,
+                calmManage: t.calm.title,
                 family: t.nav.family,
                 settings: t.nav.settings,
                 mine: t.mine.title,
@@ -88,7 +107,7 @@ export function Shell({
           </div>
         </div>
       </header>
-      <ReviewBanner count={waiting} text={t.import.waiting(waiting)} note={t.import.waitingNote} cta={t.import.review} />
+      {!calm && <ReviewBanner count={waiting} text={t.import.waiting(waiting)} note={t.import.waitingNote} cta={t.import.review} />}
 
       <main className="overflow-x-clip">
         <Suspense fallback={children}>
@@ -97,6 +116,7 @@ export function Shell({
       </main>
 
       <ScrollBars />
+      {!calm && (
       <nav className="hide-on-scroll safe-bottom fixed inset-x-3 bottom-3 z-30 min-[1120px]:hidden" aria-label={t.nav.timeline}>
         <div className="glass mx-auto grid h-16 max-w-md grid-cols-5 items-center rounded-[22px] border border-line/70 px-1 text-[10.5px] shadow-[var(--shadow-lift)]">
           <NavLink href="/" exact tab icon={<TimelineIcon />}>
@@ -118,6 +138,7 @@ export function Shell({
           </NavLink>
         </div>
       </nav>
+      )}
     </div>
   );
 }

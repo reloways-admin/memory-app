@@ -60,6 +60,8 @@ export const settings = pgTable("settings", {
    * Turning it off deletes every face pattern kept.
    */
   facesOn: boolean("faces_on").notNull().default(false),
+  /** The quiet selection is what everyone sees first (lib/calm.ts); the whole archive is a tap away. */
+  calmOn: boolean("calm_on").notNull().default(false),
   /** Show "Set up by <owner>" on the door page (chosen on setup). */
   founderPublic: boolean("founder_public").notNull().default(true),
   /** The owner hid the "First steps" list on the home page. */
@@ -82,6 +84,8 @@ export const members = pgTable("members", {
   inviteCreatedAt: timestamp("invite_created_at", { withTimezone: true }),
   revokedAt: timestamp("revoked_at", { withTimezone: true }),
   lang: text("lang"),
+  /** When the quiet selection is on (lib/calm.ts): an admin let this member see all the memories too. */
+  fullView: boolean("full_view").notNull().default(false),
   /** Who made this member's invitation (shown on their invite page). */
   invitedBy: text("invited_by"),
   /** The profile photo Google gave at the last Google sign-in (an address on Google's servers). */
@@ -226,6 +230,19 @@ export const memories = pgTable(
      */
     hiddenAt: timestamp("hidden_at", { withTimezone: true }),
     hiddenBy: text("hidden_by").references(() => members.id, { onDelete: "set null" }),
+    /**
+     * The quiet selection (app/calm, lib/calm.ts): a few memories per year and event, the page everyone
+     * sees first when the place turns it on. "suggested" by the AI and waiting for an admin, "in" (chosen),
+     * "out" (left out, not suggested again); null: never looked at. Voice messages only by hand.
+     */
+    calm: text("calm", { enum: ["suggested", "in", "out", "personal"] }),
+    /** The AI's few words why it suggested this one, for whoever approves. */
+    calmWhy: text("calm_why"),
+    /**
+     * Something very special, kept for a few people only (lib/calm.ts): the members who see it. It is
+     * hidden from everyone else (hiddenAt set); null: as everything else.
+     */
+    onlyFor: text("only_for").array(),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -587,6 +604,8 @@ export const comments = pgTable(
     createdAt: createdAt(),
     /** When its writer last changed it ("edited" shows beside it). */
     editedAt: timestamp("edited_at", { withTimezone: true }),
+    /** Written as personal: seen in the personal area only (the writer, admins and whoever sees everything): lib/calm.ts. */
+    personal: boolean("personal").notNull().default(false),
   },
   (t) => [index("comments_memory").on(t.memoryId)],
 );
@@ -616,6 +635,8 @@ export const notes = pgTable(
     id: text("id").primaryKey(),
     memberId: text("member_id").references(() => members.id, { onDelete: "set null" }),
     text: text("text").notNull(),
+    /** Written as personal: only in the personal area (the writer, admins and whoever sees everything), not on the selection (lib/calm.ts). */
+    personal: boolean("personal").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [index("notes_created").on(t.createdAt)],

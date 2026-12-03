@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { createRecording, prepareRecording, uploadMode } from "@/app/actions";
+import { ShareWhere } from "@/components/ShareWhere";
 import { AUDIO_ACCEPT, AUDIO_MAX_BYTES, AUDIO_TYPES, PEAK_COUNT, RECORD_MAX_SECONDS, audioExtOf, formatDuration, type AudioExt } from "@/lib/audio";
 import { lengthOf, readSound } from "@/lib/audio-browser";
 import type { Lang } from "@/lib/dates";
@@ -50,6 +51,7 @@ export function RecordingForm({
   voice,
   people: initialPeople,
   places,
+  share = null,
 }: {
   how: "record" | "file";
   lang: Lang;
@@ -59,6 +61,8 @@ export function RecordingForm({
   voice: "own" | "told" | null;
   people: Option[];
   places: Option[];
+  /** While the place has the selection on: for everyone or personal (components/ShareWhere.tsx). */
+  share?: { admin: boolean } | null;
 }) {
   const t = MESSAGES[lang];
   const r = t.rec;
@@ -73,6 +77,8 @@ export function RecordingForm({
   const [where, setWhere] = useState<PlaceValue>(NO_PLACE);
   const [people, setPeople] = useState(initialPeople);
   const [error, setError] = useState<string | null>(null);
+  // Voices go to the personal area by default; for everyone when chosen (an admin's straight in).
+  const [shareTo, setShareTo] = useState<"all" | "personal">("personal");
   const [pending, start] = useTransition();
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -123,6 +129,7 @@ export function RecordingForm({
           personIds,
           placeId: where.placeId,
           placeName: where.placeName,
+          where: share ? shareTo : undefined,
           spot: where.spot,
         });
         if (!result.ok) return setError(t.common.error);
@@ -229,6 +236,7 @@ export function RecordingForm({
           {error}
         </p>
       )}
+      {take && share && <ShareWhere lang={lang} value={shareTo} onChange={setShareTo} admin={share.admin} />}
       {take && (
         <button type="button" onClick={save} disabled={pending} className="btn-primary inline-flex items-center gap-2 rounded-full px-6 py-3 font-medium disabled:opacity-50">
           <CheckIcon size={18} />

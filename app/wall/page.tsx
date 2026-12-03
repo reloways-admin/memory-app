@@ -13,9 +13,12 @@ import { faceUrl } from "@/lib/face";
 
 const LOCALE = { he: "he-IL", de: "de-DE", en: "en-GB" } as const;
 
-/** The wall: words without a photo, newest first. Apart from the timeline. */
+/**
+ * The wall: words without a photo, newest first. Apart from the timeline. In the personal area: the
+ * notes written for everyone and the personal ones, marked (lib/calm.ts).
+ */
 export default async function WallPage() {
-  const { db, viewer, lang, t } = await pageContext();
+  const { db, viewer, settings, lang, t } = await pageContext();
   const list = await listNotes(db);
   // Each note in the reader's language where a translation is kept, with its original a tap away.
   const refs: TextRef[] = list.map((note) => ({ kind: "note", id: note.id }));
@@ -31,7 +34,7 @@ export default async function WallPage() {
         </div>
       </header>
 
-      <WallComposer lang={lang} me={{ name: viewer.name, face: faceUrl(viewer) }} />
+      <WallComposer lang={lang} me={{ name: viewer.name, face: faceUrl(viewer) }} choice={settings.calmOn} />
 
       {list.length === 0 ? (
         <p className="mt-10 text-soft">{t.wall.empty}</p>
@@ -53,7 +56,10 @@ export default async function WallPage() {
                     <span className="block">{when.format(note.createdAt)}</span>
                   </span>
                 </span>
-                <NoteActions id={note.id} lang={lang} canDelete={note.memberId === viewer.id || isAdmin(viewer)} />
+                <span className="flex shrink-0 items-center gap-2">
+                  {note.personal && <span className="rounded-full bg-paper/70 px-2 py-0.5 text-[11px] font-semibold text-soft ring-1 ring-line">{t.calm.personalTag}</span>}
+                  <NoteActions id={note.id} lang={lang} canDelete={note.memberId === viewer.id || isAdmin(viewer)} />
+                </span>
               </footer>
             </article>
           ))}

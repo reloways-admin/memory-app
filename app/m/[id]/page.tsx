@@ -1,5 +1,5 @@
-import { and, eq, sql } from "drizzle-orm";
-import { memories } from "@/lib/db/schema";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { members, memories } from "@/lib/db/schema";
 import Link from "next/link";
 import { OpenablePhoto } from "@/components/PhotoViewer";
 import { downloadName } from "@/lib/download-name";
@@ -8,7 +8,7 @@ import { chatLine } from "@/lib/audio";
 import { Transcript } from "@/components/Transcript";
 import { threadWithUrls } from "@/lib/page";
 import { transcriptionAvailable } from "@/lib/ai/transcribe";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { isAdmin } from "@/lib/auth";
 import { formatDate, parseDate, type Lang } from "@/lib/dates";
 import { allPeopleAndPlaces, aroundMemory, getMemory, heartNames, memoryComments, SHOWN, type AroundRow } from "@/lib/memories";
@@ -35,11 +35,13 @@ import type { TextRef } from "@/lib/translate";
 import { UpClose, type UpClosePeer } from "@/components/UpClose";
 import { ChatMoment, Expandable, ShareButton, UpCloseVideo, WhenWasThis } from "@/components/UpCloseParts";
 import { placeInDay, windowAround } from "@/lib/up-close";
+import { OnlyForNote, WhoSees } from "@/components/OnlyFor";
+import { inSelection, onlyCalm, whereNow } from "@/lib/calm";
 
 const LOCALE: Record<Lang, string> = { he: "he-IL", de: "de-DE", en: "en-GB" };
 
 export async function generateMetadata({ params }: PageProps<"/m/[id]">) {
-  const { db } = await pageContext();
+  const { db } = await pageContext({ quiet: true });
   const card = await getMemory(db, (await params).id);
   if (card?.hiddenAt) return {};
   return { title: card?.title || card?.text.slice(0, 40) || undefined };
@@ -60,15 +62,21 @@ function shortWhen(row: Pick<AroundRow, "year" | "month" | "day" | "precision" |
  */
 export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
   const { id } = await params;
-  const { db, viewer, settings, lang, t } = await pageContext();
+  const { db, viewer, settings, lang, t, calm } = await pageContext({ quiet: true });
   const card = await getMemory(db, id);
   if (!card) notFound();
   const canEdit = card.authorId === viewer.id || isAdmin(viewer);
+  // Kept for a few people only (lib/calm.ts): they see it too.
+  const keptForMe = !!card.onlyFor?.includes(viewer.id);
   // Hidden from the family: only whoever may change it sees it (to show it again or delete it).
-  if (card.hiddenAt && !canEdit) notFound();
+  if (card.hiddenAt && !canEdit && !keptForMe) notFound();
+  // Someone who sees only the selection opens only what it shows them (its memories, the family's
+  // words, what is kept for them) and what they shared themselves.
+  if (onlyCalm(calm.ready, calm.access) && !inSelection(card) && !keptForMe && card.authorId !== viewer.id) redirect("/");
   const [around, notes, hearts, inMoments] = await Promise.all([
     aroundMemory(db, id),
-    memoryComments(db, id),
+    // Someone who sees only the selection: no one else's personal comments (lib/calm.ts).
+    memoryComments(db, id, onlyCalm(calm.ready, calm.access) ? { viewerId: viewer.id } : undefined),
     heartNames(db, id),
     // Moments from chats this photo was sent in (lib/thread.ts: photo.memoryId).
     card.kind === "photo" || card.kind === "video"
@@ -269,7 +277,21 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
     </>
   );
 
-  const hiddenNote = card.hiddenAt ? <HiddenNote memoryId={card.id} labels={{ hidden: t.memory.hidden, note: t.memory.hiddenNote, unhide: t.memory.unhide, error: t.common.error }} /> : null;
+  // Kept for a few: for whom (and, for whoever may change it, "show it to everyone"); else hidden as before.
+  const keptNames = card.onlyFor?.length
+    ? (await db.select({ id: members.id, name: members.name }).from(members).where(inArray(members.id, card.onlyFor))).map((row) => row.name).join(", ")
+    : null;
+  const hiddenNote = keptNames ? (
+    <OnlyForNote memoryId={card.id} note={keptForMe && !canEdit ? t.calm.onlyYou : t.calm.onlyForNote(keptNames)} canEdit={canEdit} labels={{ showEveryone: t.calm.showEveryone, error: t.common.error }} />
+  ) : card.hiddenAt ? (
+    <HiddenNote memoryId={card.id} labels={{ hidden: t.memory.hidden, note: t.memory.hiddenNote, unhide: t.memory.unhide, error: t.common.error }} />
+  ) : null;
+  // Whoever may change it can keep it for a few people only (components/OnlyFor.tsx).
+  // Where it appears (for everyone, personal, kept for a few): not while it is simply hidden.
+  const canPlace = canEdit && (!card.hiddenAt || !!card.onlyFor?.length);
+  const pickable = canPlace
+    ? (await db.select({ id: members.id, name: members.name }).from(members).where(isNull(members.revokedAt))).filter((row) => row.id !== viewer.id)
+    : [];
   const details = (
     <>
       {/* On a computer, beside the photo, at the top of its words (on a phone it is above the photo). */}
@@ -412,11 +434,24 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
         }}
       />
 
+      {canPlace && (settings.calmOn || pickable.length > 0) && (
+        <WhoSees
+          memoryId={card.id}
+          lang={lang}
+          people={pickable}
+          now={whereNow(card)}
+          selection={settings.calmOn}
+          admin={isAdmin(viewer)}
+          writing={card.kind === "story"}
+        />
+      )}
+
       <Comments
         memoryId={card.id}
         viewer={{ id: viewer.id, name: viewer.name, face: faceUrl(viewer) }}
         admin={isAdmin(viewer)}
         lang={lang}
+        choice={settings.calmOn}
         canTranslate={aiOn}
         kept={kept}
         comments={notes.map((note) => ({ ...note, createdAt: note.createdAt.toISOString(), editedAt: note.editedAt ? note.editedAt.toISOString() : null }))}

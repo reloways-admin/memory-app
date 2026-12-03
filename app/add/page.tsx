@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isAdmin } from "@/lib/auth";
 import { allPeopleAndPlaces } from "@/lib/memories";
 import { pageContext } from "@/lib/page";
 import { aiEnabled } from "@/lib/ai";
@@ -24,7 +25,9 @@ const KINDS = ["photos", "google", "story", "video", "audio"] as const;
  * to ask a named person for help on WhatsApp.
  */
 export default async function AddPage({ searchParams }: PageProps<"/add">) {
-  const { db, settings, lang, t } = await pageContext();
+  const { db, viewer, settings, lang, t } = await pageContext();
+  // While the place has the selection on, each way asks: for everyone or personal (lib/calm.ts).
+  const share = settings.calmOn ? { admin: isAdmin(viewer) } : null;
   const query = await searchParams;
   const raw = query.kind;
   const kind = KINDS.find((k) => k === raw);
@@ -166,13 +169,13 @@ export default async function AddPage({ searchParams }: PageProps<"/add">) {
         ))}
       </ol>
       {kind === "photos" ? (
-        <PhotoUploader lang={lang} people={people} places={options.places} aiOn={aiEnabled()} />
+        <PhotoUploader lang={lang} people={people} places={options.places} aiOn={aiEnabled()} share={share} />
       ) : kind === "google" ? (
         <GoogleAlbumImport lang={lang} people={people} places={options.places} />
       ) : kind === "audio" ? (
-        <RecordingForm key={`${how}-${voice}`} how={how} voice={voice} lang={lang} name={nameFor(settings, lang)} people={people} places={options.places} />
+        <RecordingForm key={`${how}-${voice}`} how={how} voice={voice} lang={lang} name={nameFor(settings, lang)} people={people} places={options.places} share={share} />
       ) : (
-        <StoryForm key={kind} kind={kind === "video" ? "video" : "story"} lang={lang} people={people} places={options.places} />
+        <StoryForm key={kind} kind={kind === "video" ? "video" : "story"} lang={lang} people={people} places={options.places} share={share} />
       )}
     </div>
   );
