@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { calmPickYears, calmYearPhotos, calmYears, chooseView, setCalm, setCalmOn, setFullView, suggestCalmYear, type PickTile } from "@/app/calm-actions";
 import { Avatar } from "./Avatar";
+import { HoverLive } from "./HoverLive";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { CheckIcon, VoiceIcon } from "./Icons";
@@ -18,6 +19,8 @@ export type CurateTile = {
   date: string | null;
   /** The AI's few words why it suggested this one. */
   why: string | null;
+  /** A Live Photo's seconds (they play on hover). */
+  clip?: string | null;
 };
 
 /** By year, newest first; undated last. */
@@ -70,7 +73,8 @@ export function CalmCurate({ lang, on, suggested, chosen, people }: { lang: Lang
 
   const tileView = (tile: CurateTile, actions: React.ReactNode) => (
     <li key={tile.id} className="overflow-hidden rounded-[18px] bg-card ring-1 ring-line">
-      <Link href={`/m/${tile.id}`} target="_blank" rel="noopener" className="block bg-print">
+      <Link href={`/m/${tile.id}`} target="_blank" rel="noopener" className="relative block bg-print">
+        {tile.thumb && tile.kind === "photo" && <HoverLive clip={tile.clip} />}
         {tile.thumb ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={tile.thumb} alt="" loading="lazy" className="aspect-square w-full object-cover" />
@@ -325,6 +329,7 @@ function AddOwn({ lang }: { lang: Lang }) {
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={tile.thumb} alt="" loading="lazy" className={`aspect-square w-full object-cover transition ${on ? "opacity-80" : ""}`} />
                     )}
+                    <HoverLive clip={tile.clip} />
                     {on && (
                       <span className="absolute end-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-ink text-paper">
                         <CheckIcon size={14} />

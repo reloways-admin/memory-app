@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
+import { canHover } from "./HoverLive";
 
 /**
  * A photo, and when it was a Live Photo, its few moving seconds (lib/import/live-pairs.ts): as on
@@ -63,6 +64,21 @@ export function LivePhoto({
   const pressedAt = useRef<{ x: number; y: number } | null>(null);
   const [playing, setPlaying] = useState(false);
   const [loading, setLoading] = useState(false);
+  // On a computer the mouse resting on the photo plays it once; again only after the mouse has left it.
+  const hoverArmed = useRef(true);
+  function hoverPlay() {
+    if (!clip || playing || !hoverArmed.current || !canHover()) return;
+    hoverArmed.current = false;
+    void play(true);
+    const rearm = (event: globalThis.MouseEvent) => {
+      const rect = (image.current?.style.display === "none" ? video.current : image.current)?.getBoundingClientRect();
+      if (rect && (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom)) {
+        hoverArmed.current = true;
+        window.removeEventListener("mousemove", rearm);
+      }
+    };
+    window.addEventListener("mousemove", rearm);
+  }
 
   useEffect(
     () => () => {
@@ -183,6 +199,7 @@ export function LivePhoto({
       style={playing ? { ...style, display: "none" } : style}
       draggable={clip ? false : undefined}
       className={`${className ?? ""} ${clip ? "select-none [-webkit-touch-callout:none]" : ""}`}
+      onMouseEnter={clip ? hoverPlay : undefined}
       {...hold}
     />
   );

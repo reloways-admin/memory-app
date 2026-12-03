@@ -44,6 +44,7 @@ export default async function CalmPage() {
       card.transcript?.trim() ||
       (card.kind === "audio" ? (card.ownVoice ? t.voice.tag(name) : card.speaker ? t.voiceReview.fromWho(card.speaker) : t.voiceReview.untitled) : ""),
     date: formatDate(card, lang),
+    clip: card.kind === "photo" ? mediaUrl(card.clipPath) : null,
     // The AI's why, or who shared it for everyone (waiting for an admin: lib/calm.ts).
     why: calmWhyIn(card.calmWhy, lang) ?? (card.calm === "suggested" && card.authorName ? t.calm.sharedBy(card.authorName) : null),
   });

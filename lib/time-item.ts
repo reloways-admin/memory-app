@@ -53,8 +53,8 @@ export type TimeItem = {
 
 /**
  * A memory as the timeline is sent it (app/page.tsx → components/TimeCanvas.tsx): only what its
- * small picture shows. Left out: what only its own page shows (the full photo, a Live Photo's
- * seconds, a kept video, the words of a recording, the hearts, the map link and exact place, a
+ * small picture shows, and a Live Photo's address (its seconds play on hover: components/HoverLive.tsx).
+ * Left out: what only its own page shows (the full photo, a kept video, the words of a recording, the hearts, the map link and exact place, a
  * chat past its first messages), and every empty value. Thousands of memories in full made a page
  * of several megabytes, slow to open on a phone.
  */
@@ -69,7 +69,6 @@ export function packTimeline(items: TimeItem[]): PackedTimeItem[] {
       ...item,
       memoryId: item.memoryId === item.id ? undefined : item.memoryId,
       full: undefined,
-      clip: undefined,
       video: undefined,
       transcript: undefined,
       transcriptTr: undefined,

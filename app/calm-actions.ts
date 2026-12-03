@@ -207,7 +207,7 @@ export async function calmPickYears(): Promise<number[]> {
   return rows.map((row) => row.year).filter((year): year is number => typeof year === "number");
 }
 
-export type PickTile = { id: string; thumb: string | null; date: string | null; words: string };
+export type PickTile = { id: string; thumb: string | null; date: string | null; words: string; clip: string | null };
 
 /** One year's photos an admin can add by hand, in time (at most 400). */
 export async function calmYearPhotos(year: unknown, lang: unknown): Promise<PickTile[]> {
@@ -227,5 +227,6 @@ export async function calmYearPhotos(year: unknown, lang: unknown): Promise<Pick
     thumb: mediaUrl(card.thumbPath),
     date: formatDate(card, lang as Lang),
     words: (card.title?.trim() || card.text.trim()).slice(0, 120),
+    clip: card.kind === "photo" ? mediaUrl(card.clipPath) : null,
   }));
 }

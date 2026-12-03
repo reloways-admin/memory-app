@@ -14,6 +14,7 @@ import { unpackTimeline, type EventTitle, type PackedTimeItem, type TimeItem, ty
 import { Avatar } from "@/components/Avatar";
 import { HeartButton } from "@/components/HeartButton";
 import { LivePhoto } from "@/components/LivePhoto";
+import { HoverLive } from "@/components/HoverLive";
 import { OpenablePhoto } from "@/components/PhotoViewer";
 import { downloadName } from "@/lib/download-name";
 import { ChevronIcon, CommentIcon, EditIcon, PlaceIcon, PlayIcon, QuoteIcon, VoiceIcon } from "@/components/Icons";
@@ -1446,6 +1447,8 @@ function Tile({
           // eslint-disable-next-line @next/next/no-img-element
           <img src={item.thumb} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
         )}
+        {/* A Live Photo moves when the mouse rests on it (not at the farthest distance, where it is a dot). */}
+        {item.kind === "photo" && level > 0 && <HoverLive clip={item.clip} badge={level >= 2} />}
         {item.kind === "video" && level > 0 && (
           <span className="absolute inset-0 m-auto grid h-7 w-7 place-items-center rounded-full bg-black/50 text-white">
             <PlayIcon size={12} />
@@ -1541,6 +1544,7 @@ function Tile({
           // eslint-disable-next-line @next/next/no-img-element
           <img src={item.thumb} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]" />
         )}
+        {item.kind === "photo" && <HoverLive clip={item.clip} />}
         {item.kind === "video" && (
           <span className="absolute inset-0 m-auto grid h-12 w-12 place-items-center rounded-full bg-black/50 text-white backdrop-blur-md">
             <PlayIcon size={20} />

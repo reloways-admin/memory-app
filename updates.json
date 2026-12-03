@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.10",
+      "date": "2026-12-03",
+      "notes": {
+        "he": [
+          "במחשב, Live Photo זז כשהעכבר עומד עליו: בציר הזמן בכל מרחק, בתצוגה מקרוב ובעמוד המבחר. השניות שלו מתנגנות פעם אחת בשקט, ואז התמונה חוזרת. LIVE קטן מראה אילו תמונות זזות. בטלפון, כמו קודם, לוחצים ומחזיקים."
+        ],
+        "de": [
+          "Am Computer bewegt sich ein Live Photo, wenn die Maus darauf ruht: in der Zeitleiste in jedem Abstand, aus der Nähe und auf der Auswahl-Seite. Seine Sekunden spielen einmal leise, dann ist das Foto wieder da. Ein kleines LIVE zeigt, welche sich bewegen. Am Handy wie bisher: gedrückt halten."
+        ],
+        "en": [
+          "On a computer, a Live Photo moves when the mouse rests on it: in the timeline at every distance, up close and on the selection page. Its seconds play once, silently, then the photo is back. A small LIVE shows which photos move. On a phone, as before: press and hold."
+        ]
+      }
+    },
+    {
       "version": "0.6.9",
       "date": "2026-12-03",
       "notes": {
