@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useBusy } from "./use-busy";
-import { applyLinks, dismissLinks } from "@/app/link-actions";
+import { applyLinks, dismissLinks, dropLinkPlace } from "@/app/link-actions";
 import { formatDate, parseDate, type Lang, type Precision } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { CheckIcon } from "../Icons";
@@ -44,16 +44,19 @@ export function LinkReview({ lang, items: initial }: { lang: Lang; items: LinkIt
   const { busy, run } = useBusy();
   // The link shown in the side panel, the photo large beside the list (components/import/SidePanel.tsx).
   const [openId, setOpenId] = useState<string | null>(null);
+  // Those whose "Apply" or "Not this" didn't go through: said under their buttons, never silently.
+  const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
   if (items.length === 0) return null;
   const app = (value: string) => (value === "whatsapp" ? "WhatsApp" : value === "telegram" ? "Telegram" : value);
   const day = (iso: string) => new Intl.DateTimeFormat(lang, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso.slice(0, 10)}T12:00:00Z`));
 
   function act(ids: string[], apply: boolean) {
     run(ids, async () => {
-      const result = apply ? await applyLinks(ids) : await dismissLinks(ids);
+      const result = await (apply ? applyLinks(ids) : dismissLinks(ids)).catch(() => ({ ok: false as const }));
       if (result.ok) {
         setItems((list) => list.filter((item) => !ids.includes(item.id)));
-      }
+        setFailed((before) => new Set([...before].filter((id) => !ids.includes(id))));
+      } else setFailed((before) => new Set([...before, ...ids]));
     });
   }
 
@@ -78,7 +81,17 @@ export function LinkReview({ lang, items: initial }: { lang: Lang; items: LinkIt
             „{tr.text("link.words", item.id, item.words)}“
           </p>
         )}
-        {item.place && <p className="text-sm">📍 <bdi>{item.place}</bdi></p>}
+        {item.place && (
+          <p className="flex flex-wrap items-baseline gap-x-3 text-sm">
+            <span>
+              📍 <bdi>{item.place}</bdi>
+            </span>
+            {/* The chat named a place they planned or talked about: "Apply" then takes only the date and words. */}
+            <button type="button" onClick={() => withoutPlace(item.id)} disabled={busy.has(item.id)} className="text-xs text-soft underline underline-offset-2 hover:text-ink disabled:opacity-50">
+              {l.withoutPlace}
+            </button>
+          </p>
+        )}
         {item.why && (
           <p dir="auto" className="text-sm text-soft italic">
             {tr.text("link.why", item.id, item.why)}
@@ -90,9 +103,16 @@ export function LinkReview({ lang, items: initial }: { lang: Lang; items: LinkIt
       </div>
     );
   };
+  function withoutPlace(id: string) {
+    run([id], async () => {
+      const result = await dropLinkPlace(id).catch(() => ({ ok: false }));
+      if (result.ok) setItems((list) => list.map((item) => (item.id === id ? { ...item, place: null } : item)));
+      else setFailed((before) => new Set([...before, id]));
+    });
+  }
   // "Not this" and "Apply"; in the panel the next one comes right after.
   const choices = (item: LinkItem, after?: () => void) => (
-    <div className="flex shrink-0 gap-2">
+    <div className="flex shrink-0 flex-wrap gap-2">
       <button
         type="button"
         onClick={() => {
@@ -116,6 +136,7 @@ export function LinkReview({ lang, items: initial }: { lang: Lang; items: LinkIt
         <CheckIcon size={16} />
         {l.apply}
       </button>
+      {failed.has(item.id) && <p className="basis-full text-xs text-red-600">{t.common.error}</p>}
     </div>
   );
   const open = openId ? items.findIndex((item) => item.id === openId) : -1;

@@ -197,19 +197,29 @@ export async function applyLinks(ids: unknown): Promise<{ ok: true; count: numbe
     } else {
       const target = (await db.select({ date: inbox.date, words: inbox.words, place: inbox.place }).from(inbox).where(and(eq(inbox.ownerId, viewer.id), eq(inbox.id, row.targetId))).limit(1))[0];
       if (target) {
-        await db
-          .update(inbox)
-          .set({
-            ...(row.date && !target.date ? { date: row.date, approx: row.approx, dateSource: "chat" } : {}),
-            ...(row.words && !target.words.trim() ? { words: row.words } : {}),
-            ...(row.place && !target.place ? { place: row.place, placeBasis: "person", placeDone: true } : {}),
-          })
-          .where(eq(inbox.id, row.targetId));
+        const set: Partial<typeof inbox.$inferInsert> = {
+          ...(row.date && !target.date ? { date: row.date, approx: row.approx, dateSource: "chat" } : {}),
+          ...(row.words && !target.words.trim() ? { words: row.words } : {}),
+          ...(row.place && !target.place ? { place: row.place, placeBasis: "person", placeDone: true } : {}),
+        };
+        // A photo that already has all the chat says needs nothing: an empty update is an error, and
+        // the suggestion stayed (it is still taken away below).
+        if (Object.keys(set).length) await db.update(inbox).set(set).where(eq(inbox.id, row.targetId));
       }
     }
     await db.delete(linkInbox).where(eq(linkInbox.id, row.id));
   }
   return { ok: true, count: rows.length };
+}
+
+/** Takes the place out of a suggestion (it is not where the photo was taken); its date and words stay to apply. */
+export async function dropLinkPlace(id: unknown): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  const parsed = z.string().regex(ID).safeParse(id);
+  if (!parsed.success) return { ok: false };
+  const db = await getDb();
+  await db.update(linkInbox).set({ place: null }).where(and(eq(linkInbox.ownerId, viewer.id), eq(linkInbox.id, parsed.data)));
+  return { ok: true };
 }
 
 export async function dismissLinks(ids: unknown): Promise<{ ok: boolean }> {

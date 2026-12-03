@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.3",
+      "date": "2026-12-03",
+      "notes": {
+        "he": [
+          "תיקון: \"לאשר\" בהשלמות מצ׳אטים עובד גם כשלתמונה כבר יש כל מה שהצ׳אט מציע (תאריך, מילים, מקום). קודם ההצעה נשארה בלי לעשות כלום. אם משהו לא עובר, כתוב את זה מתחת לכפתורים.",
+          "בהשלמות מצ׳אטים יש \"בלי המקום הזה\" ליד המקום: כשהצ׳אט הזכיר מקום שתכננו או דיברו עליו, אפשר להוריד רק אותו ולאשר את התאריך והמילים. ה-AI מציע מעכשיו מקום רק כשההודעות אומרות שהתמונה צולמה שם."
+        ],
+        "de": [
+          "Behoben: „Übernehmen“ bei Ergänzungen aus Chats klappt auch, wenn das Foto schon alles hat, was der Chat vorschlägt (Datum, Worte, Ort). Vorher blieb der Vorschlag einfach stehen. Klappt etwas nicht, steht es jetzt unter den Knöpfen.",
+          "Bei Ergänzungen aus Chats steht „Ohne diesen Ort“ neben dem Ort: Nannte der Chat einen geplanten oder nur erwähnten Ort, lässt er sich allein weglassen, Datum und Worte bleiben. Die KI schlägt jetzt nur einen Ort vor, an dem das Foto laut Chat aufgenommen wurde."
+        ],
+        "en": [
+          "Fixed: \"Apply\" on what chats add to photos works also when the photo already has everything the chat suggests (date, words, place). Before, the suggestion just stayed. If something doesn't go through, it now says so under the buttons.",
+          "What chats add to photos has \"Without this place\" beside the place: when the chat named a place they planned or only talked about, it can be left out alone, the date and words stay. The AI now suggests a place only where the messages say the photo was taken."
+        ]
+      }
+    },
+    {
       "version": "0.6.2",
       "date": "2026-12-03",
       "notes": {

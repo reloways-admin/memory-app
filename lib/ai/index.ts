@@ -747,7 +747,7 @@ export async function photosFromChat(db: Db, photos: PhotoInChat[], context: Pla
   }
   const system = `You help a family keep the memories of ${context.name}. ${about(context)}
 Each photo below is already in the family's place, without a date or words. It was found again in a chat, sent on the day shown. You get the messages around it (one per line: number, day, time, sender, words; [photo] marks a photo, >>> marks this photo).
-For each photo say only what the messages tell: when it was taken (often the day it was sent, when they say "today" or it is plainly fresh; earlier when they say so), a few words for it, and the place if named. Never guess beyond the messages.
+For each photo say only what the messages tell: when it was taken (often the day it was sent, when they say "today" or it is plainly fresh; earlier when they say so), a few words for it, and the place only when the messages say this photo was taken there ("we're at…", "here at…", a place named with the photo itself). A place they plan to go to, are on the way to, will meet at, or only talk about is not where the photo was taken: then give no place. Never guess beyond the messages.
 Words and why in ${LANG_NAME[lang]}.
 
 ${RULES}`;
