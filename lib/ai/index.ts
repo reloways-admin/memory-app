@@ -768,6 +768,77 @@ ${RULES}`;
 // ---------------------------------------------------------------------------------------------
 // The quiet selection (lib/calm.ts): a few photos per event and per year, chosen with care.
 
+// ---------------------------------------------------------------------------------------------
+// When a photo without a date was taken: only a question the family answers (app/date-guess-actions.ts).
+
+const dateGuessSchema = z.object({
+  photos: z.array(
+    z.object({
+      index: z.number().int(),
+      year: z.number().int().nullable().describe("The most likely year the photo was taken, or null when the photo gives no real basis."),
+      why: z
+        .object({ he: z.string(), de: z.string(), en: z.string() })
+        .describe("A few words why, the same in Hebrew, German and English. Empty when the year is null."),
+    }),
+  ),
+});
+
+export type DateGuessInput = {
+  index: number;
+  /** A small JPEG, base64, no "data:" prefix. */
+  jpegBase64: string;
+  words: string;
+  people: string[];
+  place: string | null;
+};
+export type DateGuess = { index: number; year: number | null; why: CalmWhy };
+
+/**
+ * The year each photo without a date was most likely taken, from what it shows: how old the people
+ * in it look, clothes and hair, the photo itself (a print, a film scan, a phone photo), places and
+ * things. Only a suggestion: nothing is dated until someone in the family takes it.
+ */
+export async function guessYears(db: Db, photos: DateGuessInput[], context: PlaceContext, memberId: string | null): Promise<DateGuess[]> {
+  if (photos.length === 0) return [];
+  const bornYear = Number(context.born?.slice(0, 4)) || null;
+  const diedYear = Number(context.died?.slice(0, 4)) || null;
+  const last = diedYear ?? new Date().getFullYear();
+  if (fakeAi()) {
+    // The demo on your own computer: a made-up year in the middle of the life, to try the screens.
+    const year = bornYear ? Math.min(last, bornYear + 30) : 2000;
+    return photos.map((photo) => ({ index: photo.index, year, why: { he: "הדגמה, בלי AI.", de: "Demo, ohne KI.", en: "Demo, without AI." } }));
+  }
+  const system = `You help a family find when photos of ${context.name} were taken; these photos have no date.
+${about(context)}
+For each photo you get its index, the words the family wrote (maybe none), the people named in it and a place (maybe none), then the photo.
+Estimate the year it was most likely taken, from what you see: how old the people look${bornYear ? ` (${context.name} was born in ${bornYear})` : ""}, clothes and hair, the photo itself (a print, a film scan, its colours, a phone photo), places and things in it.
+A photo of a photo (a print on a table, in a hand or a frame, an album page, a screen): estimate the picture inside it.
+Give a year only when the photo gives a real basis; otherwise null. Never earlier than 1900 or later than ${last}.
+Never guess an illness, a diagnosis or why someone is in a hospital.
+Your answer is only a suggestion: the family decides. Say why in a few plain words, the same in Hebrew, German and English.
+
+${RULES}`;
+  const parts: GenerateInput<unknown>["parts"] = [];
+  for (const photo of photos) {
+    parts.push({
+      type: "text",
+      text: `Photo ${photo.index}. Words: ${photo.words.trim().slice(0, 300) || "(none)"}. People: ${photo.people.join(", ") || "(none)"}. Place: ${photo.place || "(none)"}.`,
+    });
+    parts.push({ type: "image", jpegBase64: photo.jpegBase64 });
+  }
+  parts.push({ type: "text", text: `Answer for every photo index: ${photos.map((photo) => photo.index).join(", ")}.` });
+  const answer = await generate(db, "date_guess", { name: "date_guess", system, parts, schema: dateGuessSchema, effort: "low" }, memberId);
+  const asked = new Set(photos.map((photo) => photo.index));
+  const short = (text: string) => text.trim().slice(0, 200);
+  return answer.photos
+    .filter((photo) => asked.has(photo.index))
+    .map((photo) => ({
+      index: photo.index,
+      year: photo.year !== null && photo.year >= 1900 && photo.year <= last ? photo.year : null,
+      why: { he: short(photo.why.he), de: short(photo.why.de), en: short(photo.why.en) },
+    }));
+}
+
 const calmSchema = z.object({
   picks: z.array(
     z.object({

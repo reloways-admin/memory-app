@@ -520,7 +520,8 @@ export async function fillMemory(input: unknown): Promise<{ ok: boolean; filled:
   if (data.date !== undefined && (row.precision === "none" || row.approx)) {
     const date = parseDate(data.date, data.approx);
     if (date.precision !== "none") {
-      Object.assign(set, { precision: date.precision, approx: date.approx, year: date.year, month: date.month, day: date.day });
+      // Dated now: the AI's question about it is answered (app/date-guess-actions.ts).
+      Object.assign(set, { precision: date.precision, approx: date.approx, year: date.year, month: date.month, day: date.day, dateGuess: null, dateGuessWhy: null });
       filled.push("date");
     }
   }

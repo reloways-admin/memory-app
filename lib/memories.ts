@@ -65,6 +65,9 @@ export type MemoryCard = {
   /** The quiet selection (lib/calm.ts): "suggested", "in", "out" or null, and the AI's words why. */
   calm: Calm | null;
   calmWhy: string | null;
+  /** The AI's year for a memory without a date (0: none), and why (app/date-guess-actions.ts). */
+  dateGuess: number | null;
+  dateGuessWhy: string | null;
   /** Kept for these members only (hidden from everyone else), or null. */
   onlyFor: string[] | null;
 };
@@ -135,6 +138,8 @@ export async function loadCards(
       hiddenBy: memories.hiddenBy,
       calm: memories.calm,
       calmWhy: memories.calmWhy,
+      dateGuess: memories.dateGuess,
+      dateGuessWhy: memories.dateGuessWhy,
       onlyFor: memories.onlyFor,
     })
     .from(memories)

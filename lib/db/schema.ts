@@ -239,6 +239,13 @@ export const memories = pgTable(
     /** The AI's few words why it suggested this one, for whoever approves. */
     calmWhy: text("calm_why"),
     /**
+     * For a memory without a date: the year the AI thinks it is from (only a question: someone in the
+     * family takes it or not, app/date-guess-actions.ts); 0 when it couldn't tell or the family said no.
+     */
+    dateGuess: integer("date_guess"),
+    /** Its few words why, in Hebrew, German and English (a JSON object; lib/calm.ts: calmWhyIn reads it). */
+    dateGuessWhy: text("date_guess_why"),
+    /**
      * Something very special, kept for a few people only (lib/calm.ts): the members who see it. It is
      * hidden from everyone else (hiddenAt set); null: as everything else.
      */
