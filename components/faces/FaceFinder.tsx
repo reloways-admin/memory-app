@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { answerFaces, autoFaces, autoNamed, autoNameFaces, checkAuto, faceSuggestions, nameFace, photosToScan, photosWithFaces, saveScans, scanProgress, setFaceOptOut, unnameFace, type FacePhoto, type FaceSuggestion } from "@/app/face-actions";
 import type { Lang } from "@/lib/dates";
-import { FACES_TO_LEARN, faceCrop } from "@/lib/faces";
+import { FACES_TO_LEARN, faceCrop, frameInCrop } from "@/lib/faces";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { CheckIcon } from "../Icons";
 
@@ -286,6 +286,7 @@ function Pick({ lang, personId, name, named, onNamed }: { lang: Lang; personId: 
           {f.another}
         </button>
       </div>
+      <p className="mt-3 max-w-prose text-sm text-soft">{f.pickOwn}</p>
     </section>
   );
 }
@@ -302,6 +303,7 @@ function Ask({ lang, personId, name, named, onNamed, admin }: { lang: Lang; pers
   const [mode, setMode] = useState<"ask" | "check">("ask");
   const [auto, setAuto] = useState<AutoState | null>(null);
   const [items, setItems] = useState<FaceSuggestion[] | null>(null);
+  const [left, setLeft] = useState(0);
   const [answers, setAnswers] = useState<Record<string, "yes" | "no">>({});
   const [note, setNote] = useState<string | null>(null);
   const [round, setRound] = useState(0);
@@ -313,6 +315,7 @@ function Ask({ lang, personId, name, named, onNamed, admin }: { lang: Lang; pers
     void faceSuggestions(personId, 24).then((result) => {
       if (live) {
         setItems(result.items);
+        setLeft(result.left);
         setAnswers({});
       }
     });
@@ -399,6 +402,7 @@ function Ask({ lang, personId, name, named, onNamed, admin }: { lang: Lang; pers
       ) : (
         <>
           <p className="mt-1 text-soft">{f.askHelp(items.length)}</p>
+          <p className="mt-2 inline-block rounded-full bg-glow-soft px-3 py-1 text-sm font-medium">{f.askLeft(left)}</p>
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
             {items.map((item) => {
               const crop = faceCrop(item.box, item.width, item.height);
@@ -409,9 +413,11 @@ function Ask({ lang, personId, name, named, onNamed, admin }: { lang: Lang; pers
                     <span
                       role="img"
                       aria-label={day(item.day)}
-                      className="block aspect-square w-full rounded-[12px] bg-print bg-no-repeat"
+                      className="relative block aspect-square w-full overflow-hidden rounded-[12px] bg-print bg-no-repeat"
                       style={{ backgroundImage: `url(${item.src})`, backgroundSize: `${crop.size}% auto`, backgroundPosition: `${crop.x}% ${crop.y}%` }}
-                    />
+                    >
+                      <FaceFrame item={item} crop={crop} />
+                    </span>
                   </Link>
                   {item.day && <p className="mt-1.5 truncate px-1 text-xs text-faint">{day(item.day)}</p>}
                   <div className="mt-1.5 flex gap-1.5">
@@ -529,9 +535,11 @@ function AutoCheck({ lang, personId, name, onNamed, onBack }: { lang: Lang; pers
                     <span
                       role="img"
                       aria-label={day(item.day)}
-                      className="block aspect-square w-full rounded-[12px] bg-print bg-no-repeat"
+                      className="relative block aspect-square w-full overflow-hidden rounded-[12px] bg-print bg-no-repeat"
                       style={{ backgroundImage: `url(${item.src})`, backgroundSize: `${crop.size}% auto`, backgroundPosition: `${crop.x}% ${crop.y}%` }}
-                    />
+                    >
+                      <FaceFrame item={item} crop={crop} />
+                    </span>
                   </Link>
                   <button
                     type="button"
@@ -570,5 +578,17 @@ function AutoCheck({ lang, personId, name, onNamed, onBack }: { lang: Lang; pers
         </>
       )}
     </section>
+  );
+}
+
+/** A frame on the face the question is about, inside its square: clear even with more people near. */
+function FaceFrame({ item, crop }: { item: FaceSuggestion; crop: { size: number; x: number; y: number } }) {
+  const at = frameInCrop(item.box, item.width, item.height, crop);
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute rounded-[8px] border-2 border-white shadow-[0_0_0_1px_rgba(0,0,0,0.4)]"
+      style={{ left: `${at.left}%`, top: `${at.top}%`, width: `${at.width}%`, height: `${at.height}%` }}
+    />
   );
 }

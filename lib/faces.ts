@@ -120,3 +120,15 @@ export function faceCrop(box: FaceBox, width: number, height: number, room = 2.2
   const at = (start: number, whole: number) => (whole - side > 0.5 ? (start / (whole - side)) * 100 : 50);
   return { size: (W / side) * 100, x: at(left, W), y: at(top, H) };
 }
+
+/**
+ * Where a face lies inside its square crop (faceCrop), in percent of the square, so a frame can show
+ * which face a question is about when the square holds more than one.
+ */
+export function frameInCrop(box: FaceBox, width: number, height: number, crop: { size: number; x: number; y: number }): { left: number; top: number; width: number; height: number } {
+  const imgW = crop.size / 100;
+  const imgH = imgW * (Math.max(1, height) / Math.max(1, width));
+  const offX = (1 - imgW) * (crop.x / 100);
+  const offY = (1 - imgH) * (crop.y / 100);
+  return { left: (offX + box.x * imgW) * 100, top: (offY + box.y * imgH) * 100, width: box.w * imgW * 100, height: box.h * imgH * 100 };
+}

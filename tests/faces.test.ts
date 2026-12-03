@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUTO_AFTER, distance, faceCrop, nearestFaces, PATTERN_LENGTH, SAME_FACE, SURE_FACE, SURE_VOTES, sureFaces, validBox, validPattern, votesNeeded } from "@/lib/faces";
+import { AUTO_AFTER, distance, faceCrop, nearestFaces, PATTERN_LENGTH, SAME_FACE, SURE_FACE, SURE_VOTES, sureFaces, validBox, validPattern, votesNeeded, frameInCrop } from "@/lib/faces";
 
 const pattern = (value: number, at = -1, other = value) => Array.from({ length: PATTERN_LENGTH }, (_, i) => (i === at ? other : value));
 
@@ -106,5 +106,25 @@ describe("how many faces named by hand must be near", () => {
     // With a fourth near, a tenth of 40, it is.
     const more = [pattern(0.5, 5, 0.55), ...own.slice(0, 39)];
     expect(sureFaces(more, [], [{ id: "x", memoryId: "m", pattern: x }], new Set()).map((face) => face.id)).toEqual(["x"]);
+  });
+});
+
+describe("the frame on the face a question is about", () => {
+  it("lies where the face is inside its square", () => {
+    // A wide photo, a face left of the middle: the frame sits in the middle of its own square.
+    const box = { x: 0.3, y: 0.4, w: 0.1, h: 0.15 };
+    const crop = faceCrop(box, 2000, 1000);
+    const frame = frameInCrop(box, 2000, 1000, crop);
+    expect(frame.left + frame.width / 2).toBeCloseTo(50, 0);
+    expect(frame.top + frame.height / 2).toBeCloseTo(50, 0);
+    expect(frame.width).toBeGreaterThan(30);
+    expect(frame.width).toBeLessThan(60);
+  });
+
+  it("follows the face to the edge when the square can't be centred on it", () => {
+    const box = { x: 0, y: 0, w: 0.1, h: 0.2 };
+    const frame = frameInCrop(box, 1000, 1000, faceCrop(box, 1000, 1000));
+    expect(frame.left).toBeCloseTo(0, 5);
+    expect(frame.top).toBeCloseTo(0, 5);
   });
 });

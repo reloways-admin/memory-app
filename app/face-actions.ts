@@ -195,19 +195,26 @@ async function byHand(db: Db, personId: string, limit: number): Promise<number[]
 export type FaceSuggestion = { faceId: string; memoryId: string; src: string; width: number; height: number; box: FaceBox; day: string | null };
 
 /** Faces that may be them: nearest first, none named already, none they were said not to be. */
-export async function faceSuggestions(personId: unknown, limit: unknown = 24): Promise<{ ok: boolean; named: number; items: FaceSuggestion[] }> {
+export async function faceSuggestions(personId: unknown, limit: unknown = 24): Promise<{ ok: boolean; named: number; items: FaceSuggestion[]; left: number }> {
   await requireMember();
   const parsed = z.object({ personId: z.string().regex(ID), limit: z.number().int().min(1).max(60) }).safeParse({ personId, limit: Number(limit) || 24 });
-  if (!parsed.success) return { ok: false, named: 0, items: [] };
+  if (!parsed.success) return { ok: false, named: 0, items: [], left: 0 };
   const db = await getDb();
-  if (!(await facesAllowed(db)) || !(await findable(db, parsed.data.personId))) return { ok: false, named: 0, items: [] };
+  if (!(await facesAllowed(db)) || !(await findable(db, parsed.data.personId))) return { ok: false, named: 0, items: [], left: 0 };
   // Only the faces named by hand: what the site marked by itself waits to be checked first.
   const theirs = await byHand(db, parsed.data.personId, 80);
-  if (theirs.length < FACES_TO_LEARN) return { ok: true, named: await named(db, parsed.data.personId), items: [] };
+  if (theirs.length < FACES_TO_LEARN) return { ok: true, named: await named(db, parsed.data.personId), items: [], left: 0 };
   const notThem = db.select({ id: facesNot.faceId }).from(facesNot).where(eq(facesNot.personId, parsed.data.personId));
-  const open = await db.select({ id: faces.id, memoryId: faces.memoryId, box: faces.box, pattern: faces.pattern }).from(faces).where(and(isNull(faces.personId), notInArray(faces.id, notThem)));
-  const near = nearestFaces(theirs, open, parsed.data.limit);
-  if (!near.length) return { ok: true, named: await named(db, parsed.data.personId), items: [] };
+  // Faces on shown photos only, so the count of questions left is what can be asked.
+  const open = await db
+    .select({ id: faces.id, memoryId: faces.memoryId, box: faces.box, pattern: faces.pattern })
+    .from(faces)
+    .innerJoin(memories, eq(memories.id, faces.memoryId))
+    .where(and(isNull(faces.personId), notInArray(faces.id, notThem), SHOWN));
+  // Every face near enough to ask about (the questions left in all); this batch is the nearest of them.
+  const all = nearestFaces(theirs, open, open.length);
+  const near = all.slice(0, parsed.data.limit);
+  if (!near.length) return { ok: true, named: await named(db, parsed.data.personId), items: [], left: 0 };
   const photos = await db
     .select({ id: memories.id, full: memories.fullPath, width: memories.width, height: memories.height, year: memories.year, month: memories.month, day: memories.day })
     .from(memories)
@@ -220,7 +227,7 @@ export async function faceSuggestions(personId: unknown, limit: unknown = 24): P
     if (!photo || !src) return [];
     return [{ faceId: face.id, memoryId: face.memoryId, src, width: photo.width ?? 1200, height: photo.height ?? 900, box: face.box, day: photo.year ? `${photo.year}-${pad(photo.month)}-${pad(photo.day)}` : null }];
   });
-  return { ok: true, named: await named(db, parsed.data.personId), items };
+  return { ok: true, named: await named(db, parsed.data.personId), items, left: all.length };
 }
 
 /** The yes and no answers to a batch of suggestions; what was left open stays a question. */

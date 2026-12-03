@@ -79,6 +79,9 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
   // who sees nothing else gets no links out of it (people, places, chats).
   const inCalm = seesCalm(calm.ready, calm.access, (await cookies()).get(VIEW_COOKIE)?.value);
   const closed = onlyCalm(calm.ready, calm.access);
+  // Inside the selection nothing leads out of it: people, places and chats are plain words, as the
+  // family sees them (an admin goes to "Personal" for the links).
+  const plain = closed || inCalm;
   // The faces found on the photo (lib/faces.ts): who they are can be said or put right on their own page.
   const faceCount = settings.facesOn && !closed && card.fullPath ? Number((await db.select({ n: count() }).from(foundFaces).where(eq(foundFaces.memoryId, card.id)))[0]?.n ?? 0) : 0;
   const [around, notes, hearts, inMoments] = await Promise.all([
@@ -304,7 +307,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
     <>
       {/* On a computer, beside the photo, at the top of its words (on a phone it is above the photo). */}
       {hiddenNote && visual && <div className="hidden lg:block">{hiddenNote}</div>}
-      {inMoments.length > 0 && !closed && (
+      {inMoments.length > 0 && !plain && (
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-soft">
           <span>{t.links.inChat}:</span>
           {inMoments.map((moment) => (
@@ -346,7 +349,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
           <div>
             <dt className="sr-only">{t.memory.place}</dt>
             <dd className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              {closed ? (
+              {plain ? (
                 <span className="inline-flex items-center gap-1.5 text-soft">
                   <PlaceIcon size={16} />
                   <bdi>{card.placeName}</bdi>
@@ -385,7 +388,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
             <dt className="mb-1.5 text-xs text-faint">{t.memory.people}</dt>
             <dd className="flex flex-wrap items-center gap-1.5">
               {card.people.map((person) =>
-                closed ? (
+                plain ? (
                   <span key={person.id} className="rounded-full border border-line bg-card px-3 py-1">
                     {person.name}
                   </span>

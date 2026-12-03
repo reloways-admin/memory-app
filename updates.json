@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.15",
+      "date": "2026-12-03",
+      "notes": {
+        "he": [
+          "במציאת פנים, בשלב 2 כתוב עכשיו כמה שאלות נשארו בסך הכול, ומסגרת מראה על אילו פנים שואלים, גם כשיש כמה אנשים בתמונה. בשלב 1 כתוב שאפשר גם לבחור תמונה בעצמך דרך „פנים בתמונה”.",
+          "בכרטיס של האדם שזוכרים מופיעה התמונה של האתר. במבחר, שמות ומקומות בזיכרון הם מילים בלבד ולא מובילים אל מחוץ למבחר."
+        ],
+        "de": [
+          "Beim Finden von Gesichtern zeigt Schritt 2 jetzt, wie viele Fragen insgesamt bleiben, und ein Rahmen zeigt, um welches Gesicht es geht, auch wenn mehrere Menschen im Bild sind. Schritt 1 sagt, dass man ein Foto auch selbst wählen kann.",
+          "Die Karte des Menschen, an den erinnert wird, zeigt das Foto des Ortes. In der Auswahl führen Namen und Orte nicht mehr aus ihr heraus."
+        ],
+        "en": [
+          "Finding faces: step 2 now says how many questions are left in all, and a frame shows which face each question is about, even with several people in the photo. Step 1 says a photo can also be chosen by hand.",
+          "The card of the person remembered shows the place's own photo. In the selection, names and places no longer lead out of it."
+        ]
+      }
+    },
+    {
       "version": "0.6.14",
       "date": "2026-12-03",
       "notes": {

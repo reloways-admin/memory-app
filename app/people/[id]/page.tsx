@@ -39,7 +39,13 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
     <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
       <header className="mb-10">
         <div className="flex items-center gap-4 sm:gap-6">
-          <Avatar name={name} src={picture.face ?? mediaUrl(picture.thumb)} size={96} className="h-20! w-20! sm:h-28! sm:w-28!" />
+          {/* The person remembered: the place's own portrait (as on People), not the newest photo they are in. */}
+          <Avatar
+            name={name}
+            src={(person.id === settings.subjectPersonId ? mediaUrl(settings.invitePhoto) : null) ?? picture.face ?? mediaUrl(picture.thumb)}
+            size={96}
+            className="h-20! w-20! sm:h-28! sm:w-28!"
+          />
           <div className="min-w-0 flex-1">
             <TitleRow title={name} className="font-display text-4xl font-medium sm:text-5xl" back={{ href: "/people", label: t.common.back }} />
             {name !== person.name && (
