@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.16",
+      "date": "2026-12-03",
+      "notes": {
+        "he": [
+          "במציאת פנים האתר כבר לא שואל על פנים שדומות יותר למישהו שכבר סומן, ולא על „פנים” שהסריקה לא הייתה בטוחה בהן, כמו עצים, כלבים וצללים. אפשר תמיד לסמן פנים כאלה ביד דרך „פנים בתמונה”."
+        ],
+        "de": [
+          "Beim Finden von Gesichtern fragt die Seite nicht mehr nach Gesichtern, die jemand anderem ähnlicher sind, der schon benannt ist, und nicht nach „Gesichtern“, bei denen die Suche unsicher war, etwa Bäume, Hunde, Schatten. Von Hand geht es über „Gesichter auf diesem Foto“."
+        ],
+        "en": [
+          "Finding faces no longer asks about faces more like someone already named, nor about \"faces\" the scan was unsure of, such as trees, dogs and shadows. Those can still be named by hand through \"Faces in this photo\"."
+        ]
+      }
+    },
+    {
       "version": "0.6.15",
       "date": "2026-12-03",
       "notes": {

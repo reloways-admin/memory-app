@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUTO_AFTER, distance, faceCrop, nearestFaces, PATTERN_LENGTH, SAME_FACE, SURE_FACE, SURE_VOTES, sureFaces, validBox, validPattern, votesNeeded, frameInCrop } from "@/lib/faces";
+import { AUTO_AFTER, distance, faceCrop, nearestFaces, PATTERN_LENGTH, SAME_FACE, SURE_FACE, SURE_VOTES, sureFaces, validBox, validPattern, votesNeeded, frameInCrop, clearFace, MIN_FACE_SCORE } from "@/lib/faces";
 
 const pattern = (value: number, at = -1, other = value) => Array.from({ length: PATTERN_LENGTH }, (_, i) => (i === at ? other : value));
 
@@ -126,5 +126,25 @@ describe("the frame on the face a question is about", () => {
     const frame = frameInCrop(box, 1000, 1000, faceCrop(box, 1000, 1000));
     expect(frame.left).toBeCloseTo(0, 5);
     expect(frame.top).toBeCloseTo(0, 5);
+  });
+});
+
+describe("asking only about faces that are likely theirs", () => {
+  it("leaves out a face nearer to someone else's named faces", () => {
+    const named = [pattern(0)];
+    const faces = [
+      { id: "theirs", pattern: pattern(0, 0, 0.2) },
+      { id: "someone-else", pattern: pattern(0, 1, 0.3) },
+    ];
+    const others = [pattern(0, 1, 0.35)];
+    expect(nearestFaces(named, faces, 10).map((face) => face.id)).toEqual(["theirs", "someone-else"]);
+    expect(nearestFaces(named, faces, 10, SAME_FACE, others).map((face) => face.id)).toEqual(["theirs"]);
+  });
+
+  it("asks only about clear faces, not what the finder was unsure of", () => {
+    expect(clearFace(0.98)).toBe(true);
+    expect(clearFace(MIN_FACE_SCORE)).toBe(true);
+    expect(clearFace(0.55)).toBe(false);
+    expect(clearFace(null)).toBe(true);
   });
 });

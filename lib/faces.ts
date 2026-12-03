@@ -20,6 +20,18 @@ export const SAME_FACE = 0.55;
 export const FACES_TO_LEARN = 3;
 
 /**
+ * How sure the finder must have been that it found a face (its score, 0 to 1) for that face to be
+ * asked about or marked by itself. The finder keeps anything from 0.5; below this it is often a
+ * tree, a dog or a shadow. A face below it can still be named by hand on its photo.
+ */
+export const MIN_FACE_SCORE = 0.7;
+
+/** Whether a found face is clear enough to ask about (faces found before scores were kept count). */
+export function clearFace(score: number | null | undefined): boolean {
+  return score === null || score === undefined || score >= MIN_FACE_SCORE;
+}
+
+/**
  * Marking without asking (an admin presses it, app/face-actions.ts): a face is sure enough only when
  * many of the faces named for them by hand are nearer than SURE_FACE, much stricter than a
  * suggestion: at least SURE_VOTES, and at least SURE_SHARE of all of them, so a few wrong yeses among
@@ -67,13 +79,15 @@ export function distance(a: number[], b: number[]): number {
 
 /**
  * The faces nearest to the ones already named for someone: each face's distance is to the nearest
- * of theirs. Only those within `within`, the nearest first, at most `limit`.
+ * of theirs. Only those within `within`, and none nearer to a face named for someone else
+ * (`others`): that face is more likely theirs. The nearest first, at most `limit`.
  */
-export function nearestFaces<T extends { pattern: number[] }>(named: number[][], faces: T[], limit: number, within = SAME_FACE): (T & { distance: number })[] {
+export function nearestFaces<T extends { pattern: number[] }>(named: number[][], faces: T[], limit: number, within = SAME_FACE, others: number[][] = []): (T & { distance: number })[] {
   if (named.length === 0) return [];
   return faces
     .map((face) => ({ ...face, distance: Math.min(...named.map((pattern) => distance(pattern, face.pattern))) }))
     .filter((face) => face.distance <= within)
+    .filter((face) => !others.some((pattern) => distance(pattern, face.pattern) < face.distance))
     .sort((a, b) => a.distance - b.distance)
     .slice(0, limit);
 }

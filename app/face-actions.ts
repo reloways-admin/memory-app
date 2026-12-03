@@ -1,12 +1,12 @@
 "use server";
 
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { isAdmin, requireAdmin, requireMember } from "@/lib/auth";
 import { getDb, type Db } from "@/lib/db/client";
 import { faceScans, faces, facesNot, members, memories, memoryPeople, people, settings } from "@/lib/db/schema";
-import { AUTO_AFTER, FACES_TO_LEARN, nearestFaces, sureFaces, validBox, validPattern, type FaceBox } from "@/lib/faces";
+import { AUTO_AFTER, FACES_TO_LEARN, MIN_FACE_SCORE, nearestFaces, sureFaces, validBox, validPattern, type FaceBox } from "@/lib/faces";
 import { calmState } from "@/lib/calm-access";
 import { onlyCalm } from "@/lib/calm";
 import { newId } from "@/lib/ids";
@@ -34,6 +34,9 @@ async function findable(db: Db, personId: string): Promise<boolean> {
 }
 
 const isPhoto = and(eq(memories.kind, "photo"), isNotNull(memories.fullPath));
+
+/** Clear enough to ask about or mark by itself (lib/faces.ts: MIN_FACE_SCORE): not a tree, a dog or a shadow. */
+const CLEAR = or(isNull(faces.score), gte(faces.score, MIN_FACE_SCORE));
 
 /** How far the looking has come: photos looked at, of all photos. */
 export async function scanProgress(): Promise<{ ok: boolean; done: number; total: number }> {
@@ -112,8 +115,9 @@ export async function photosWithFaces(personId: unknown, page: unknown = 0): Pro
     .leftJoin(memoryPeople, and(eq(memoryPeople.memoryId, faces.memoryId), eq(memoryPeople.personId, parsed.data.personId)))
     .where(notInArray(faces.memoryId, theirs))
     .groupBy(faces.memoryId)
-    // Only photos with a face nobody's named yet: one where every face is someone else's has nothing to tap.
-    .having(sql`sum(case when ${faces.personId} is null then 1 else 0 end) > 0`)
+    // Only photos with a clear face nobody's named yet: one where every face is someone else's (or
+    // a tree or a dog the finder was unsure of) has nothing to tap.
+    .having(sql`sum(case when ${faces.personId} is null and (${faces.score} is null or ${faces.score} >= ${MIN_FACE_SCORE}) then 1 else 0 end) > 0`)
     .orderBy(desc(sql`max(case when ${memoryPeople.personId} is not null then 1 else 0 end)`), asc(count()), asc(faces.memoryId))
     .limit(8)
     .offset(parsed.data.page * 8);
@@ -121,7 +125,11 @@ export async function photosWithFaces(personId: unknown, page: unknown = 0): Pro
   const ids = counted.map((row) => row.id);
   const [photos, found] = await Promise.all([
     db.select({ id: memories.id, full: memories.fullPath, width: memories.width, height: memories.height }).from(memories).where(and(SHOWN, inArray(memories.id, ids))),
-    db.select({ id: faces.id, memoryId: faces.memoryId, box: faces.box, personId: faces.personId, name: people.name }).from(faces).leftJoin(people, eq(people.id, faces.personId)).where(inArray(faces.memoryId, ids)),
+    db
+      .select({ id: faces.id, memoryId: faces.memoryId, box: faces.box, personId: faces.personId, name: people.name })
+      .from(faces)
+      .leftJoin(people, eq(people.id, faces.personId))
+      .where(and(inArray(faces.memoryId, ids), or(isNotNull(faces.personId), CLEAR))),
   ]);
   const byId = new Map(photos.map((photo) => [photo.id, photo]));
   const items = ids.flatMap((id) => {
@@ -186,6 +194,12 @@ async function takeBack(db: Db, face: { id: string; memoryId: string; addedWho: 
   if (!still.length) await db.delete(memoryPeople).where(and(eq(memoryPeople.memoryId, face.memoryId), eq(memoryPeople.personId, personId)));
 }
 
+/** The faces named by hand (or checked) for anyone but them: a face nearer to one of those is more likely that person's. */
+async function othersByHand(db: Db, personId: string): Promise<number[][]> {
+  const rows = await db.select({ pattern: faces.pattern }).from(faces).where(and(isNotNull(faces.personId), ne(faces.personId, personId), eq(faces.auto, false))).limit(3000);
+  return rows.map((row) => row.pattern);
+}
+
 /** The faces named for someone by hand (or checked after the site named them): what the site compares with. */
 async function byHand(db: Db, personId: string, limit: number): Promise<number[][]> {
   const rows = await db.select({ pattern: faces.pattern }).from(faces).where(and(eq(faces.personId, personId), eq(faces.auto, false))).orderBy(desc(faces.createdAt)).limit(limit);
@@ -205,14 +219,18 @@ export async function faceSuggestions(personId: unknown, limit: unknown = 24): P
   const theirs = await byHand(db, parsed.data.personId, 80);
   if (theirs.length < FACES_TO_LEARN) return { ok: true, named: await named(db, parsed.data.personId), items: [], left: 0 };
   const notThem = db.select({ id: facesNot.faceId }).from(facesNot).where(eq(facesNot.personId, parsed.data.personId));
-  // Faces on shown photos only, so the count of questions left is what can be asked.
-  const open = await db
-    .select({ id: faces.id, memoryId: faces.memoryId, box: faces.box, pattern: faces.pattern })
-    .from(faces)
-    .innerJoin(memories, eq(memories.id, faces.memoryId))
-    .where(and(isNull(faces.personId), notInArray(faces.id, notThem), SHOWN));
-  // Every face near enough to ask about (the questions left in all); this batch is the nearest of them.
-  const all = nearestFaces(theirs, open, open.length);
+  // Clear faces on shown photos only, so the count of questions left is what can be asked.
+  const [open, others] = await Promise.all([
+    db
+      .select({ id: faces.id, memoryId: faces.memoryId, box: faces.box, pattern: faces.pattern })
+      .from(faces)
+      .innerJoin(memories, eq(memories.id, faces.memoryId))
+      .where(and(isNull(faces.personId), notInArray(faces.id, notThem), SHOWN, CLEAR)),
+    othersByHand(db, parsed.data.personId),
+  ]);
+  // Every face near enough to ask about and not nearer someone else (the questions left in all);
+  // this batch is the nearest of them.
+  const all = nearestFaces(theirs, open, open.length, undefined, others);
   const near = all.slice(0, parsed.data.limit);
   if (!near.length) return { ok: true, named: await named(db, parsed.data.personId), items: [], left: 0 };
   const photos = await db
@@ -297,20 +315,15 @@ async function sureFor(db: Db, personId: string): Promise<{ hand: number; sure: 
   if (own.length < AUTO_AFTER) return { hand: own.length, sure: [] };
   const notThem = db.select({ id: facesNot.faceId }).from(facesNot).where(eq(facesNot.personId, personId));
   const [others, open, theirs] = await Promise.all([
-    db.select({ pattern: faces.pattern }).from(faces).where(and(isNotNull(faces.personId), ne(faces.personId, personId), eq(faces.auto, false))).limit(3000),
+    othersByHand(db, personId),
     db
       .select({ id: faces.id, memoryId: faces.memoryId, pattern: faces.pattern })
       .from(faces)
       .innerJoin(memories, eq(memories.id, faces.memoryId))
-      .where(and(isNull(faces.personId), notInArray(faces.id, notThem), SHOWN)),
+      .where(and(isNull(faces.personId), notInArray(faces.id, notThem), SHOWN, CLEAR)),
     db.select({ id: faces.memoryId }).from(faces).where(eq(faces.personId, personId)),
   ]);
-  const sure = sureFaces(
-    own,
-    others.map((row) => row.pattern),
-    open,
-    new Set(theirs.map((row) => row.id)),
-  );
+  const sure = sureFaces(own, others, open, new Set(theirs.map((row) => row.id)));
   return { hand: own.length, sure: sure.map(({ id, memoryId }) => ({ id, memoryId })) };
 }
 
