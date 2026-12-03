@@ -13,6 +13,7 @@ import { chatFaces } from "@/lib/chat-faces";
 import { isAdmin } from "@/lib/auth";
 import { isDemo } from "@/lib/demo";
 import { eventNamesLater, savedZoom, timeItems } from "@/lib/time";
+import { packTimeline } from "@/lib/time-item";
 import { findEvents, keptTitle } from "@/lib/events";
 import { parseVideoUrl } from "@/lib/video";
 
@@ -165,7 +166,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         name={nameFor(settings, lang)}
         born={parseDate(settings.born).year}
         died={parseDate(settings.died).year}
-        items={items}
+        items={packTimeline(items)}
         titles={titles}
         initialLevel={zoom}
         viewer={{ id: viewer.id, name: viewer.name }}

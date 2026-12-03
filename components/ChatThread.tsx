@@ -20,6 +20,7 @@ export function ChatThread({
   onRemove,
   size = "md",
   faces,
+  total,
 }: {
   lang: Lang;
   thread: ThreadItem[];
@@ -27,6 +28,8 @@ export function ChatThread({
   onRemove?: (index: number) => void;
   size?: "sm" | "md";
   faces?: Record<string, string | null>;
+  /** How many messages there are in all, when only the first ones were sent (lib/time-item.ts packTimeline). */
+  total?: number;
 }) {
   const t = MESSAGES[lang];
   const shown = limit ? thread.slice(0, limit) : thread;
@@ -107,7 +110,7 @@ export function ChatThread({
           </div>
         );
       })}
-      {limit && thread.length > limit && <p className="pt-1 text-center text-xs text-soft">{t.moments.more(thread.length - limit)}</p>}
+      {limit && (total ?? thread.length) > limit && <p className="pt-1 text-center text-xs text-soft">{t.moments.more((total ?? thread.length) - limit)}</p>}
     </div>
   );
 }

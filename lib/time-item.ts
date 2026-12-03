@@ -35,6 +35,8 @@ export type TimeItem = {
   transcriptTr: string | null;
   /** A moment from a chat, its file paths already turned into addresses (lib/thread.ts). */
   thread: ThreadItem[] | null;
+  /** How many messages the chat has, when the timeline was sent only its first ones (packTimeline). */
+  threadTotal?: number;
   /** Width over height. */
   ratio: number;
   people: { id: string; name: string }[];
@@ -48,6 +50,77 @@ export type TimeItem = {
   /** A copy made in the demo to try many photos (?sim=1). */
   sim: boolean;
 };
+
+/**
+ * A memory as the timeline is sent it (app/page.tsx → components/TimeCanvas.tsx): only what its
+ * small picture shows. Left out: what only its own page shows (the full photo, a Live Photo's
+ * seconds, a kept video, the words of a recording, the hearts, the map link and exact place, a
+ * chat past its first messages), and every empty value. Thousands of memories in full made a page
+ * of several megabytes, slow to open on a phone.
+ */
+export type PackedTimeItem = Omit<Partial<TimeItem>, "place"> & Pick<TimeItem, "id" | "kind"> & { place?: { name: string } };
+
+/** A chat moment's first messages, as the timeline shows them (components/ChatThread.tsx, limit 6). */
+const THREAD_SHOWN = 6;
+
+export function packTimeline(items: TimeItem[]): PackedTimeItem[] {
+  return items.map((item) => {
+    const light: Record<string, unknown> = {
+      ...item,
+      memoryId: item.memoryId === item.id ? undefined : item.memoryId,
+      full: undefined,
+      clip: undefined,
+      video: undefined,
+      transcript: undefined,
+      transcriptTr: undefined,
+      hearts: undefined,
+      place: item.place ? { name: item.place.name } : null,
+      thread: item.thread ? item.thread.slice(0, THREAD_SHOWN) : null,
+      threadTotal: item.thread && item.thread.length > THREAD_SHOWN ? item.thread.length : undefined,
+    };
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(light)) {
+      const empty = value === null || value === undefined || value === false || value === "" || (Array.isArray(value) && value.length === 0) || (key === "comments" && value === 0);
+      if (!empty) out[key] = value;
+    }
+    return out as PackedTimeItem;
+  });
+}
+
+/** The timeline's memories again in full shape, the left-out values empty (the demo's sheet shows the small picture). */
+export function unpackTimeline(items: PackedTimeItem[]): TimeItem[] {
+  return items.map((item) => ({
+    memoryId: item.id,
+    title: null,
+    text: "",
+    precision: "none",
+    approx: false,
+    year: null,
+    month: null,
+    day: null,
+    takenAt: null,
+    thumb: null,
+    clip: null,
+    video: null,
+    audio: null,
+    peaks: null,
+    duration: null,
+    ownVoice: false,
+    chat: null,
+    transcript: null,
+    transcriptTr: null,
+    thread: null,
+    ratio: 1,
+    people: [],
+    author: null,
+    hearts: [],
+    comments: 0,
+    sim: false,
+    ...item,
+    full: item.full ?? item.thumb ?? null,
+    place: item.place ? { name: item.place.name, maps: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.place.name)}`, exact: null } : null,
+  }));
+}
 
 /** How close the reader stands: the whole life, the years, the months, the moments. */
 export type TimeLevel = 0 | 1 | 2 | 3;

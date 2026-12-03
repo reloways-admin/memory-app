@@ -2,6 +2,33 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.0",
+      "date": "2026-12-03",
+      "notes": {
+        "he": [
+          "ציר הזמן מהיר הרבה יותר, בעיקר בטלפון: הוא מצייר רק את מה שקרוב למסך ושולח רק את מה שהתמונות הקטנות צריכות. פתיחה, מעבר בין המרחקים וחזרה מזיכרון לוקחים בערך רבע מהזמן. שום דבר לא השתנה במה שרואים.",
+          "תיקון: הדף לא נבנה מחדש בגלל רווח זעיר בטווח תאריכים, וחזרה מזיכרון שנפתח מקישור מגיעה אליו.",
+          "תמונת Live מתנגנת פעם אחת, בלי קול, כשהיא נפתחת, כמו בגלריה של הטלפון, וליד LIVE יש ▶ כדי שיהיה ברור שאפשר להפעיל שוב. מי שביקש בטלפון פחות תנועה לא יקבל ניגון אוטומטי.",
+          "תיקון: בטלפון, החצים ליד תמונה עוברים לזיכרון הבא או הקודם, ולא מחליפים בין התמונה לבדה לבין הפרטים.",
+          "תיקון: באייפון, החלקה על וידאו עוברת לזיכרון הבא או הקודם (הנגן של הטלפון לקח את הנגיעה לעצמו). נגיעה בווידאו מפעילה ועוצרת, והפס התחתון שלו נשאר שלו."
+        ],
+        "de": [
+          "Die Zeitleiste ist viel schneller, vor allem auf dem Handy: Sie zeichnet nur, was nahe am Bildschirm ist, und schickt nur, was die kleinen Bilder brauchen. Öffnen, Wechseln der Abstände und Zurückkommen dauern etwa ein Viertel der Zeit. Zu sehen ist alles wie vorher.",
+          "Behoben: Die Seite wird nicht mehr wegen eines winzigen Leerzeichens in Datumsbereichen neu aufgebaut, und das Zurück von einer per Link geöffneten Erinnerung landet bei ihr.",
+          "Ein Live-Foto spielt beim Öffnen einmal ohne Ton, wie in der Galerie des Handys, und neben LIVE steht ▶, damit klar ist, dass man es wieder abspielen kann. Wer auf dem Handy weniger Bewegung eingestellt hat, bekommt es nicht von selbst.",
+          "Behoben: Auf dem Handy führen die Pfeile neben einem Foto zur nächsten oder vorigen Erinnerung, statt zwischen dem Bild allein und den Details zu wechseln.",
+          "Behoben: Auf dem iPhone führt ein Wischen auf einem Video zur nächsten oder vorigen Erinnerung (der Player des Handys hatte die Berührung für sich genommen). Ein Tipp aufs Video spielt oder hält an, seine Leiste unten bleibt seine."
+        ],
+        "en": [
+          "The timeline is much faster, above all on phones: it draws only what is near the screen and sends only what the small pictures need. Opening, changing distance and coming back take about a quarter of the time. Everything looks as before.",
+          "Fixed: the page is no longer built again because of a tiny space in date ranges, and coming back from a memory opened by a link lands on it.",
+          "A Live Photo plays once, silently, when it opens, as in a phone's gallery, and LIVE now has a ▶ so it is clear it can be played again. Whoever asked their phone for less motion does not get it played by itself.",
+          "Fixed: on a phone, the arrows beside a photo go to the next or previous memory instead of switching between the picture alone and its details.",
+          "Fixed: on an iPhone, a swipe on a video goes to the next or previous memory (the phone's player kept the touch for itself). A tap on the video plays or pauses; its bar at the bottom stays its own."
+        ]
+      }
+    },
+    {
       "version": "0.5.9",
       "date": "2026-12-02",
       "notes": {

@@ -95,11 +95,16 @@ export function formatDate(parts: Pick<DateParts, "precision" | "approx" | "year
   return parts.approx ? `${AROUND[lang]} ${parts.year}` : String(parts.year);
 }
 
-/** "12–18 August", "30 August – 2 September" or "3 May" for days given as "YYYY-MM-DD". */
+/**
+ * "12–18 August", "30 August – 2 September" or "3 May" for days given as "YYYY-MM-DD". The spaces
+ * around the dash are plain ones: the server's and the browser's date libraries put different
+ * thin spaces there, and a page that reads differently in the browser is drawn again from scratch.
+ */
 export function formatDayRange(from: string, to: string, lang: Lang): string {
   const format = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "long", timeZone: "UTC" });
   const start = new Date(`${from}T00:00:00Z`);
-  return from === to ? format.format(start) : format.formatRange(start, new Date(`${to}T00:00:00Z`));
+  const text = from === to ? format.format(start) : format.formatRange(start, new Date(`${to}T00:00:00Z`));
+  return text.replace(/[\u2009\u202f\u00a0]/g, " ");
 }
 
 /** "1961 – 2025" from the settings' free-text dates; null if neither is a date. */

@@ -32,7 +32,7 @@ import { spotLabel } from "@/lib/geo-shape";
 import { keptTranslations } from "@/lib/translate-run";
 import type { TextRef } from "@/lib/translate";
 import { UpClose, type UpClosePeer } from "@/components/UpClose";
-import { ChatMoment, Expandable, ShareButton, WhenWasThis } from "@/components/UpCloseParts";
+import { ChatMoment, Expandable, ShareButton, UpCloseVideo, WhenWasThis } from "@/components/UpCloseParts";
 import { placeInDay, windowAround } from "@/lib/up-close";
 
 const LOCALE: Record<Lang, string> = { he: "he-IL", de: "de-DE", en: "en-GB" };
@@ -183,16 +183,14 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
           height={card.height ?? undefined}
           downloadName={downloadName(card)}
           labels={viewerLabels}
+          playOnce
         />
       )}
       {card.kind === "video" && card.videoPath && (
-        // A video kept here: played from its parts (app/media), its frame shown until it starts.
-        <video
-          controls
-          playsInline
-          preload="metadata"
+        // A video kept here: played from its parts (app/media), its frame shown until it starts; a swipe on it moves through time.
+        <UpCloseVideo
           poster={full ?? undefined}
-          src={mediaUrl(card.videoPath) ?? undefined}
+          src={mediaUrl(card.videoPath) ?? ""}
           width={card.width ?? undefined}
           height={card.height ?? undefined}
           style={shown}

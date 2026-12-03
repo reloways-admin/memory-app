@@ -32,7 +32,7 @@ const INFO_KEY = "memory:info";
 const ZOOM_COOKIE = "memory_zoom";
 const GAP = 24;
 /** How tall a video's own bar is (play, the time line): a swipe that starts on it is left to the video. */
-const VIDEO_BAR = 56;
+export const VIDEO_BAR = 56;
 
 type TransitionDoc = Document & { startViewTransition?: (update: () => Promise<void> | void) => { finished: Promise<void> } };
 declare global {
@@ -367,8 +367,11 @@ export function UpClose({
       return;
     }
     if (!visual || e.detail === 0 || !narrow()) return;
-    // A video's own taps, LIVE and a long press (it plays LIVE) stay theirs.
-    if ((e.target as HTMLElement).closest("video, iframe, [aria-pressed], [data-noswipe]") || performance.now() - pressedAt.current > 450) return;
+    const target = e.target as HTMLElement;
+    // Only a tap on the picture itself: the arrows on its sides move, a video's own taps, LIVE and a
+    // long press (it plays LIVE) stay theirs.
+    if (!slideRef.current?.contains(target)) return;
+    if (target.closest("video, iframe, [aria-pressed], [data-noswipe], [data-video-layer]") || performance.now() - pressedAt.current > 450) return;
     e.preventDefault();
     e.stopPropagation();
     showInfo(!info);

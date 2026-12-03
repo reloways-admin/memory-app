@@ -10,7 +10,7 @@ import { formatDate, formatDayRange, monthName, type Lang } from "@/lib/dates";
 import { findEvents, keptTitle, type TimeEvent } from "@/lib/events";
 import { countryName } from "@/lib/trips";
 import { MESSAGES, type Messages } from "@/lib/i18n/messages";
-import type { EventTitle, TimeItem, TimeLevel } from "@/lib/time-item";
+import { unpackTimeline, type EventTitle, type PackedTimeItem, type TimeItem, type TimeLevel } from "@/lib/time-item";
 import { Avatar } from "@/components/Avatar";
 import { HeartButton } from "@/components/HeartButton";
 import { LivePhoto } from "@/components/LivePhoto";
@@ -86,6 +86,20 @@ const GRID: Record<TimeLevel, string> = {
 };
 const ROUND: Record<TimeLevel, string> = { 0: "rounded-[4px]", 1: "rounded-[8px]", 2: "rounded-[12px]", 3: "rounded-[var(--radius)]" };
 const NONE = new Set<string>();
+
+/**
+ * Drawing only what is near the screen (Cells below): thousands of memories drawn at once made the
+ * timeline slow on phones, to open, to zoom and to come back to. A grid's memories are drawn a few
+ * at a time as they come within two screens; before that each is an empty space of its size
+ * (Ghost), so the page keeps its length and nothing moves.
+ */
+const CHUNK: Record<TimeLevel, number> = { 0: 30, 1: 24, 2: 15, 3: 6 };
+/** The first memories in time are drawn straight away, on the server too. */
+const FIRST = 36;
+/** What must be drawn now, not when it comes near: what a zoom keeps in place, the memory coming back from Up close. */
+const Drawn = createContext<{ now: Set<string>; first: Set<string> }>({ now: NONE, first: NONE });
+/** Chrome keeps what is on screen in place when something above it grows; Safari doesn't, so Chunk does it there. */
+const keepsPlace = () => typeof CSS !== "undefined" && CSS.supports("overflow-anchor", "auto");
 /** Read by lib/time.ts, so the page is drawn at the zoom the reader left it. */
 const ZOOM_COOKIE = "memory_zoom";
 
@@ -243,7 +257,7 @@ export function TimeCanvas({
   name = "",
   born,
   died,
-  items: real,
+  items: packed,
   titles,
   initialLevel,
   viewer,
@@ -258,7 +272,8 @@ export function TimeCanvas({
   faces?: ChatFaces | null;
   born: number | null;
   died: number | null;
-  items: TimeItem[];
+  /** Sent light (lib/time-item.ts packTimeline). */
+  items: PackedTimeItem[];
   /** Names kept for days that belong together, by day (lib/events.ts). */
   titles: Record<string, EventTitle>;
   initialLevel: TimeLevel;
@@ -269,6 +284,7 @@ export function TimeCanvas({
 }) {
   const t = MESSAGES[lang];
   const rtl = lang === "he";
+  const real = useMemo(() => unpackTimeline(packed), [packed]);
   const all = useMemo(() => (simulate ? simulated(real, born, died) : real).slice().sort(byTime), [real, simulate, born, died]);
   // Who added what: everyone, or one person's memories only.
   const [who, setWho] = useState<string | null>(null);
@@ -291,6 +307,10 @@ export function TimeCanvas({
 
   const [level, setLevel] = useState<TimeLevel>(initialLevel);
   const [named, setNamed] = useState<Set<string>>(NONE);
+  // What must be drawn now (Drawn): the first memories in time, and what a zoom or the way back keeps in place.
+  const [drawnNow, setDrawnNow] = useState<Set<string>>(NONE);
+  const firstIds = useMemo(() => new Set(ordered.slice(0, FIRST).map((item) => item.id)), [ordered]);
+  const drawn = useMemo(() => ({ now: drawnNow, first: firstIds }), [drawnNow, firstIds]);
   const [open, setOpen] = useState<number | null>(null);
   const [where, setWhere] = useState<{ label: string; year: number; pill: boolean } | null>(null);
   const [active, setActive] = useState(false);
@@ -323,7 +343,10 @@ export function TimeCanvas({
   }, [indexOf, ordered, router]);
 
   // Back from "Up close" (components/UpClose.tsx): at the distance asked for, the memory in the
-  // middle of the screen, its photo shrinking back into its tile.
+  // middle of the screen, its photo shrinking back into its tile. First its group is drawn (Drawn),
+  // at that distance; once it is, the effect after this one puts it in the middle, before the
+  // screen is painted.
+  const returning = useRef<{ id: string; year: number | null; done?: () => void } | null>(null);
   useLayoutEffect(() => {
     let raw: string | null = null;
     try {
@@ -342,12 +365,20 @@ export function TimeCanvas({
     const want = Math.min(3, Math.max(0, anchor.level ?? levelRef.current)) as TimeLevel;
     if (want !== levelRef.current) {
       levelRef.current = want;
-      flushSync(() => setLevel(want));
+      setLevel(want);
       document.cookie = `${ZOOM_COOKIE}=${want}; path=/; max-age=31536000; samesite=lax`;
     }
-    const tile = document.querySelector<HTMLElement>(`[data-tid="${CSS.escape(anchor.id)}"]`);
     const item = ordered.find((entry) => entry.id === anchor.id || entry.memoryId === anchor.id);
-    const target = tile ?? (item?.year != null ? document.querySelector<HTMLElement>(`[data-anchor="y-${item.year}"]`) : null);
+    returning.current = { id: item?.id ?? anchor.id, year: item?.year ?? null, done };
+    setDrawnNow(new Set([item?.id ?? anchor.id]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useLayoutEffect(() => {
+    const back = returning.current;
+    if (!back || !drawnNow.has(back.id)) return;
+    returning.current = null;
+    const tile = document.querySelector<HTMLElement>(`[data-tid="${CSS.escape(back.id)}"]`);
+    const target = tile ?? (back.year !== null ? document.querySelector<HTMLElement>(`[data-anchor="y-${back.year}"]`) : null);
     // In the middle of the screen; again just after, as the router may still set the scroll itself.
     const centre = () => {
       if (!target) return;
@@ -358,21 +389,26 @@ export function TimeCanvas({
     requestAnimationFrame(centre);
     window.setTimeout(centre, 120);
     const media = tile ? (tile.querySelector<HTMLElement>("[data-media]") ?? tile) : null;
-    if (media && done) {
+    if (media && back.done) {
       media.style.viewTransitionName = "open-media";
       window.setTimeout(() => (media.style.viewTransitionName = ""), 900);
     }
-    done?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    back.done?.();
+  }, [drawnNow, level]);
 
   /** Move to another distance, keeping the anchor where it was, the tiles gliding there. */
   const zoomTo = useCallback((next: number, anchor: Anchor | null) => {
     if (busy.current || next < 0 || next > 3 || next === levelRef.current) return;
     const target = next as TimeLevel;
     const keep = anchor ?? anchorAt(window.innerWidth / 2, window.innerHeight / 2);
+    // What is on screen now is drawn at once at the new distance (the rest as it comes near).
+    const near = visibleIds();
+    if (keep?.key.startsWith("t-")) near.add(keep.key.slice(2));
     const apply = () => {
-      flushSync(() => setLevel(target));
+      flushSync(() => {
+        setDrawnNow(near);
+        setLevel(target);
+      });
       levelRef.current = target;
       document.cookie = `${ZOOM_COOKIE}=${target}; path=/; max-age=31536000; samesite=lax`;
       if (!keep) return;
@@ -385,7 +421,7 @@ export function TimeCanvas({
       return;
     }
     busy.current = true;
-    flushSync(() => setNamed(visibleIds()));
+    flushSync(() => setNamed(new Set(near)));
     doc
       .startViewTransition(apply)
       .finished.catch(() => {})
@@ -733,6 +769,7 @@ export function TimeCanvas({
   return (
     <PersonName.Provider value={name}>
     <Faces.Provider value={faces}>
+    <Drawn.Provider value={drawn}>
     <section ref={canvasRef} aria-label={t.nav.timeline} className="relative mt-14" style={{ touchAction: "pan-y" }}>
       <div className="px-4 pb-44 pe-12 md:px-0 md:pe-16">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
@@ -776,9 +813,7 @@ export function TimeCanvas({
                   {t.time.undated}
                 </h3>
                 <div className={`grid ${GRID[level]}`}>
-                  {row.items.map((item) => (
-                    <Tile key={item.id} item={item} level={level} named={named.has(item.id)} lang={lang} onOpen={openItem} />
-                  ))}
+                  <Cells items={row.items} level={level} render={(item) => <Tile key={item.id} item={item} level={level} named={named.has(item.id)} lang={lang} onOpen={openItem} />} />
                 </div>
               </section>
             ) : (
@@ -938,6 +973,7 @@ export function TimeCanvas({
         />
       )}
     </section>
+    </Drawn.Provider>
     </Faces.Provider>
     </PersonName.Provider>
   );
@@ -1000,7 +1036,9 @@ function YearRow({
           <span className="block text-[12px] font-semibold">{row.year}</span>
           {age !== null && <span className="mt-0.5 block text-[10px] text-faint">{age}</span>}
         </button>
-        <div className={`grid min-w-0 flex-1 ${GRID[0]}`}>{row.items.map((item) => tile(item))}</div>
+        <div className={`grid min-w-0 flex-1 ${GRID[0]}`}>
+          <Cells items={row.items} level={level} render={(item) => tile(item)} />
+        </div>
       </div>
     );
   }
@@ -1023,21 +1061,23 @@ function YearRow({
         <span className="text-sm font-medium text-soft">{[age !== null ? t.timeline.age(age) : "", t.count.memories(row.items.length)].filter(Boolean).join(" · ")}</span>
       </button>
       {level === 1 ? (
-        <div className={`grid ${GRID[1]}`}>{row.items.map((item) => tile(item))}</div>
+        <div className={`grid ${GRID[1]}`}>
+          <Cells items={row.items} level={level} render={(item) => tile(item)} />
+        </div>
       ) : level === 2 ? (
         segments.map((segment, index) =>
           segment.kind === "event" ? (
-            event(segment, index, segment.items.map((item) => tile(item)))
+            event(segment, index, <Cells items={segment.items} level={level} render={(item) => tile(item)} />)
           ) : (
             <div key={`p${index}`} className={`grid ${GRID[2]} ${index > 0 ? "mt-3" : ""}`}>
-              {segment.items.map((item) => tile(item, chips.get(item.id)))}
+              <Cells items={segment.items} level={level} render={(item) => tile(item, chips.get(item.id))} />
             </div>
           ),
         )
       ) : (
         segments.map((segment, index) =>
           segment.kind === "event" ? (
-            event(segment, index, segment.items.map((item) => tile(item)))
+            event(segment, index, <Cells items={segment.items} level={level} render={(item) => tile(item)} />)
           ) : (
             byMonth(segment.items).map(({ month, items }) => (
               <div
@@ -1047,7 +1087,9 @@ function YearRow({
                 className="mt-5 first-of-type:mt-2"
               >
                 <h3 className="mb-2 text-sm font-semibold text-soft">{month !== null ? monthName(month, lang) : t.timeline.sometimeInYear(row.year)}</h3>
-                <div className={`grid ${GRID[3]}`}>{items.map((item) => tile(item))}</div>
+                <div className={`grid ${GRID[3]}`}>
+                  <Cells items={items} level={level} render={(item) => tile(item)} />
+                </div>
               </div>
             ))
           ),
@@ -1055,6 +1097,81 @@ function YearRow({
       )}
     </section>
   );
+}
+
+/** A grid's memories, in groups drawn as they come near the screen (see Drawn). */
+function Cells({ items, level, render }: { items: TimeItem[]; level: TimeLevel; render: (item: TimeItem) => React.ReactNode }) {
+  const size = CHUNK[level];
+  const chunks: TimeItem[][] = [];
+  for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
+  return chunks.map((chunk) => <Chunk key={chunk[0].id} items={chunk} level={level} render={render} />);
+}
+
+function Chunk({ items, level, render }: { items: TimeItem[]; level: TimeLevel; render: (item: TimeItem) => React.ReactNode }) {
+  const drawn = useContext(Drawn);
+  const [seen, setSeen] = useState(false);
+  const shown = seen || drawn.first.has(items[0].id) || items.some((item) => drawn.now.has(item.id));
+  const ref = useRef<HTMLDivElement>(null);
+  // Its height while still empty, when it is drawn above the screen (to keep the screen still).
+  const was = useRef<number | null>(null);
+  const extent = () => {
+    const first = ref.current?.firstElementChild;
+    const last = ref.current?.lastElementChild;
+    if (!first || !last) return null;
+    const top = first.getBoundingClientRect().top;
+    return { top, height: last.getBoundingClientRect().bottom - top };
+  };
+  useEffect(() => {
+    const cells = ref.current?.children;
+    if (shown || !cells?.length) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        io.disconnect();
+        const box = extent();
+        was.current = box && box.top < 0 ? box.height : null;
+        setSeen(true);
+      },
+      { rootMargin: "200% 0px" },
+    );
+    for (const cell of cells) io.observe(cell);
+    return () => io.disconnect();
+  }, [shown]);
+  useLayoutEffect(() => {
+    const before = was.current;
+    was.current = null;
+    if (before === null || !shown || keepsPlace()) return;
+    const box = extent();
+    if (box && box.height !== before) window.scrollBy(0, box.height - before);
+  }, [shown]);
+  return (
+    <div ref={ref} className="contents">
+      {items.map((item) => (shown ? render(item) : <Ghost key={item.id} item={item} level={level} />))}
+    </div>
+  );
+}
+
+/** The space a memory takes before it is drawn: its size at this distance (near enough), nothing in it. */
+function Ghost({ item, level }: { item: TimeItem; level: TimeLevel }) {
+  if (level < 3) return <div aria-hidden="true" className={`${ROUND[level]} aspect-square bg-line/25`} />;
+  const lines = (text: string, max: number, perLine = 40) => Math.min(max, Math.ceil(text.length / perLine));
+  if (item.kind === "photo" || item.kind === "video") {
+    const words = [item.title, item.text].filter(Boolean).join(" · ");
+    return (
+      <div aria-hidden="true">
+        <div style={{ aspectRatio: String(item.ratio) }} className="rounded-[var(--radius)] bg-line/25" />
+        {words && <div style={{ height: 10 + lines(words, 3) * 20 }} />}
+        <div className="h-[22px]" />
+      </div>
+    );
+  }
+  const height =
+    item.kind === "story"
+      ? 40 + 32 + (item.title ? 34 : 0) + lines(item.text, 8) * 22 + 22
+      : item.kind === "chat"
+        ? 130 + Math.min(6, item.thread?.length ?? 0) * 48
+        : 110 + (item.text ? 16 + lines(item.text, 4) * 20 : 0);
+  return <div aria-hidden="true" style={{ height }} className="rounded-[var(--radius)] bg-line/25" />;
 }
 
 function byMonth(list: TimeItem[]): { month: number | null; items: TimeItem[] }[] {
@@ -1364,7 +1481,7 @@ function Tile({
             <span dir="auto">{item.title}</span>
           </button>
         )}
-        <ChatThread lang={lang} thread={item.thread} limit={6} size="sm" faces={chatFaces} />
+        <ChatThread lang={lang} thread={item.thread} limit={6} total={item.threadTotal} size="sm" faces={chatFaces} />
         {item.chat && <p className="mt-3 text-xs text-soft"><bdi>{chatLine({ ...item.chat, speaker: null }, t.voiceReview.sentBy)}</bdi></p>}
         <button type="button" onClick={open} aria-label={t.time.open} className="block w-full text-start">
           {meta}

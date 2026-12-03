@@ -5,7 +5,9 @@ import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type 
 /**
  * A photo, and when it was a Live Photo, its few moving seconds (lib/import/live-pairs.ts): as on
  * an iPhone, pressing and holding the photo plays them in its place, with sound, and letting go
- * stops them; tapping LIVE plays them once. Without a clip it is just the photo.
+ * stops them; tapping LIVE (▶) plays them once. `playOnce`: they also play once by themselves,
+ * silently, when the photo appears, as a phone's gallery does, so everyone sees it moves (not
+ * when the reader asked for less motion, or to save data). Without a clip it is just the photo.
  *
  * The clip is fetched whole on the first play (a few megabytes): Safari plays a file fetched that
  * way even though app/media sends it in one piece. The photo is the video's poster, so nothing
@@ -25,6 +27,7 @@ export function LivePhoto({
   openClassName = "block",
   label,
   badgeClassName = "start-3 top-3",
+  playOnce = false,
 }: {
   src: string;
   clip: string | null;
@@ -45,6 +48,8 @@ export function LivePhoto({
   label: string;
   /** Where LIVE sits in the nearest positioned box around the photo. */
   badgeClassName?: string;
+  /** Play the clip once, silently, when the photo appears (Up close). */
+  playOnce?: boolean;
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const image = useRef<HTMLImageElement>(null);
@@ -67,7 +72,17 @@ export function LivePhoto({
     [],
   );
 
-  async function play() {
+  // Once, silently, a moment after the photo appears (see above).
+  useEffect(() => {
+    if (!playOnce || !clip) return;
+    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+    if (saveData || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = window.setTimeout(() => void play(true), 500);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playOnce, clip]);
+
+  async function play(quiet = false) {
     const element = video.current;
     if (!clip || !element || failed.current) return;
     if (!url.current) {
@@ -89,7 +104,7 @@ export function LivePhoto({
     if (rect && rect.width > 0) setBox({ width: rect.width, height: rect.height });
     setPlaying(true);
     try {
-      element.muted = false;
+      element.muted = quiet;
       await element.play();
     } catch {
       // Sound may be refused without a tap; then silently, and if not even that, the photo stays.
@@ -237,6 +252,14 @@ export function LivePhoto({
               <circle cx="12" cy="12" r="9.5" strokeDasharray="1.6 2.2" />
             </svg>
             LIVE
+            {/* It can be tapped: ▶ plays, ■ stops. */}
+            {playing ? (
+              <span aria-hidden="true" className="ms-0.5 inline-block h-[7px] w-[7px] rounded-[1px] bg-current" />
+            ) : (
+              <svg width="8" height="9" viewBox="0 0 8 9" aria-hidden="true" className="ms-0.5 rtl:-scale-x-100">
+                <path d="M0 0.5v8l7.5-4Z" fill="currentColor" />
+              </svg>
+            )}
           </button>
         </>
       )}

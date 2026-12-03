@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageIn, dateValue, formatDate, lifeSpan, parseDate } from "@/lib/dates";
+import { ageIn, dateValue, formatDate, formatDayRange, lifeSpan, parseDate } from "@/lib/dates";
 
 const today = new Date("2026-11-30T12:00:00Z");
 
@@ -40,5 +40,14 @@ describe("life", () => {
     expect(ageIn(1990, "1961")).toBe(29);
     expect(ageIn(1950, "1961")).toBeNull();
     expect(lifeSpan(null, null)).toBeNull();
+  });
+});
+
+describe("a range of days", () => {
+  it("has plain spaces only, the same on the server and in the browser", () => {
+    for (const lang of ["de", "en", "he"] as const) {
+      const text = formatDayRange("2024-01-23", "2024-02-13", lang);
+      expect(text).not.toMatch(/[   ]/);
+    }
   });
 });

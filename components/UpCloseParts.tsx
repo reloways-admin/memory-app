@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { VIDEO_BAR } from "./UpClose";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import type { ThreadItem } from "@/lib/thread";
@@ -139,5 +140,49 @@ export function ChatMoment({ lang, thread, first = 6, faces }: { lang: Lang; thr
         </button>
       )}
     </div>
+  );
+}
+
+/**
+ * A video kept here, Up close. On an iPhone the video takes every touch on it for its own player,
+ * so a sideways swipe on it never reached the page (to the next memory). A clear layer lies over
+ * it, all but its own bar at the bottom (play, the time line, full screen): a swipe on the layer
+ * moves through time, a tap plays or pauses.
+ */
+export function UpCloseVideo({ src, poster, width, height, style, className }: { src: string; poster?: string; width?: number; height?: number; style?: CSSProperties; className?: string }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [box, setBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  useEffect(() => {
+    const element = video.current;
+    if (!element) return;
+    const measure = () => setBox({ left: element.offsetLeft, top: element.offsetTop, width: element.offsetWidth, height: element.offsetHeight });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    element.addEventListener("loadedmetadata", measure);
+    return () => {
+      observer.disconnect();
+      element.removeEventListener("loadedmetadata", measure);
+    };
+  }, []);
+  const toggle = () => {
+    const element = video.current;
+    if (!element) return;
+    if (element.paused) void element.play().catch(() => {});
+    else element.pause();
+  };
+  return (
+    <>
+      <video ref={video} controls playsInline preload="metadata" poster={poster} src={src} width={width} height={height} style={style} className={className} />
+      {box && box.height > VIDEO_BAR && (
+        <div
+          data-video-layer
+          aria-hidden="true"
+          onClick={toggle}
+          className="absolute cursor-pointer"
+          style={{ left: box.left, top: box.top, width: box.width, height: box.height - VIDEO_BAR }}
+        />
+      )}
+    </>
   );
 }

@@ -41,6 +41,7 @@ export function OpenablePhoto({
   openLabel,
   downloadName,
   labels,
+  playOnce = false,
 }: {
   src: string;
   clip: string | null;
@@ -58,6 +59,8 @@ export function OpenablePhoto({
   /** The file's name when downloaded ("1979-06-14 Am Meer.jpg"). */
   downloadName: string;
   labels: ViewerLabels;
+  /** A Live Photo plays once by itself when it appears (components/LivePhoto.tsx). */
+  playOnce?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const wrapper = useRef<HTMLDivElement>(null);
@@ -81,6 +84,7 @@ export function OpenablePhoto({
         onOpen={() => setOpen(true)}
         openLabel={openLabel}
         openClassName={openClassName}
+        playOnce={playOnce}
       />
       {open && <PhotoViewer src={src} alt={alt} width={width} height={height} downloadName={downloadName} labels={labels} onClose={close} />}
     </div>
