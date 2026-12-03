@@ -156,10 +156,14 @@ export function ChatMoment({
   const [all, setAll] = useState(thread.length <= first + 1);
   const keyOf = (index: number) => `memory.message:${memoryId}-${index}`;
   const worded = memoryId ? thread.flatMap((message, index) => (message.text?.trim() ? [{ index, text: message.text }] : [])) : [];
-  // Messages not in my language, and those of them without a translation yet.
+  // Messages not in my language, and those of them without a translation yet. A short one ("Ja, safe",
+  // "Danke") has no sure language: it is asked for too, unless it is written in my language's letters
+  // (the AI gives back unchanged whatever is already in my language).
   const foreign = worded.filter((message) => {
     const guess = guessLang(message.text);
-    return guess !== null && guess !== lang;
+    if (guess) return guess !== lang;
+    const hebrew = /[\u0590-\u05FF]/.test(message.text);
+    return lang === "he" ? !hebrew : hebrew || /\p{L}/u.test(message.text);
   });
   const [texts, setTexts] = useState<Record<string, string>>(() => kept ?? {});
   const differs = (map: Record<string, string>) => worded.some((message) => (map[keyOf(message.index)]?.trim() ?? message.text.trim()) !== message.text.trim());
@@ -217,7 +221,7 @@ export function ChatMoment({
           {t.upClose.showAll(thread.length)}
         </button>
       )}
-      {(differs(texts) || (canTranslate && foreign.length > 0)) && (
+      {(differs(texts) || (canTranslate && missing.length > 0)) && (
         <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-faint">
           {showing && source && <span>{t.translate.from(t.translate.langNames[source] ?? source)}</span>}
           <button

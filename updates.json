@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.2",
+      "date": "2026-12-03",
+      "notes": {
+        "he": [
+          "תיקון: הודעות קצרות בשיחה (כמו \"Ja, safe\" או \"Danke\") מתורגמות כבר בפתיחה הראשונה, ולא רק בפעם הבאה."
+        ],
+        "de": [
+          "Behoben: Kurze Nachrichten in einem Gespräch (wie „Ja, safe“ oder „Danke“) werden schon beim ersten Öffnen übersetzt, nicht erst beim nächsten Mal."
+        ],
+        "en": [
+          "Fixed: short messages in a conversation (like \"Ja, safe\" or \"Danke\") are translated the first time it opens, not only the next time."
+        ]
+      }
+    },
+    {
       "version": "0.6.1",
       "date": "2026-12-03",
       "notes": {
