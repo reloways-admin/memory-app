@@ -2,6 +2,27 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.13",
+      "date": "2026-12-03",
+      "notes": {
+        "he": [
+          "במציאת פנים יש עכשיו „כן לכולם”: לחיצה אחת מסמנת את כל הקבוצה, ומתקנים רק את מי שלא.",
+          "אחרי 10 אישורים ביד, מנהל יכול לבקש מהאתר לסמן לבד את הפנים שדומות מאוד, ואחר כך לעבור עליהן ולהוריד טעויות.",
+          "בכל תמונה יש „פנים בתמונה”: נוגעים בפנים ואומרים מי זה, או מתקנים שם שגוי. בשלב 1 לא מוצגות יותר תמונות שכל הפנים בהן כבר מסומנות."
+        ],
+        "de": [
+          "Beim Finden von Gesichtern gibt es jetzt „Ja für alle“: ein Tippen markiert die ganze Gruppe, berichtigt wird nur, wer es nicht ist.",
+          "Nach 10 Ja von Hand kann ein Admin die Seite die sehr ähnlichen Gesichter selbst markieren lassen und sie danach prüfen.",
+          "Jedes Foto hat „Gesichter auf diesem Foto“: auf ein Gesicht tippen und sagen, wer es ist, oder einen falschen Namen berichtigen."
+        ],
+        "en": [
+          "Finding faces now has \"Yes to all\": one tap marks the whole batch, and only the wrong ones are put right.",
+          "After 10 faces said yes to by hand, an admin can let the site mark the very similar faces by itself, then check them.",
+          "Every photo has \"Faces in this photo\": tap a face to say who it is, or put a wrong name right. Step 1 no longer shows photos where every face is named."
+        ]
+      }
+    },
+    {
       "version": "0.6.12",
       "date": "2026-12-03",
       "notes": {

@@ -3,7 +3,8 @@
  * The browser of whoever looks finds the faces on each photo and turns each into a pattern of 128
  * numbers (lib/face-browser.ts). Only the patterns and where the faces are come here; the photos
  * never go anywhere else. A member says who a face is; faces whose pattern is near the faces already
- * named for someone are suggested for them, the nearest first, and nothing is named without a yes.
+ * named for someone are suggested for them, the nearest first, and nothing is named without a yes,
+ * except what an admin asks the site to mark by itself (sureFaces), which stays open to checking.
  */
 
 /** How many numbers a face pattern has. */
@@ -17,6 +18,15 @@ export const SAME_FACE = 0.55;
 
 /** How many faces must be named for someone before suggestions are made for them. */
 export const FACES_TO_LEARN = 3;
+
+/**
+ * Marking without asking (an admin presses it, app/face-actions.ts): a face is sure enough only when
+ * at least SURE_VOTES of the faces named for them by hand are nearer than SURE_FACE, much stricter
+ * than a suggestion, and only once AUTO_AFTER faces were named for them by hand.
+ */
+export const SURE_FACE = 0.45;
+export const SURE_VOTES = 3;
+export const AUTO_AFTER = 10;
 
 /** Where a face is on a photo, as parts of its width and height (0 to 1). */
 export type FaceBox = { x: number; y: number; w: number; h: number };
@@ -58,6 +68,32 @@ export function nearestFaces<T extends { pattern: number[] }>(named: number[][],
     .filter((face) => face.distance <= within)
     .sort((a, b) => a.distance - b.distance)
     .slice(0, limit);
+}
+
+/**
+ * The faces sure enough to be named for someone without asking: near (SURE_FACE) at least SURE_VOTES
+ * of the faces named for them by hand (`own`), and nearer to theirs than to any face named for
+ * someone else (`others`). At most one face a photo (the nearest), and none on a photo where a face is
+ * theirs already (`theirPhotos`). The nearest first.
+ */
+export function sureFaces<T extends { memoryId: string; pattern: number[] }>(own: number[][], others: number[][], open: T[], theirPhotos: Set<string>): (T & { distance: number })[] {
+  if (own.length < AUTO_AFTER) return [];
+  const best = new Map<string, T & { distance: number }>();
+  for (const face of open) {
+    if (theirPhotos.has(face.memoryId)) continue;
+    let near = 0;
+    let nearest = Infinity;
+    for (const pattern of own) {
+      const d = distance(pattern, face.pattern);
+      if (d <= SURE_FACE) near += 1;
+      if (d < nearest) nearest = d;
+    }
+    if (near < SURE_VOTES) continue;
+    if (others.some((pattern) => distance(pattern, face.pattern) <= nearest)) continue;
+    const had = best.get(face.memoryId);
+    if (!had || nearest < had.distance) best.set(face.memoryId, { ...face, distance: nearest });
+  }
+  return [...best.values()].sort((a, b) => a.distance - b.distance);
 }
 
 /**

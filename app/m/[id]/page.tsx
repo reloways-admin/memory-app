@@ -1,5 +1,5 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { members, memories } from "@/lib/db/schema";
+import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
+import { faces as foundFaces, members, memories } from "@/lib/db/schema";
 import Link from "next/link";
 import { OpenablePhoto } from "@/components/PhotoViewer";
 import { downloadName } from "@/lib/download-name";
@@ -79,6 +79,8 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
   // who sees nothing else gets no links out of it (people, places, chats).
   const inCalm = seesCalm(calm.ready, calm.access, (await cookies()).get(VIEW_COOKIE)?.value);
   const closed = onlyCalm(calm.ready, calm.access);
+  // The faces found on the photo (lib/faces.ts): who they are can be said or put right on their own page.
+  const faceCount = settings.facesOn && !closed && card.fullPath ? Number((await db.select({ n: count() }).from(foundFaces).where(eq(foundFaces.memoryId, card.id)))[0]?.n ?? 0) : 0;
   const [around, notes, hearts, inMoments] = await Promise.all([
     aroundMemory(db, id, 4, inCalm ? selectionWhere(viewer) : undefined),
     // Someone who sees only the selection: no one else's personal comments (lib/calm.ts).
@@ -378,10 +380,10 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
             </dd>
           </div>
         )}
-        {card.people.length > 0 && (
+        {(card.people.length > 0 || faceCount > 0) && (
           <div>
             <dt className="mb-1.5 text-xs text-faint">{t.memory.people}</dt>
-            <dd className="flex flex-wrap gap-1.5">
+            <dd className="flex flex-wrap items-center gap-1.5">
               {card.people.map((person) =>
                 closed ? (
                   <span key={person.id} className="rounded-full border border-line bg-card px-3 py-1">
@@ -392,6 +394,11 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
                     {person.name}
                   </Link>
                 ),
+              )}
+              {faceCount > 0 && (
+                <Link href={`/m/${card.id}/faces`} className="px-1.5 py-1 text-sm text-soft underline decoration-line underline-offset-2 hover:text-ink">
+                  {t.faces.fixLink}
+                </Link>
               )}
             </dd>
           </div>

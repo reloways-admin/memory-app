@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { answerFaces, faceSuggestions, nameFace, photosToScan, photosWithFaces, saveScans, scanProgress, setFaceOptOut, unnameFace, type FacePhoto, type FaceSuggestion } from "@/app/face-actions";
+import { answerFaces, autoFaces, autoNamed, autoNameFaces, checkAuto, faceSuggestions, nameFace, photosToScan, photosWithFaces, saveScans, scanProgress, setFaceOptOut, unnameFace, type FacePhoto, type FaceSuggestion } from "@/app/face-actions";
 import type { Lang } from "@/lib/dates";
 import { FACES_TO_LEARN, faceCrop } from "@/lib/faces";
 import { MESSAGES } from "@/lib/i18n/messages";
@@ -92,7 +92,7 @@ export function FaceFinder({
     <>
       {step === "scan" && <Scan lang={lang} progress={progress} onProgress={setProgress} />}
       {step === "pick" && <Pick lang={lang} personId={personId} name={name} named={named} onNamed={setNamed} />}
-      {step === "ask" && <Ask lang={lang} personId={personId} name={name} named={named} onNamed={setNamed} />}
+      {step === "ask" && <Ask lang={lang} personId={personId} name={name} named={named} onNamed={setNamed} admin={admin} />}
       <p className="mt-8 text-xs text-faint">{f.privacy}</p>
       {optOut}
     </>
@@ -290,9 +290,17 @@ function Pick({ lang, personId, name, named, onNamed }: { lang: Lang; personId: 
   );
 }
 
-/** Step 2: yes or no to the faces that may be theirs, a batch at a time. */
-function Ask({ lang, personId, name, named, onNamed }: { lang: Lang; personId: string; name: string; named: number; onNamed: (n: number) => void }) {
+type AutoState = Awaited<ReturnType<typeof autoFaces>>;
+
+/**
+ * Step 2: yes or no to the faces that may be theirs, a batch at a time. For an admin, once enough
+ * faces were said yes to by hand, the site can mark the ones it is sure of at once (lib/faces.ts:
+ * sureFaces), and what it marked is gone through after (AutoCheck).
+ */
+function Ask({ lang, personId, name, named, onNamed, admin }: { lang: Lang; personId: string; name: string; named: number; onNamed: (n: number) => void; admin: boolean }) {
   const f = MESSAGES[lang].faces;
+  const [mode, setMode] = useState<"ask" | "check">("ask");
+  const [auto, setAuto] = useState<AutoState | null>(null);
   const [items, setItems] = useState<FaceSuggestion[] | null>(null);
   const [answers, setAnswers] = useState<Record<string, "yes" | "no">>({});
   const [note, setNote] = useState<string | null>(null);
@@ -308,14 +316,32 @@ function Ask({ lang, personId, name, named, onNamed }: { lang: Lang; personId: s
         setAnswers({});
       }
     });
+    if (admin) void autoFaces(personId).then((result) => live && setAuto(result));
     return () => {
       live = false;
     };
-  }, [personId, round]);
+  }, [personId, round, admin]);
 
   const yes = Object.entries(answers).filter(([, answer]) => answer === "yes").map(([id]) => id);
   const no = Object.entries(answers).filter(([, answer]) => answer === "no").map(([id]) => id);
   const set = (id: string, answer: "yes" | "no") => setAnswers((now) => (now[id] === answer ? Object.fromEntries(Object.entries(now).filter(([key]) => key !== id)) : { ...now, [id]: answer }));
+  // "Yes to all": every face of this batch that isn't already a no. Then a glance, the wrong ones set to no, and save.
+  const allYes = () => setAnswers((now) => Object.fromEntries((items ?? []).map((item) => [item.faceId, now[item.faceId] === "no" ? "no" : "yes"])));
+  const allAnswered = !!items?.length && items.every((item) => answers[item.faceId]);
+
+  if (mode === "check")
+    return (
+      <AutoCheck
+        lang={lang}
+        personId={personId}
+        name={name}
+        onNamed={onNamed}
+        onBack={() => {
+          setMode("ask");
+          setRound(round + 1);
+        }}
+      />
+    );
 
   return (
     <section className="mt-6">
@@ -325,6 +351,44 @@ function Ask({ lang, personId, name, named, onNamed }: { lang: Lang; personId: s
         <p role="status" className="mt-4 rounded-[14px] bg-glow-soft px-4 py-3 text-sm font-medium">
           {note}
         </p>
+      )}
+      {admin && auto?.ok && (auto.hand < auto.need || auto.sure > 0 || auto.unchecked > 0) && (
+        <div className="mt-4 rounded-[18px] bg-card p-4 ring-1 ring-line">
+          {auto.hand < auto.need ? (
+            <p className="text-sm text-soft">{f.autoWait(auto.hand, auto.need)}</p>
+          ) : auto.sure > 0 ? (
+            <>
+              <p className="font-medium">{f.autoTitle(auto.sure, name)}</p>
+              <p className="mt-1 max-w-prose text-sm text-soft">{f.autoHelp}</p>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() =>
+                  start(async () => {
+                    const result = await autoNameFaces(personId);
+                    if (result.ok) {
+                      onNamed(result.named);
+                      setNote(f.autoDone(result.marked));
+                      setRound(round + 1);
+                    }
+                  })
+                }
+                className="btn-primary mt-3 rounded-full px-5 py-2.5 text-sm font-medium disabled:opacity-50"
+              >
+                {f.autoMark(auto.sure)}
+              </button>
+            </>
+          ) : null}
+          {auto.unchecked > 0 && (
+            <button
+              type="button"
+              onClick={() => setMode("check")}
+              className={`${auto.hand < auto.need || auto.sure > 0 ? "mt-3 " : ""}rounded-full bg-card px-5 py-2.5 text-sm font-medium ring-1 ring-line hover:ring-ink/30`}
+            >
+              {f.checkOpen(auto.unchecked)}
+            </button>
+          )}
+        </div>
       )}
       {items === null ? (
         <p className="mt-6 text-soft">{f.getReady}</p>
@@ -374,6 +438,15 @@ function Ask({ lang, personId, name, named, onNamed }: { lang: Lang; personId: s
           </div>
           <div className="sticky bottom-24 z-10 mt-5 flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-card/95 p-3 shadow-[var(--shadow)] ring-1 ring-line backdrop-blur md:bottom-4">
             <span className="max-w-md text-xs text-soft">{f.openNote}</span>
+            <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={pending || allAnswered}
+              onClick={allYes}
+              className="flex items-center gap-1.5 rounded-full bg-card px-5 py-3 font-medium ring-1 ring-line hover:ring-ink/30 disabled:opacity-50"
+            >
+              <CheckIcon size={16} /> {f.allYes}
+            </button>
             <button
               type="button"
               disabled={pending || (yes.length === 0 && no.length === 0)}
@@ -391,10 +464,111 @@ function Ask({ lang, personId, name, named, onNamed }: { lang: Lang; personId: s
             >
               {f.save(name, yes.length)}
             </button>
+            </div>
           </div>
         </>
       )}
       {!note && named > 0 && <p className="mt-4 text-sm text-soft">{f.saved(name, named)}</p>}
+    </section>
+  );
+}
+
+/**
+ * Going through what the site marked by itself (admins): every face shown stays theirs unless it is
+ * set to "no"; saving takes those back and keeps the rest as checked, then the next ones come.
+ */
+function AutoCheck({ lang, personId, name, onNamed, onBack }: { lang: Lang; personId: string; name: string; onNamed: (n: number) => void; onBack: () => void }) {
+  const f = MESSAGES[lang].faces;
+  const [items, setItems] = useState<FaceSuggestion[] | null>(null);
+  const [left, setLeft] = useState(0);
+  const [wrong, setWrong] = useState<string[]>([]);
+  const [round, setRound] = useState(0);
+  const [pending, start] = useTransition();
+  const day = (iso: string | null) => (iso ? new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`)) : "");
+
+  useEffect(() => {
+    let live = true;
+    void autoNamed(personId, 48).then((result) => {
+      if (live) {
+        setItems(result.items);
+        setLeft(result.left);
+        setWrong([]);
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [personId, round]);
+
+  const flip = (id: string) => setWrong((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id]));
+
+  return (
+    <section className="mt-6">
+      <button type="button" onClick={onBack} className="text-sm font-medium text-soft underline underline-offset-2 hover:text-ink">
+        {f.checkBack}
+      </button>
+      <h2 className="mt-3 text-2xl font-semibold">{f.checkTitle}</h2>
+      {items === null ? (
+        <p className="mt-6 text-soft">{f.getReady}</p>
+      ) : items.length === 0 ? (
+        <Note>
+          <p>{f.checkDone}</p>
+        </Note>
+      ) : (
+        <>
+          <p className="mt-1 text-soft">
+            {f.checkHelp(name)} · {f.of(items.length, left)}
+          </p>
+          <div className="mt-5 grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6">
+            {items.map((item) => {
+              const crop = faceCrop(item.box, item.width, item.height);
+              const off = wrong.includes(item.faceId);
+              return (
+                <div key={item.faceId} className={`rounded-[16px] bg-card p-1.5 ring-1 transition ${off ? "opacity-50 ring-line" : "ring-2 ring-glow"}`}>
+                  <Link href={`/m/${item.memoryId}`} target="_blank" className="block">
+                    <span
+                      role="img"
+                      aria-label={day(item.day)}
+                      className="block aspect-square w-full rounded-[12px] bg-print bg-no-repeat"
+                      style={{ backgroundImage: `url(${item.src})`, backgroundSize: `${crop.size}% auto`, backgroundPosition: `${crop.x}% ${crop.y}%` }}
+                    />
+                  </Link>
+                  <button
+                    type="button"
+                    aria-pressed={off}
+                    onClick={() => flip(item.faceId)}
+                    className={`mt-1.5 flex w-full items-center justify-center gap-1 rounded-full py-1.5 text-sm font-medium ring-1 ring-line ${off ? "bg-raised" : "bg-card"}`}
+                  >
+                    <span aria-hidden="true" className="text-base leading-none">×</span> {f.no}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          <div className="sticky bottom-24 z-10 mt-5 flex flex-wrap items-center justify-end gap-3 rounded-[20px] bg-card/95 p-3 shadow-[var(--shadow)] ring-1 ring-line backdrop-blur md:bottom-4">
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  const result = await checkAuto(
+                    personId,
+                    items.map((item) => item.faceId).filter((id) => !wrong.includes(id)),
+                    wrong,
+                  );
+                  if (result.ok) {
+                    onNamed(result.named);
+                    setRound(round + 1);
+                  }
+                })
+              }
+              className="btn-primary rounded-full px-6 py-3 font-medium disabled:opacity-50"
+            >
+              {f.checkSave(wrong.length)}
+            </button>
+          </div>
+        </>
+      )}
     </section>
   );
 }

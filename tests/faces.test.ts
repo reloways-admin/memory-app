@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { distance, faceCrop, nearestFaces, PATTERN_LENGTH, SAME_FACE, validBox, validPattern } from "@/lib/faces";
+import { AUTO_AFTER, distance, faceCrop, nearestFaces, PATTERN_LENGTH, SAME_FACE, SURE_FACE, SURE_VOTES, sureFaces, validBox, validPattern } from "@/lib/faces";
 
 const pattern = (value: number, at = -1, other = value) => Array.from({ length: PATTERN_LENGTH }, (_, i) => (i === at ? other : value));
 
@@ -60,5 +60,33 @@ describe("showing just the face", () => {
     const big = faceCrop({ x: 0.1, y: 0.1, w: 0.8, h: 0.8 }, 800, 600);
     expect(big.size).toBeCloseTo(100 * (800 / 600));
     expect(big.y).toBe(50);
+  });
+});
+
+describe("marking the sure faces without asking", () => {
+  // Ten faces named by hand, each a little apart (index i moved by 0.1).
+  const own = Array.from({ length: AUTO_AFTER }, (_, i) => pattern(0, i, 0.1));
+  const open = [
+    { id: "sure", memoryId: "m1", pattern: pattern(0, 20, 0.2) },
+    { id: "loose", memoryId: "m2", pattern: pattern(0, 20, SURE_FACE + 0.05) },
+    { id: "twin-near", memoryId: "m3", pattern: pattern(0, 21, 0.15) },
+    { id: "twin-far", memoryId: "m3", pattern: pattern(0, 21, 0.3) },
+    { id: "theirs-already", memoryId: "m4", pattern: pattern(0, 22, 0.1) },
+    { id: "someone-else", memoryId: "m5", pattern: pattern(0, 23, 0.3) },
+  ];
+  const others = [pattern(0, 23, 0.32)];
+
+  it("marks only faces near several of theirs, one a photo, none where they are already, none nearer someone else", () => {
+    expect(sureFaces(own, others, open, new Set(["m4"])).map((face) => face.id)).toEqual(["twin-near", "sure"]);
+  });
+
+  it("marks nothing before enough faces were named by hand", () => {
+    expect(sureFaces(own.slice(0, AUTO_AFTER - 1), [], open, new Set())).toEqual([]);
+  });
+
+  it("needs several of theirs near, not one", () => {
+    const one = [pattern(0.5), ...Array.from({ length: AUTO_AFTER - 1 }, () => pattern(-0.5))];
+    expect(sureFaces(one, [], [{ id: "x", memoryId: "m", pattern: pattern(0.5) }], new Set())).toEqual([]);
+    expect(SURE_VOTES).toBeGreaterThan(1);
   });
 });

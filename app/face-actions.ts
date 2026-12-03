@@ -1,12 +1,14 @@
 "use server";
 
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, notInArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { isAdmin, requireAdmin, requireMember } from "@/lib/auth";
 import { getDb, type Db } from "@/lib/db/client";
 import { faceScans, faces, facesNot, members, memories, memoryPeople, people, settings } from "@/lib/db/schema";
-import { FACES_TO_LEARN, nearestFaces, validBox, validPattern, type FaceBox } from "@/lib/faces";
+import { AUTO_AFTER, FACES_TO_LEARN, nearestFaces, sureFaces, validBox, validPattern, type FaceBox } from "@/lib/faces";
+import { calmState } from "@/lib/calm-access";
+import { onlyCalm } from "@/lib/calm";
 import { newId } from "@/lib/ids";
 import { getSettings, SHOWN } from "@/lib/memories";
 import { mediaUrl } from "@/lib/page";
@@ -15,7 +17,9 @@ import { mediaUrl } from "@/lib/page";
  * Finding people in the photos by their faces (lib/faces.ts, components/faces/FaceFinder.tsx).
  * Members only, and only while an admin has faces turned on. The browser sends where the faces
  * are and their patterns; a member's yes names a face and puts that person in the photo's
- * "Who's in it", a no is remembered so that face isn't suggested for them again.
+ * "Who's in it", a no is remembered so that face isn't suggested for them again. An admin may let the
+ * site mark the faces it is sure of (lib/faces.ts: sureFaces); those wait to be checked, and any face
+ * on a photo can be put right (fixFace).
  */
 
 const ID = /^[a-z0-9]{8,20}$/;
@@ -108,6 +112,8 @@ export async function photosWithFaces(personId: unknown, page: unknown = 0): Pro
     .leftJoin(memoryPeople, and(eq(memoryPeople.memoryId, faces.memoryId), eq(memoryPeople.personId, parsed.data.personId)))
     .where(notInArray(faces.memoryId, theirs))
     .groupBy(faces.memoryId)
+    // Only photos with a face nobody's named yet: one where every face is someone else's has nothing to tap.
+    .having(sql`sum(case when ${faces.personId} is null then 1 else 0 end) > 0`)
     .orderBy(desc(sql`max(case when ${memoryPeople.personId} is not null then 1 else 0 end)`), asc(count()), asc(faces.memoryId))
     .limit(8)
     .offset(parsed.data.page * 8);
@@ -141,21 +147,49 @@ export async function nameFace(faceId: unknown, personId: unknown): Promise<{ ok
   if (!(await facesAllowed(db)) || !(await findable(db, parsed.data.personId))) return { ok: false, named: 0 };
   const face = (await db.select({ memoryId: faces.memoryId }).from(faces).where(eq(faces.id, parsed.data.faceId)).limit(1))[0];
   if (!face) return { ok: false, named: 0 };
-  await db.update(faces).set({ personId: parsed.data.personId, namedBy: viewer.id }).where(eq(faces.id, parsed.data.faceId));
-  await db.delete(facesNot).where(and(eq(facesNot.faceId, parsed.data.faceId), eq(facesNot.personId, parsed.data.personId)));
-  await db.insert(memoryPeople).values({ memoryId: face.memoryId, personId: parsed.data.personId }).onConflictDoNothing();
+  await nameIt(db, { id: parsed.data.faceId, memoryId: face.memoryId }, parsed.data.personId, viewer.id);
   revalidatePath(`/people/${parsed.data.personId}`);
   return { ok: true, named: await named(db, parsed.data.personId) };
 }
 
-/** Takes a name back from a face (a wrong tap); "Who's in it" is left as it is. */
+/**
+ * Takes a name back from a face (a wrong tap). The person leaves the photo's "Who's in it" too when
+ * this face put them there and no other face there is theirs.
+ */
 export async function unnameFace(faceId: unknown): Promise<{ ok: boolean }> {
   await requireMember();
   const parsed = z.string().regex(ID).safeParse(faceId);
   if (!parsed.success) return { ok: false };
   const db = await getDb();
-  await db.update(faces).set({ personId: null, namedBy: null }).where(eq(faces.id, parsed.data));
+  const face = (await db.select({ id: faces.id, memoryId: faces.memoryId, personId: faces.personId, addedWho: faces.addedWho }).from(faces).where(eq(faces.id, parsed.data)).limit(1))[0];
+  if (face?.personId) await takeBack(db, face, face.personId, false);
   return { ok: true };
+}
+
+/** Names a face for someone, and puts them in the photo's "Who's in it" (noting whether it did). */
+async function nameIt(db: Db, face: { id: string; memoryId: string }, personId: string, by: string, auto = false): Promise<void> {
+  const added = await db.insert(memoryPeople).values({ memoryId: face.memoryId, personId }).onConflictDoNothing().returning({ id: memoryPeople.memoryId });
+  await db.update(faces).set({ personId, namedBy: by, auto, addedWho: added.length > 0 }).where(eq(faces.id, face.id));
+  await db.delete(facesNot).where(and(eq(facesNot.faceId, face.id), eq(facesNot.personId, personId)));
+}
+
+/**
+ * A face is not someone after all: its name is taken back (and, with `remember`, it isn't suggested
+ * for them again). They leave the photo's "Who's in it" unless they were there before this face was
+ * named (addedWho false) or another face there is theirs.
+ */
+async function takeBack(db: Db, face: { id: string; memoryId: string; addedWho: boolean | null }, personId: string, remember: boolean): Promise<void> {
+  await db.update(faces).set({ personId: null, namedBy: null, auto: false, addedWho: null }).where(and(eq(faces.id, face.id), eq(faces.personId, personId)));
+  if (remember) await db.insert(facesNot).values({ faceId: face.id, personId }).onConflictDoNothing();
+  if (face.addedWho === false) return;
+  const still = await db.select({ id: faces.id }).from(faces).where(and(eq(faces.memoryId, face.memoryId), eq(faces.personId, personId))).limit(1);
+  if (!still.length) await db.delete(memoryPeople).where(and(eq(memoryPeople.memoryId, face.memoryId), eq(memoryPeople.personId, personId)));
+}
+
+/** The faces named for someone by hand (or checked after the site named them): what the site compares with. */
+async function byHand(db: Db, personId: string, limit: number): Promise<number[][]> {
+  const rows = await db.select({ pattern: faces.pattern }).from(faces).where(and(eq(faces.personId, personId), eq(faces.auto, false))).orderBy(desc(faces.createdAt)).limit(limit);
+  return rows.map((row) => row.pattern);
 }
 
 export type FaceSuggestion = { faceId: string; memoryId: string; src: string; width: number; height: number; box: FaceBox; day: string | null };
@@ -167,16 +201,13 @@ export async function faceSuggestions(personId: unknown, limit: unknown = 24): P
   if (!parsed.success) return { ok: false, named: 0, items: [] };
   const db = await getDb();
   if (!(await facesAllowed(db)) || !(await findable(db, parsed.data.personId))) return { ok: false, named: 0, items: [] };
-  const theirs = await db.select({ pattern: faces.pattern }).from(faces).where(eq(faces.personId, parsed.data.personId)).orderBy(desc(faces.createdAt)).limit(80);
-  if (theirs.length < FACES_TO_LEARN) return { ok: true, named: theirs.length, items: [] };
+  // Only the faces named by hand: what the site marked by itself waits to be checked first.
+  const theirs = await byHand(db, parsed.data.personId, 80);
+  if (theirs.length < FACES_TO_LEARN) return { ok: true, named: await named(db, parsed.data.personId), items: [] };
   const notThem = db.select({ id: facesNot.faceId }).from(facesNot).where(eq(facesNot.personId, parsed.data.personId));
   const open = await db.select({ id: faces.id, memoryId: faces.memoryId, box: faces.box, pattern: faces.pattern }).from(faces).where(and(isNull(faces.personId), notInArray(faces.id, notThem)));
-  const near = nearestFaces(
-    theirs.map((row) => row.pattern),
-    open,
-    parsed.data.limit,
-  );
-  if (!near.length) return { ok: true, named: theirs.length, items: [] };
+  const near = nearestFaces(theirs, open, parsed.data.limit);
+  if (!near.length) return { ok: true, named: await named(db, parsed.data.personId), items: [] };
   const photos = await db
     .select({ id: memories.id, full: memories.fullPath, width: memories.width, height: memories.height, year: memories.year, month: memories.month, day: memories.day })
     .from(memories)
@@ -189,7 +220,7 @@ export async function faceSuggestions(personId: unknown, limit: unknown = 24): P
     if (!photo || !src) return [];
     return [{ faceId: face.id, memoryId: face.memoryId, src, width: photo.width ?? 1200, height: photo.height ?? 900, box: face.box, day: photo.year ? `${photo.year}-${pad(photo.month)}-${pad(photo.day)}` : null }];
   });
-  return { ok: true, named: theirs.length, items };
+  return { ok: true, named: await named(db, parsed.data.personId), items };
 }
 
 /** The yes and no answers to a batch of suggestions; what was left open stays a question. */
@@ -205,8 +236,8 @@ export async function answerFaces(personId: unknown, yes: unknown, no: unknown):
   const yesIds = parsed.data.yes;
   const noIds = parsed.data.no.filter((id) => !yesIds.includes(id));
   if (yesIds.length) {
-    const rows = await db.update(faces).set({ personId: who, namedBy: viewer.id }).where(and(inArray(faces.id, yesIds), isNull(faces.personId))).returning({ memoryId: faces.memoryId });
-    if (rows.length) await db.insert(memoryPeople).values([...new Set(rows.map((row) => row.memoryId))].map((memoryId) => ({ memoryId, personId: who }))).onConflictDoNothing();
+    const open = await db.select({ id: faces.id, memoryId: faces.memoryId }).from(faces).where(and(inArray(faces.id, yesIds), isNull(faces.personId)));
+    for (const face of open) await nameIt(db, face, who, viewer.id);
   }
   if (noIds.length) {
     const here = (await db.select({ id: faces.id }).from(faces).where(inArray(faces.id, noIds))).map((row) => row.id);
@@ -250,5 +281,165 @@ export async function setFaceOptOut(personId: unknown, out: unknown): Promise<{ 
     await db.delete(facesNot).where(eq(facesNot.personId, parsed.data.personId));
   }
   revalidatePath(`/people/${parsed.data.personId}`);
+  return { ok: true };
+}
+
+/** The faces sure enough to mark for someone without asking (lib/faces.ts: sureFaces), the nearest first. */
+async function sureFor(db: Db, personId: string): Promise<{ hand: number; sure: { id: string; memoryId: string }[] }> {
+  const own = await byHand(db, personId, 300);
+  if (own.length < AUTO_AFTER) return { hand: own.length, sure: [] };
+  const notThem = db.select({ id: facesNot.faceId }).from(facesNot).where(eq(facesNot.personId, personId));
+  const [others, open, theirs] = await Promise.all([
+    db.select({ pattern: faces.pattern }).from(faces).where(and(isNotNull(faces.personId), ne(faces.personId, personId), eq(faces.auto, false))).limit(3000),
+    db
+      .select({ id: faces.id, memoryId: faces.memoryId, pattern: faces.pattern })
+      .from(faces)
+      .innerJoin(memories, eq(memories.id, faces.memoryId))
+      .where(and(isNull(faces.personId), notInArray(faces.id, notThem), SHOWN)),
+    db.select({ id: faces.memoryId }).from(faces).where(eq(faces.personId, personId)),
+  ]);
+  const sure = sureFaces(
+    own,
+    others.map((row) => row.pattern),
+    open,
+    new Set(theirs.map((row) => row.id)),
+  );
+  return { hand: own.length, sure: sure.map(({ id, memoryId }) => ({ id, memoryId })) };
+}
+
+async function uncheckedCount(db: Db, personId: string): Promise<number> {
+  const [row] = await db.select({ n: count() }).from(faces).where(and(eq(faces.personId, personId), eq(faces.auto, true)));
+  return Number(row?.n ?? 0);
+}
+
+/**
+ * For an admin, before marking without asking: how many faces were named by hand, how many more the
+ * site is sure of, and how many it marked that nobody checked yet.
+ */
+export async function autoFaces(personId: unknown): Promise<{ ok: boolean; hand: number; need: number; sure: number; unchecked: number }> {
+  const empty = { ok: false, hand: 0, need: AUTO_AFTER, sure: 0, unchecked: 0 };
+  const viewer = await requireMember();
+  if (!isAdmin(viewer)) return empty;
+  const parsed = z.string().regex(ID).safeParse(personId);
+  if (!parsed.success) return empty;
+  const db = await getDb();
+  if (!(await facesAllowed(db)) || !(await findable(db, parsed.data))) return empty;
+  const [{ hand, sure }, unchecked] = await Promise.all([sureFor(db, parsed.data), uncheckedCount(db, parsed.data)]);
+  return { ok: true, hand, need: AUTO_AFTER, sure: sure.length, unchecked };
+}
+
+/**
+ * An admin's "mark them": every face the site is sure of is named for them, put in its photo's
+ * "Who's in it", and kept as not checked yet (autoNamed / checkAuto), so it can be gone through.
+ */
+export async function autoNameFaces(personId: unknown): Promise<{ ok: boolean; marked: number; named: number; unchecked: number }> {
+  const viewer = await requireAdmin();
+  const parsed = z.string().regex(ID).safeParse(personId);
+  if (!parsed.success) return { ok: false, marked: 0, named: 0, unchecked: 0 };
+  const db = await getDb();
+  if (!(await facesAllowed(db)) || !(await findable(db, parsed.data))) return { ok: false, marked: 0, named: 0, unchecked: 0 };
+  const who = parsed.data;
+  const { sure } = await sureFor(db, who);
+  let marked = 0;
+  for (let at = 0; at < sure.length; at += 400) {
+    const part = sure.slice(at, at + 400);
+    const memoryIds = [...new Set(part.map((face) => face.memoryId))];
+    const there = new Set((await db.select({ id: memoryPeople.memoryId }).from(memoryPeople).where(and(eq(memoryPeople.personId, who), inArray(memoryPeople.memoryId, memoryIds)))).map((row) => row.id));
+    const adds = part.filter((face) => !there.has(face.memoryId));
+    const had = part.filter((face) => there.has(face.memoryId));
+    if (adds.length) await db.insert(memoryPeople).values([...new Set(adds.map((face) => face.memoryId))].map((memoryId) => ({ memoryId, personId: who }))).onConflictDoNothing();
+    for (const [group, addedWho] of [[adds, true], [had, false]] as const) {
+      if (!group.length) continue;
+      const rows = await db
+        .update(faces)
+        .set({ personId: who, namedBy: viewer.id, auto: true, addedWho })
+        .where(and(inArray(faces.id, group.map((face) => face.id)), isNull(faces.personId)))
+        .returning({ id: faces.id });
+      marked += rows.length;
+    }
+  }
+  revalidatePath(`/people/${who}`);
+  revalidatePath("/people");
+  return { ok: true, marked, named: await named(db, who), unchecked: await uncheckedCount(db, who) };
+}
+
+/** The faces the site marked for someone that nobody checked yet, a page at a time (admins). */
+export async function autoNamed(personId: unknown, limit: unknown = 48): Promise<{ ok: boolean; items: FaceSuggestion[]; left: number }> {
+  const viewer = await requireMember();
+  if (!isAdmin(viewer)) return { ok: false, items: [], left: 0 };
+  const parsed = z.object({ personId: z.string().regex(ID), limit: z.number().int().min(1).max(96) }).safeParse({ personId, limit: Number(limit) || 48 });
+  if (!parsed.success) return { ok: false, items: [], left: 0 };
+  const db = await getDb();
+  const rows = await db
+    .select({ faceId: faces.id, memoryId: faces.memoryId, box: faces.box, full: memories.fullPath, width: memories.width, height: memories.height, year: memories.year, month: memories.month, day: memories.day })
+    .from(faces)
+    .innerJoin(memories, eq(memories.id, faces.memoryId))
+    .where(and(eq(faces.personId, parsed.data.personId), eq(faces.auto, true), SHOWN))
+    .orderBy(asc(faces.id))
+    .limit(parsed.data.limit);
+  const pad = (n: number | null) => String(n ?? 1).padStart(2, "0");
+  const items = rows.flatMap((row) => {
+    const src = mediaUrl(row.full);
+    if (!src) return [];
+    return [{ faceId: row.faceId, memoryId: row.memoryId, src, width: row.width ?? 1200, height: row.height ?? 900, box: row.box, day: row.year ? `${row.year}-${pad(row.month)}-${pad(row.day)}` : null }];
+  });
+  return { ok: true, items, left: await uncheckedCount(db, parsed.data.personId) };
+}
+
+/**
+ * Checking what the site marked: the faces said not to be them are taken back (and not suggested
+ * again); the rest stay theirs, now as checked, and from then on the site compares with them too.
+ */
+export async function checkAuto(personId: unknown, right: unknown, wrong: unknown): Promise<{ ok: boolean; named: number; left: number }> {
+  await requireAdmin();
+  const parsed = z
+    .object({ personId: z.string().regex(ID), right: z.array(z.string().regex(ID)).max(96), wrong: z.array(z.string().regex(ID)).max(96) })
+    .safeParse({ personId, right, wrong });
+  if (!parsed.success) return { ok: false, named: 0, left: 0 };
+  const db = await getDb();
+  const { personId: who } = parsed.data;
+  const wrongIds = parsed.data.wrong;
+  const rightIds = parsed.data.right.filter((id) => !wrongIds.includes(id));
+  if (rightIds.length) await db.update(faces).set({ auto: false }).where(and(inArray(faces.id, rightIds), eq(faces.personId, who)));
+  if (wrongIds.length) {
+    const rows = await db.select({ id: faces.id, memoryId: faces.memoryId, addedWho: faces.addedWho }).from(faces).where(and(inArray(faces.id, wrongIds), eq(faces.personId, who)));
+    for (const face of rows) await takeBack(db, face, who, true);
+  }
+  revalidatePath(`/people/${who}`);
+  revalidatePath("/people");
+  return { ok: true, named: await named(db, who), left: await uncheckedCount(db, who) };
+}
+
+/**
+ * Putting one face on a photo right (app/m/[id]/faces): it is someone else (`to`), or not the one it
+ * was named for (`to` null). Anyone in the family who sees the whole place; the old name isn't
+ * suggested for that face again.
+ */
+export async function fixFace(faceId: unknown, to: unknown): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  const parsed = z.object({ faceId: z.string().regex(ID), to: z.string().regex(ID).nullable() }).safeParse({ faceId, to: to ?? null });
+  if (!parsed.success) return { ok: false };
+  const db = await getDb();
+  const place = await getSettings(db);
+  if (!place?.facesOn) return { ok: false };
+  const calm = await calmState(db, place, viewer);
+  if (onlyCalm(calm.ready, calm.access)) return { ok: false };
+  const face = (
+    await db
+      .select({ id: faces.id, memoryId: faces.memoryId, personId: faces.personId, addedWho: faces.addedWho })
+      .from(faces)
+      .innerJoin(memories, eq(memories.id, faces.memoryId))
+      .where(and(eq(faces.id, parsed.data.faceId), SHOWN))
+      .limit(1)
+  )[0];
+  if (!face) return { ok: false };
+  const target = parsed.data.to;
+  if (face.personId === target) return { ok: true };
+  if (target && !(await findable(db, target))) return { ok: false };
+  const was = face.personId;
+  if (was) await takeBack(db, face, was, true);
+  if (target) await nameIt(db, face, target, viewer.id);
+  revalidatePath(`/m/${face.memoryId}`);
+  for (const id of [was, target]) if (id) revalidatePath(`/people/${id}`);
   return { ok: true };
 }

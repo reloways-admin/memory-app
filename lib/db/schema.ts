@@ -563,6 +563,10 @@ export const faces = pgTable(
     score: doublePrecision("score"),
     personId: text("person_id").references(() => people.id, { onDelete: "set null" }),
     namedBy: text("named_by").references(() => members.id, { onDelete: "set null" }),
+    /** Named by the site itself, as very near the faces named by hand (app/face-actions.ts), until someone checks it. */
+    auto: boolean("auto").notNull().default(false),
+    /** Whether naming this face put the person in the photo's "Who's in it" (null: named before this was kept). */
+    addedWho: boolean("added_who"),
     createdAt: createdAt(),
   },
   (t) => [index("faces_memory").on(t.memoryId), index("faces_person").on(t.personId)],
