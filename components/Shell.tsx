@@ -11,6 +11,7 @@ import { UserMenu } from "./UserMenu";
 import { ReviewBanner } from "./ReviewBanner";
 import { AskIcon, PeopleIcon, PlusIcon, TimelineIcon, WallIcon } from "./Icons";
 import { faceUrl } from "@/lib/face";
+import { LangSwitch } from "./LangSwitch";
 
 /** The frame of every signed-in page: a glass top bar, and on phones a floating bar below. */
 export function Shell({
@@ -57,6 +58,8 @@ export function Shell({
               <PlusIcon size={16} strokeWidth={2.2} />
               {t.nav.add}
             </Link>
+            {/* The language, one tap away on every page (components/LangSwitch.tsx). */}
+            <LangSwitch lang={lang} label={t.nav.language} />
             <UserMenu
               lang={lang}
               name={viewer.name}

@@ -15,6 +15,7 @@ import { SignInOptions } from "@/components/SignInOptions";
 import { googleEnabled } from "@/lib/google";
 import { emailSignInAvailable } from "@/lib/mail";
 import { productUrl } from "@/lib/product";
+import { LangChoice } from "@/components/LangSwitch";
 
 /**
  * The door, for a device that isn't signed in: who this place is for and who set it up, the
@@ -54,6 +55,10 @@ export default async function SigninPage({ searchParams }: PageProps<"/signin">)
 
   return (
     <div className="rise pt-4">
+      {/* The three languages in plain sight, before anything else (components/LangSwitch.tsx). */}
+      <div className="mb-6">
+        <LangChoice lang={lang} label={t.nav.language} />
+      </div>
       <LifeLine eyebrow={settings.died ? t.signin.inMemory : t.signin.placeFor} name={nameFor(settings, lang)} born={settings.born} died={settings.died} />
       {founder && <p className="mt-6 text-center text-sm text-faint">{t.signin.founder(founder)}</p>}
 

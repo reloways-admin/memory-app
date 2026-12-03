@@ -2,6 +2,27 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.4",
+      "date": "2026-12-03",
+      "notes": {
+        "he": [
+          "תיקון: ב\"לבדיקה\", אחרי כמה אישורים, שורות למטה נשארו ריקות בגלילה. עכשיו הן תמיד מופיעות.",
+          "בכל עמוד, ליד תמונת הפרופיל, יש גלובוס עם השפה (עב / DE / EN): לחיצה פותחת עברית · Deutsch · English. בדף ההזמנה ובדף הכניסה שלוש השפות מופיעות מעל התמונה.",
+          "בכניסה הראשונה האתר נפתח בשפת הטלפון, אם היא עברית, גרמנית או אנגלית; אחרת בשפה הראשית של המקום. בחירה של מישהו תמיד קודמת."
+        ],
+        "de": [
+          "Behoben: In „Zu prüfen“ blieben nach einigen Entscheidungen weiter unten leere Zeilen stehen. Jetzt erscheinen sie immer.",
+          "Auf jeder Seite steht neben dem Profilbild ein Globus mit der Sprache (עב / DE / EN): Ein Tipp öffnet עברית · Deutsch · English. Auf der Einladungs- und der Anmeldeseite stehen die drei Sprachen über dem Foto.",
+          "Beim ersten Besuch öffnet sich die Seite in der Sprache des Handys, wenn es Hebräisch, Deutsch oder Englisch ist; sonst in der Hauptsprache des Ortes. Die eigene Wahl geht immer vor."
+        ],
+        "en": [
+          "Fixed: in \"To review\", after a few choices, rows further down stayed empty when scrolled to. Now they always appear.",
+          "Every page has a globe with the language beside the profile picture (עב / DE / EN): a tap opens עברית · Deutsch · English. The invitation and sign-in pages show the three languages above the photo.",
+          "On a first visit the site opens in the phone's language when it is Hebrew, German or English; otherwise in the place's main language. Someone's own choice always comes first."
+        ]
+      }
+    },
+    {
       "version": "0.6.3",
       "date": "2026-12-03",
       "notes": {

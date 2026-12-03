@@ -50,6 +50,10 @@ function Part<T>({ items, atOnce, keyOf, render, ghost }: { items: T[]; atOnce: 
     const top = first.getBoundingClientRect().top;
     return { top, height: last.getBoundingClientRect().bottom - top };
   };
+  // Which items the group holds now: when one before it is approved or left out, every later group
+  // shifts by one, and its new rows must be watched too (watching only the first rows left groups
+  // further down empty for good after a few choices).
+  const holds = items.map(keyOf).join("\n");
   useEffect(() => {
     const cells = ref.current?.children;
     if (shown || !cells?.length) return;
@@ -65,7 +69,7 @@ function Part<T>({ items, atOnce, keyOf, render, ghost }: { items: T[]; atOnce: 
     );
     for (const cell of cells) io.observe(cell);
     return () => io.disconnect();
-  }, [shown]);
+  }, [shown, holds]);
   useLayoutEffect(() => {
     const before = was.current;
     was.current = null;

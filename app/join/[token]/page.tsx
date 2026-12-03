@@ -7,6 +7,7 @@ import { googleEnabled } from "@/lib/google";
 import { emailSignInAvailable } from "@/lib/mail";
 import { JoinOptions } from "@/components/JoinOptions";
 import { LifeLine } from "@/components/LifeLine";
+import { LangChoice } from "@/components/LangSwitch";
 
 export const metadata = { referrer: "no-referrer" as const };
 
@@ -32,6 +33,9 @@ export default async function JoinPage({ params, searchParams }: PageProps<"/joi
   if (!member || invalidParam) {
     return (
       <div className="pt-4">
+        <div className="mb-6">
+          <LangChoice lang={lang} label={t.nav.language} />
+        </div>
         <LifeLine eyebrow={eyebrow} name={who} born={settings?.born ?? null} died={settings?.died ?? null} size="md" photo={photo} />
         <p className="mx-auto mt-12 max-w-sm rounded-[24px] bg-card p-6 text-center text-soft ring-1 ring-line">{t.join.invalid}</p>
       </div>
@@ -40,6 +44,10 @@ export default async function JoinPage({ params, searchParams }: PageProps<"/joi
 
   return (
     <div className="rise pt-4">
+      {/* The three languages in plain sight, above the photo (components/LangSwitch.tsx). */}
+      <div className="mb-6">
+        <LangChoice lang={lang} label={t.nav.language} />
+      </div>
       <LifeLine eyebrow={eyebrow} name={who} born={settings?.born ?? null} died={settings?.died ?? null} photo={photo} />
       <section className="mx-auto mt-12 max-w-sm rounded-[24px] bg-card p-7 text-center shadow-[var(--shadow)] ring-1 ring-line">
         <h1 dir="auto" className="text-2xl font-semibold tracking-tight">
