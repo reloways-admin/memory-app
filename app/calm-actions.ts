@@ -51,9 +51,9 @@ export async function setCalm(ids: unknown, state: unknown): Promise<{ ok: boole
   return { ok: true };
 }
 
-/** Photos the AI may still suggest: shown, not chosen or left out already. */
+/** Photos and short videos the AI may still suggest: shown, not chosen or left out already (a Live Photo is a photo). */
 async function openPhotos(db: Db): Promise<CalmPhoto[]> {
-  const cards = await loadCards(db, and(eq(memories.kind, "photo"), or(isNull(memories.calm), eq(memories.calm, "suggested"))));
+  const cards = await loadCards(db, and(inArray(memories.kind, ["photo", "video"]), or(isNull(memories.calm), eq(memories.calm, "suggested"))));
   const pad = (n: number | null) => String(n ?? 1).padStart(2, "0");
   return cards.map((card) => ({
     id: card.id,
@@ -61,7 +61,8 @@ async function openPhotos(db: Db): Promise<CalmPhoto[]> {
     day: card.precision === "day" && card.year ? `${card.year}-${pad(card.month)}-${pad(card.day)}` : card.year ? String(card.year) : null,
     title: card.title,
     text: card.text,
-    tags: card.tags,
+    // A video says so, for the AI.
+    tags: card.kind === "video" ? [...card.tags, "video"] : card.tags,
     people: card.people.map((person) => person.name),
     hearts: card.hearts,
     comments: card.comments,

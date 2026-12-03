@@ -9,7 +9,7 @@ import { nameFor } from "@/lib/names";
 
 export default async function EditMemoryPage({ params }: PageProps<"/m/[id]/edit">) {
   const { id } = await params;
-  const { db, viewer, settings, lang, t } = await pageContext();
+  const { db, viewer, settings, lang, t } = await pageContext({ quiet: true });
   const card = await getMemory(db, id);
   if (!card) notFound();
   if (card.authorId !== viewer.id && !isAdmin(viewer)) redirect(`/m/${id}`);

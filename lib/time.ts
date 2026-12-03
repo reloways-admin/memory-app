@@ -1,6 +1,6 @@
 import "server-only";
 import { after } from "next/server";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, type SQL } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { getDb, type Db } from "@/lib/db/client";
 import { eventTitles, hearts, members, people, places } from "@/lib/db/schema";
@@ -35,9 +35,14 @@ export async function savedZoom(): Promise<TimeLevel> {
  * place with Google Maps, who added it, the hearts by name and the number of comments. With them,
  * the names kept for days that belong together (lib/events.ts).
  */
-export async function timeItems(db: Db, lang: Lang): Promise<{ items: TimeItem[]; titles: Record<string, EventTitle> }> {
+export async function timeItems(
+  db: Db,
+  lang: Lang,
+  /** Only these memories (the selection: lib/calm-access.ts), with hidden ones when the query allows them. */
+  only?: { where: SQL; withHidden?: boolean },
+): Promise<{ items: TimeItem[]; titles: Record<string, EventTitle> }> {
   const [cards, heartRows, titleRows] = await Promise.all([
-    loadCards(db, undefined).then((list) => maybeTranslated(db, list, lang, true)),
+    loadCards(db, only?.where, undefined, undefined, only?.withHidden ?? false).then((list) => maybeTranslated(db, list, lang, true)),
     db
       .select({ memoryId: hearts.memoryId, id: members.id, name: members.name })
       .from(hearts)

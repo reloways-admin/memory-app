@@ -1,58 +1,45 @@
 import Link from "next/link";
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { or } from "drizzle-orm";
 import { aiEnabled } from "@/lib/ai";
-import { isAdmin, type Viewer } from "@/lib/auth";
+import type { Viewer } from "@/lib/auth";
+import { keptWhere, selectionWhere } from "@/lib/calm-access";
+import { chatFaces } from "@/lib/chat-faces";
 import type { Db } from "@/lib/db/client";
-import { members, memories } from "@/lib/db/schema";
-import { formatDate, lifeSpan, type Lang } from "@/lib/dates";
-import { findEvents, keptTitle } from "@/lib/events";
+import { lifeSpan, parseDate, type Lang } from "@/lib/dates";
+import { isDemo } from "@/lib/demo";
 import { faceUrl } from "@/lib/face";
 import type { Messages } from "@/lib/i18n/messages";
-import { getMemory, loadCards, type MemoryCard } from "@/lib/memories";
+import { getMemory } from "@/lib/memories";
 import { nameFor } from "@/lib/names";
-import { maybeTranslated, mediaUrl } from "@/lib/page";
-import { timeItems } from "@/lib/time";
+import { mediaUrl } from "@/lib/page";
+import { savedZoom, timeItems } from "@/lib/time";
+import { packTimeline } from "@/lib/time-item";
 import { keptTranslations } from "@/lib/translate-run";
 import { listNotes, noteTone } from "@/lib/wall";
 import { AreaSwitch } from "./AreaSwitch";
 import { Avatar } from "./Avatar";
-import { CalmLeave, CalmList, type CalmItem, type CalmYear } from "./CalmList";
+import { CalmLeave } from "./CalmList";
+import { TimeCanvas } from "./TimeCanvas";
 import { Translatable } from "./Translate";
 import { WallComposer } from "./WallComposer";
 
-type Settings = Parameters<typeof nameFor>[0] & { born: string | null; died: string | null; fullName: string | null; about: string | null; coverMemoryId: string | null };
+type Settings = Parameters<typeof nameFor>[0] & {
+  born: string | null;
+  died: string | null;
+  fullName: string | null;
+  about: string | null;
+  coverMemoryId: string | null;
+  invitePhoto: string | null;
+};
 
 const LOCALE = { he: "he-IL", de: "de-DE", en: "en-GB" } as const;
 
-/** In time: the year, then the month and day, then the camera's clock; undated last. */
-function inTime(a: MemoryCard, b: MemoryCard): number {
-  const key = (card: MemoryCard) => [card.year ?? 99999, card.month ?? 0, card.day ?? 0, card.takenAt?.getTime() ?? 0];
-  const [x, y] = [key(a), key(b)];
-  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i];
-  return 0;
-}
-
 /**
- * What the selection shows this viewer (lib/calm.ts: inSelection): the memories chosen for it,
- * everything the family wrote that nobody kept personal, and what was kept for this viewer only
- * ("only for"; an admin sees all of those).
- */
-async function calmCards(db: Db, lang: Lang, viewer: Viewer): Promise<MemoryCard[]> {
-  const keptForMe = isAdmin(viewer) ? isNotNull(memories.onlyFor) : sql`${viewer.id} = any(${memories.onlyFor})`;
-  const [chosen, written, kept] = await Promise.all([
-    loadCards(db, eq(memories.calm, "in")),
-    loadCards(db, and(eq(memories.kind, "story"), isNull(memories.calm))),
-    loadCards(db, keptForMe, undefined, undefined, true),
-  ]);
-  const byId = new Map([...chosen, ...written, ...kept].map((card) => [card.id, card]));
-  return maybeTranslated(db, [...byId.values()].sort(inTime), lang, true);
-}
-
-/**
- * The home page in the quiet selection (lib/calm.ts): the portrait, the name and the years, the
- * words about him, then year by year the chosen memories and everything the family wrote, under
- * their events' names; then what people wrote to him, with a place to write. No counts, nothing to
- * work through. All the memories at the end only for whoever may see them.
+ * The home page in the selection (lib/calm.ts): the portrait, the name and the years, the words
+ * about him; then the same timeline as everywhere (components/TimeCanvas.tsx), with only what the
+ * selection shows this viewer (lib/calm-access.ts): years at the side, the distances, each memory
+ * Up close with its comments and hearts, Live Photos and videos that play. Then what people wrote
+ * to him, with a place to write. The personal area only for whoever may see it.
  */
 export async function CalmHome({
   db,
@@ -73,12 +60,13 @@ export async function CalmHome({
   preview?: boolean;
 }) {
   const name = nameFor(settings, lang);
-  const [cards, { items, titles }, cover, notes, memberNames] = await Promise.all([
-    calmCards(db, lang, viewer),
-    timeItems(db, lang),
+  const [{ items, titles }, zoom, faces, cover, notes] = await Promise.all([
+    // The selection, and what was kept for this viewer only (hidden from everyone else).
+    timeItems(db, lang, { where: or(selectionWhere(viewer), keptWhere(viewer))!, withHidden: true }),
+    savedZoom(),
+    chatFaces(db, settings),
     settings.coverMemoryId ? getMemory(db, settings.coverMemoryId).then((card) => (card?.hiddenAt ? null : card)) : Promise.resolve(null),
     listNotes(db, 300, { viewerId: viewer.id }),
-    db.select({ id: members.id, name: members.name }).from(members),
   ]);
   const kept = await keptTranslations(
     db,
@@ -86,60 +74,7 @@ export async function CalmHome({
     lang,
     viewer.id,
   );
-  const nameOf = new Map(memberNames.map((row) => [row.id, row.name]));
   const when = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "long", year: "numeric" });
-
-  // Each memory's event, by name, where its days have one.
-  const eventOf = new Map<string, string>();
-  for (const event of findEvents(items, titles)) {
-    const keptName = keptTitle(event, titles)?.title;
-    const label = keptName ? keptName.names[lang] || keptName.title : null;
-    if (label) for (const id of event.ids) eventOf.set(id, label);
-  }
-  const words = (card: MemoryCard) =>
-    card.title?.trim() ||
-    card.text.trim() ||
-    (card.kind === "chat" ? (card.thread?.find((message) => message.text?.trim())?.text?.trim() ?? "") : "") ||
-    card.transcript?.trim() ||
-    (card.kind === "audio" ? (card.ownVoice ? t.voice.tag(name) : card.speaker ? t.voiceReview.fromWho(card.speaker) : t.voiceReview.untitled) : "");
-  const item = (card: MemoryCard): CalmItem => ({
-    id: card.id,
-    kind: card.kind,
-    thumb: card.kind === "photo" || card.videoPath ? mediaUrl(card.thumbPath) : null,
-    full: card.kind === "photo" || card.videoPath ? (mediaUrl(card.fullPath) ?? mediaUrl(card.thumbPath)) : null,
-    // A story: its title over its words.
-    title: card.kind === "story" ? (card.title?.trim() ?? null) : null,
-    words: card.kind === "story" ? card.text.trim() || (card.title?.trim() ?? "") : words(card),
-    author: card.kind === "story" ? card.authorName : null,
-    date: formatDate(card, lang),
-    ratio: card.width && card.height ? card.width / card.height : 1,
-    audio: card.kind === "audio" && card.audioPath ? { src: mediaUrl(card.audioPath)!, peaks: card.peaks, duration: card.duration, own: card.ownVoice } : null,
-    // Kept for a few: "only for you", or, for an admin, whom it is for.
-    only: card.onlyFor?.length
-      ? card.onlyFor.includes(viewer.id) && !isAdmin(viewer)
-        ? t.calm.onlyYou
-        : t.calm.onlyFor(card.onlyFor.map((id) => nameOf.get(id) ?? "?").join(", "))
-      : null,
-  });
-  // By year, oldest first: a life told in order; within a year, its events by name, then the rest.
-  const years: CalmYear[] = [];
-  for (const card of cards) {
-    const label = card.year ? String(card.year) : "·";
-    let year = years.find((entry) => entry.label === label);
-    if (!year) {
-      year = { year: card.year, label, groups: [] };
-      years.push(year);
-    }
-    const event = eventOf.get(card.id) ?? null;
-    let group = year.groups.find((entry) => entry.name === event);
-    if (!group) {
-      group = { name: event, items: [] };
-      year.groups.push(group);
-    }
-    group.items.push(item(card));
-  }
-  years.sort((a, b) => (a.year ?? 99999) - (b.year ?? 99999));
-  for (const year of years) year.groups.sort((a, b) => (a.name === null ? 1 : 0) - (b.name === null ? 1 : 0));
 
   const span = lifeSpan(settings.born, settings.died);
   const coverSrc = cover?.kind === "photo" ? mediaUrl(cover.fullPath) : null;
@@ -154,9 +89,16 @@ export async function CalmHome({
       )}
     </>
   );
+  const coverImage = coverSrc && cover && (
+    <>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={coverSrc} alt={cover.text.slice(0, 120)} className="h-[62dvh] min-h-80 w-full object-cover object-top md:h-[560px]" />
+      <span className="scrim absolute inset-0" />
+    </>
+  );
 
   return (
-    <div className="mx-auto max-w-5xl pb-16 md:px-8">
+    <div className="mx-auto max-w-6xl pb-16 md:px-8">
       {/* Before it is on, only an admin sees this: said plainly, with the way back to choosing. */}
       {preview && (
         <div role="status" className="mx-4 mt-4 flex flex-wrap items-center gap-3 rounded-[18px] bg-glow-soft px-4 py-3 ring-1 ring-glow/30 md:mx-0">
@@ -174,21 +116,15 @@ export async function CalmHome({
       ) : (
         <div className="md:h-6" />
       )}
-      {coverSrc && cover ? (
+      {coverImage && cover ? (
         <section className="relative overflow-hidden md:rounded-[28px]">
           {/* The portrait opens its page only for whoever may open it: one who sees only the selection, only when it is in it. */}
           {canLeave || cover.calm === "in" ? (
             <Link href={`/m/${cover.id}`} className="block">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={coverSrc} alt={cover.text.slice(0, 120)} className="h-[62dvh] min-h-80 w-full object-cover object-top md:h-[560px]" />
-              <span className="scrim absolute inset-0" />
+              {coverImage}
             </Link>
           ) : (
-            <div>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={coverSrc} alt={cover.text.slice(0, 120)} className="h-[62dvh] min-h-80 w-full object-cover object-top md:h-[560px]" />
-              <span className="scrim absolute inset-0" />
-            </div>
+            <div>{coverImage}</div>
           )}
           <div className="rise pointer-events-none absolute inset-x-0 bottom-0 p-6 text-white md:p-10">{intro(true)}</div>
         </section>
@@ -197,23 +133,34 @@ export async function CalmHome({
       )}
       <div className="px-4 md:px-0">
         {settings.about && (
-          <p dir="auto" className="words mt-10 max-w-2xl text-lg leading-relaxed text-ink/80 md:text-xl">
+          <p dir="auto" className="words mt-8 max-w-2xl text-lg leading-relaxed text-ink/80 md:text-xl">
             {settings.about}
           </p>
         )}
-        <CalmList
-          years={years}
-          labels={{
-            close: t.common.close,
-            previous: t.links.previous,
-            next: t.links.next,
-            audio: { play: t.voice.play, pause: t.voice.pause, cantPlay: t.voice.cantPlay, download: t.voice.download, seek: t.voice.seek },
-          }}
-        />
+        {/* The timeline is long: the place to write to him is one tap away. */}
+        <a href="#calm-written" className="mt-6 inline-flex rounded-full bg-card px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
+          {t.calm.writeTo(name)}
+        </a>
+      </div>
 
+      <TimeCanvas
+        lang={lang}
+        name={name}
+        born={parseDate(settings.born).year}
+        died={parseDate(settings.died).year}
+        items={packTimeline(items)}
+        titles={titles}
+        initialLevel={zoom}
+        viewer={{ id: viewer.id, name: viewer.name }}
+        demo={isDemo()}
+        simulate={false}
+        faces={faces}
+      />
+
+      <div className="px-4 md:px-0">
         {/* What people wrote to him (the wall), and a place for anyone to write: a memory written for him. */}
-        <section className="mt-20" aria-labelledby="calm-written">
-          <h2 id="calm-written" className="font-display text-3xl tracking-tight md:text-4xl">
+        <section id="calm-written" className="mt-20 scroll-mt-20" aria-labelledby="calm-written-title">
+          <h2 id="calm-written-title" className="font-display text-3xl tracking-tight md:text-4xl">
             {t.calm.written(name)}
           </h2>
           <p className="mt-2 max-w-xl text-soft">{t.calm.writtenHelp(name)}</p>

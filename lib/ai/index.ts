@@ -795,6 +795,7 @@ export async function chooseCalm(db: Db, groups: CalmGroup[], context: PlaceCont
   }
   const system = `You help a family keep the memories of ${context.name}. ${about(context)}
 His parents asked for something modest: a quiet page that honours him. Below are groups of photos: an event (with its name and days) or the rest of a year. For each group choose up to the number given in "pick": the full number when enough photos fit, fewer when few do.
+Some are short videos (keyword "video"); a sweet short video is as welcome as a photo.
 Prefer sweet and beautiful photos: him smiling, selfies he took, ${chooser ? `the two of them together, him and ${chooser} (who is choosing, and was close to him), ` : ""}cute moments from trips and travels, him with family and friends, beautiful places, warm everyday moments. Tender is welcome; too personal is not.
 Leave out: parties and drinking, intimate or private moments (bed, undressed, kissing), anything about hospitals or illness, screenshots, documents and messages, near-duplicates of a photo already chosen, and anything that could be hard for his parents to see.
 You see each photo only through its date, the people named in it, its words, an earlier description of the picture when there is one ("look"), its keywords and how many hearts the family gave it. When nothing tells you what a photo shows, leave it out.

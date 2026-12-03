@@ -70,7 +70,13 @@ export function Shell({
           </nav>
           )}
           <div className="ms-auto flex shrink-0 items-center gap-2">
-            {!calm && (
+            {calm ? (
+              // In the selection there is no bar below: adding stays one tap away, on a phone too (app/add).
+              <Link href="/add" aria-label={t.nav.add} className="btn-primary flex h-9 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium md:px-4">
+                <PlusIcon size={16} strokeWidth={2.2} />
+                <span className="hidden md:inline">{t.nav.add}</span>
+              </Link>
+            ) : (
               <Link href="/add" className="btn-primary hidden items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium min-[1120px]:flex">
                 <PlusIcon size={16} strokeWidth={2.2} />
                 {t.nav.add}

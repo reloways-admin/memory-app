@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { isAdmin } from "@/lib/auth";
+import { onlyCalm } from "@/lib/calm";
 import { allPeopleAndPlaces } from "@/lib/memories";
 import { pageContext } from "@/lib/page";
 import { aiEnabled } from "@/lib/ai";
@@ -25,12 +26,17 @@ const KINDS = ["photos", "google", "story", "video", "audio"] as const;
  * to ask a named person for help on WhatsApp.
  */
 export default async function AddPage({ searchParams }: PageProps<"/add">) {
-  const { db, viewer, settings, lang, t } = await pageContext();
+  // Open to everyone, also to someone who sees only the selection (lib/calm.ts): for them the ways
+  // that go straight in (a few photos, a story, a video link, a recording), for everyone or
+  // personal; not the ones that wait in "To review" or go to the wall, pages they can't open.
+  const { db, viewer, settings, lang, t, calm } = await pageContext({ quiet: true });
+  const closed = onlyCalm(calm.ready, calm.access);
+  const CLOSED_WAYS = new Set(["many", "google", "chat", "note"]);
   // While the place has the selection on, each way asks: for everyone or personal (lib/calm.ts).
   const share = settings.calmOn ? { admin: isAdmin(viewer) } : null;
   const query = await searchParams;
   const raw = query.kind;
-  const kind = KINDS.find((k) => k === raw);
+  const kind = KINDS.find((k) => k === raw && !(closed && k === "google"));
   // A recording: recorded here or a file; "voice" when it was chosen before (their voice page).
   const how = query.how === "file" ? "file" : "record";
   const voice = query.voice === "own" ? "own" : query.voice === "told" ? "told" : null;
@@ -80,7 +86,7 @@ export default async function AddPage({ searchParams }: PageProps<"/add">) {
             </h2>
             {/* Rows (the drawing beside the words) until there is room for all three side by side: never a gap. */}
             <ul className="grid gap-4 lg:grid-cols-3">
-              {group.choices.map((choice) => (
+              {group.choices.filter((choice) => !closed || !CLOSED_WAYS.has(choice.key)).map((choice) => (
                 <li key={choice.key} className="flex">
                   {/* One tap starts it: the drawing, what it is, and where it goes. */}
                   <Link

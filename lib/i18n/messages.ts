@@ -835,6 +835,7 @@ const en = {
     look: "See the selection",
     previewNote: "Preview: the selection is still off, and only you see this page. This is how everyone invited will see it once it is on.",
     previewBack: "Back to choosing",
+    writeTo: (name: string) => `Write to ${name}`,
     years: (from: number, to: number) => `${from}–${to}`,
   },
   theme: {
@@ -2108,6 +2109,7 @@ const de: Messages = {
     look: "Die Auswahl ansehen",
     previewNote: "Vorschau: Die Auswahl ist noch aus, und nur du siehst diese Seite. So sehen sie alle Eingeladenen, sobald sie an ist.",
     previewBack: "Zurück zum Auswählen",
+    writeTo: (name: string) => `${name} schreiben`,
     years: (from: number, to: number) => `${from}–${to}`,
   },
   theme: {
@@ -3385,6 +3387,7 @@ const he: Messages = {
     look: "לראות את המבחר",
     previewNote: "תצוגה מקדימה: המבחר עוד כבוי, והעמוד הזה מוצג רק לך. כך יראו אותו כל המוזמנים אחרי שהמבחר יודלק.",
     previewBack: "חזרה לבחירה",
+    writeTo: (name: string) => `לכתוב ל${name}`,
     years: (from: number, to: number) => `${from}–${to}`,
   },
   theme: {

@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.8",
+      "date": "2026-12-03",
+      "notes": {
+        "he": [
+          "המבחר מוצג עכשיו בציר הזמן, כמו האזור האישי: השנים בצד, הזום, ולחיצה על תמונה פותחת אותה מקרוב, עם תגובות ולבבות, Live Photos וסרטונים שמתנגנים. החצים עוברים רק בין הזיכרונות שבמבחר.",
+          "גם מי שרואה רק את המבחר יכול להוסיף: כמה תמונות, סיפור, סרטון או הקלטה, \"לכולם\" או \"אישי\". תמונה של מי שאינו מנהל ששותפה לכולם מחכה לאישור. ה-AI מציע עכשיו גם סרטונים קצרים."
+        ],
+        "de": [
+          "Die Auswahl erscheint jetzt in der Zeitleiste, wie der persönliche Bereich: die Jahre am Rand, die Abstände, und ein Foto öffnet sich aus der Nähe, mit Kommentaren und Herzen; Live Photos und Videos spielen. Die Pfeile gehen nur durch die Auswahl.",
+          "Auch wer nur die Auswahl sieht, kann etwas hinzufügen: ein paar Fotos, eine Geschichte, ein Video oder eine Aufnahme, „Für alle“ oder „Persönlich“. Fotos von Nicht-Admins für alle warten auf einen Admin. Die KI schlägt jetzt auch kurze Videos vor."
+        ],
+        "en": [
+          "The selection now shows in the timeline, like the personal area: the years at the side, the distances, and a photo opens up close with comments and hearts; Live Photos and videos play. The arrows move only through the selection.",
+          "Whoever sees only the selection can add too: a few photos, a story, a video or a recording, \"For everyone\" or \"Personal\". A non-admin's photo for everyone waits for an admin. The AI now suggests short videos too."
+        ]
+      }
+    },
+    {
       "version": "0.6.7",
       "date": "2026-12-03",
       "notes": {

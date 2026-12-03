@@ -302,6 +302,8 @@ export async function aroundMemory(
   db: Db,
   id: string,
   span = 4,
+  /** Only among these (the selection, for whoever is looking at it: lib/calm-access.ts). */
+  within?: SQL,
 ): Promise<{ rows: TimeRow[]; at: number; shown: AroundRow[]; years: { first: number | null; last: number | null } } | null> {
   const target = await db.select({ year: memories.year }).from(memories).where(eq(memories.id, id)).limit(1);
   if (!target[0]) return null;
@@ -310,9 +312,9 @@ export async function aroundMemory(
     db
       .select({ id: memories.id, precision: memories.precision, year: memories.year, month: memories.month, day: memories.day })
       .from(memories)
-      .where(and(SHOWN, dated ? isNotNull(memories.year) : isNull(memories.year)))
+      .where(and(within ?? SHOWN, dated ? isNotNull(memories.year) : isNull(memories.year)))
       .orderBy(...(dated ? TIME_ORDER : [sql`${memories.takenAt} asc nulls first`, asc(memories.id)])),
-    db.select({ first: sql<number | null>`min(${memories.year})`, last: sql<number | null>`max(${memories.year})` }).from(memories).where(SHOWN),
+    db.select({ first: sql<number | null>`min(${memories.year})`, last: sql<number | null>`max(${memories.year})` }).from(memories).where(within ?? SHOWN),
   ]);
   const at = rows.findIndex((row) => row.id === id);
   if (at < 0) return null;

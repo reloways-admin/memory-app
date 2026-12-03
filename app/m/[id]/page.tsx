@@ -36,7 +36,9 @@ import { UpClose, type UpClosePeer } from "@/components/UpClose";
 import { ChatMoment, Expandable, ShareButton, UpCloseVideo, WhenWasThis } from "@/components/UpCloseParts";
 import { placeInDay, windowAround } from "@/lib/up-close";
 import { OnlyForNote, WhoSees } from "@/components/OnlyFor";
-import { inSelection, onlyCalm, whereNow } from "@/lib/calm";
+import { inSelection, onlyCalm, seesCalm, VIEW_COOKIE, whereNow } from "@/lib/calm";
+import { selectionWhere } from "@/lib/calm-access";
+import { cookies } from "next/headers";
 
 const LOCALE: Record<Lang, string> = { he: "he-IL", de: "de-DE", en: "en-GB" };
 
@@ -73,10 +75,14 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
   // Someone who sees only the selection opens only what it shows them (its memories, the family's
   // words, what is kept for them) and what they shared themselves.
   if (onlyCalm(calm.ready, calm.access) && !inSelection(card) && !keptForMe && card.authorId !== viewer.id) redirect("/");
+  // Looking at the selection (lib/calm.ts): the arrows and the strip go only through it; someone
+  // who sees nothing else gets no links out of it (people, places, chats).
+  const inCalm = seesCalm(calm.ready, calm.access, (await cookies()).get(VIEW_COOKIE)?.value);
+  const closed = onlyCalm(calm.ready, calm.access);
   const [around, notes, hearts, inMoments] = await Promise.all([
-    aroundMemory(db, id),
+    aroundMemory(db, id, 4, inCalm ? selectionWhere(viewer) : undefined),
     // Someone who sees only the selection: no one else's personal comments (lib/calm.ts).
-    memoryComments(db, id, onlyCalm(calm.ready, calm.access) ? { viewerId: viewer.id } : undefined),
+    memoryComments(db, id, closed ? { viewerId: viewer.id } : undefined),
     heartNames(db, id),
     // Moments from chats this photo was sent in (lib/thread.ts: photo.memoryId).
     card.kind === "photo" || card.kind === "video"
@@ -296,7 +302,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
     <>
       {/* On a computer, beside the photo, at the top of its words (on a phone it is above the photo). */}
       {hiddenNote && visual && <div className="hidden lg:block">{hiddenNote}</div>}
-      {inMoments.length > 0 && (
+      {inMoments.length > 0 && !closed && (
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-soft">
           <span>{t.links.inChat}:</span>
           {inMoments.map((moment) => (
@@ -338,10 +344,17 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
           <div>
             <dt className="sr-only">{t.memory.place}</dt>
             <dd className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <Link href={`/places/${card.placeId}`} className="inline-flex items-center gap-1.5 text-soft hover:text-ink">
-                <PlaceIcon size={16} />
-                <bdi>{card.placeName}</bdi>
-              </Link>
+              {closed ? (
+                <span className="inline-flex items-center gap-1.5 text-soft">
+                  <PlaceIcon size={16} />
+                  <bdi>{card.placeName}</bdi>
+                </span>
+              ) : (
+                <Link href={`/places/${card.placeId}`} className="inline-flex items-center gap-1.5 text-soft hover:text-ink">
+                  <PlaceIcon size={16} />
+                  <bdi>{card.placeName}</bdi>
+                </Link>
+              )}
               <a
                 href={card.spot?.url ?? googleMapsUrl({ lat: card.lat, lng: card.lng, name: card.placeOriginal ?? card.placeName })}
                 target="_blank"
@@ -369,11 +382,17 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
           <div>
             <dt className="mb-1.5 text-xs text-faint">{t.memory.people}</dt>
             <dd className="flex flex-wrap gap-1.5">
-              {card.people.map((person) => (
-                <Link key={person.id} href={`/people/${person.id}`} className="rounded-full border border-line bg-card px-3 py-1 hover:border-ink">
-                  {person.name}
-                </Link>
-              ))}
+              {card.people.map((person) =>
+                closed ? (
+                  <span key={person.id} className="rounded-full border border-line bg-card px-3 py-1">
+                    {person.name}
+                  </span>
+                ) : (
+                  <Link key={person.id} href={`/people/${person.id}`} className="rounded-full border border-line bg-card px-3 py-1 hover:border-ink">
+                    {person.name}
+                  </Link>
+                ),
+              )}
             </dd>
           </div>
         )}
