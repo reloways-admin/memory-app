@@ -6,7 +6,7 @@ import { MemoryTile } from "@/components/MemoryTile";
 import { MyRelation } from "@/components/MyRelation";
 import { myCard } from "@/lib/my-card";
 import { nameFor } from "@/lib/names";
-import { PlusIcon, QuoteIcon } from "@/components/Icons";
+import { PlusIcon, QuoteIcon, VoiceIcon } from "@/components/Icons";
 import { FirstSteps } from "@/components/FirstSteps";
 import { TimeCanvas } from "@/components/TimeCanvas";
 import { chatFaces } from "@/lib/chat-faces";
@@ -121,15 +121,25 @@ export default async function Home({ searchParams }: PageProps<"/">) {
           <section className="mt-12">
             <h2 className="mb-4 text-xl font-semibold tracking-tight">{t.home.recent}</h2>
             {/* Each opens Up close (app/m/[id], components/UpClose.tsx). */}
-            <div className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
+            <div className="-mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:scroll-px-0 md:px-0">
               {recent.map((card) => {
                 const src =
                   card.kind === "photo" || card.videoPath ? mediaUrl(card.thumbPath) : card.kind === "video" ? (parseVideoUrl(card.videoUrl)?.thumbUrl ?? null) : null;
+                // Its words: a title, its text, a conversation's first message, what is said in a recording;
+                // a voice message with none of these says whose voice it is (it showed an empty card before).
+                const voice = card.kind === "audio";
+                const words =
+                  card.title?.trim() ||
+                  card.text.trim() ||
+                  (card.kind === "chat" ? card.thread?.find((message) => message.text?.trim())?.text?.trim() : "") ||
+                  card.transcript?.trim() ||
+                  (voice ? (card.ownVoice ? t.voice.tag(nameFor(settings, lang)) : card.speaker ? t.voiceReview.fromWho(card.speaker) : t.voiceReview.untitled) : "");
+                const length = voice && card.duration ? `${Math.floor(Math.round(card.duration) / 60)}:${String(Math.round(card.duration) % 60).padStart(2, "0")}` : null;
                 return (
                   <Link
                     key={card.id}
                     href={`/m/${card.id}`}
-                    aria-label={card.title ?? card.text.slice(0, 80)}
+                    aria-label={words.slice(0, 80)}
                     className="zoom relative block aspect-square w-24 shrink-0 snap-start overflow-hidden rounded-[12px] bg-print md:w-28"
                   >
                     {src ? (
@@ -137,11 +147,16 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                       <img src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
                     ) : (
                       <span className="flex h-full w-full flex-col bg-glow-soft p-2.5 text-start ring-1 ring-inset ring-glow/30">
-                        <QuoteIcon size={12} className="mb-1 text-glow" />
+                        {voice ? <VoiceIcon size={15} className="mb-1 text-glow" /> : <QuoteIcon size={12} className="mb-1 text-glow" />}
                         {/* A long word (Immobilienmanagement) breaks with a hyphen instead of being cut at the edge. */}
-                        <span dir="auto" className="line-clamp-4 hyphens-auto text-[11px] leading-[1.3] text-ink/85 [overflow-wrap:anywhere]">
-                          {card.title ?? card.text}
+                        <span dir="auto" className={`hyphens-auto text-[11px] leading-[1.3] text-ink/85 [overflow-wrap:anywhere] ${length ? "line-clamp-3" : "line-clamp-4"}`}>
+                          {words}
                         </span>
+                        {length && (
+                          <span className="mt-auto text-[10px] tabular-nums text-soft" dir="ltr">
+                            {length}
+                          </span>
+                        )}
                       </span>
                     )}
                   </Link>

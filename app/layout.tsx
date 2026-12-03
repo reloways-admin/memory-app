@@ -12,6 +12,8 @@ import { pendingRequestCount } from "@/lib/wall";
 import { count, eq } from "drizzle-orm";
 import { inbox, voiceInbox, momentInbox, linkInbox, eventInbox } from "@/lib/db/schema";
 import "./globals.css";
+import { cookies } from "next/headers";
+import { THEME_COOKIE, themeOf } from "@/lib/theme";
 
 // One family for everything: Google Sans (Hebrew and Latin), from Google Fonts, served by the app.
 const googleSans = Google_Sans({
@@ -56,25 +58,28 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export const viewport: Viewport = {
-  width: "device-width",
-  initialScale: 1,
-  viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f7f7f5" },
-    { media: "(prefers-color-scheme: dark)", color: "#0b0b0c" },
-  ],
-};
+/** The phone's bar above the page in the page's colour: light unless dark was chosen (lib/theme.ts). */
+export async function generateViewport(): Promise<Viewport> {
+  const theme = themeOf((await cookies()).get(THEME_COOKIE)?.value);
+  return {
+    width: "device-width",
+    initialScale: 1,
+    viewportFit: "cover",
+    themeColor: theme === "dark" ? "#0b0b0c" : "#f7f7f5",
+  };
+}
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const { settings, viewer, pending, waiting } = await placeInfo();
   const lang = await viewerLang(viewer?.lang, settings?.defaultLang);
   const t = messagesFor(lang);
+  // Light unless this device chose dark (components/ThemeSwitch.tsx).
+  const theme = themeOf((await cookies()).get(THEME_COOKIE)?.value);
   return (
-    <html lang={lang} dir={t.dir} className={googleSans.variable}>
+    <html lang={lang} dir={t.dir} data-theme={theme} className={googleSans.variable}>
       <body className="bg-paper text-ink antialiased">
         {viewer && settings ? (
-          <Shell t={t} lang={lang} name={nameFor(settings, lang)} viewer={viewer} pendingRequests={pending} waiting={waiting} demo={isDemo()}>
+          <Shell t={t} lang={lang} theme={theme} name={nameFor(settings, lang)} viewer={viewer} pendingRequests={pending} waiting={waiting} demo={isDemo()}>
             {children}
           </Shell>
         ) : (

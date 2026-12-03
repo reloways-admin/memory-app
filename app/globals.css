@@ -1,6 +1,12 @@
 @import "tailwindcss";
 
 /*
+ * Light unless someone chooses dark (components/ThemeSwitch.tsx sets <html data-theme="dark">, kept
+ * in a cookie). Tailwind's dark: follows that choice, not the phone's own setting.
+ */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/*
  * The look: modern and calm. One sans family (Google Sans) for everything, set large and bold
  * for names and years, with tight tracking. Photos are the content: big, edge to edge on
  * phones, rounded, no frames. Neutral surfaces, hairline borders, glass bars. One warm light
@@ -42,23 +48,21 @@
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #0b0b0c;
-    --card: #161618;
-    --raised: #1f1f22;
-    --ink: #f4f4f2;
-    --ink-soft: #a3a3a0;
-    --ink-faint: #8c8c87;
-    --line: #26262a;
-    --glow: #ffad33;
-    --glow-ink: #1a1102;
-    --glow-soft: #2b1f0b;
-    --media: #1c1c1f;
-    --shadow: 0 1px 2px rgb(0 0 0 / 0.5), 0 6px 18px rgb(0 0 0 / 0.4);
-    --shadow-lift: 0 2px 8px rgb(0 0 0 / 0.5), 0 18px 44px rgb(0 0 0 / 0.6);
-    color-scheme: dark;
-  }
+:root[data-theme="dark"] {
+  --paper: #0b0b0c;
+  --card: #161618;
+  --raised: #1f1f22;
+  --ink: #f4f4f2;
+  --ink-soft: #a3a3a0;
+  --ink-faint: #8c8c87;
+  --line: #26262a;
+  --glow: #ffad33;
+  --glow-ink: #1a1102;
+  --glow-soft: #2b1f0b;
+  --media: #1c1c1f;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.5), 0 6px 18px rgb(0 0 0 / 0.4);
+  --shadow-lift: 0 2px 8px rgb(0 0 0 / 0.5), 0 18px 44px rgb(0 0 0 / 0.6);
+  color-scheme: dark;
 }
 
 html {
@@ -167,7 +171,7 @@ select.field {
 select.field[dir="rtl"] {
   background-position: left 1rem center;
 }
-@media (prefers-color-scheme: dark) {
+[data-theme="dark"] {
   select.field {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a3a3a0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   }
@@ -230,7 +234,7 @@ select.field[dir="rtl"] {
 .note-2 { background: #e5eef7; }
 .note-3 { background: #f1e8f4; }
 .note-4 { background: #f7e7e2; }
-@media (prefers-color-scheme: dark) {
+[data-theme="dark"] {
   .note-0 { background: #2a2416; }
   .note-1 { background: #1d261b; }
   .note-2 { background: #19212b; }

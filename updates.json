@@ -2,6 +2,27 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.5",
+      "date": "2026-12-03",
+      "notes": {
+        "he": [
+          "האתר בהיר תמיד, גם כשהטלפון במצב כהה. כפתור ירח בסרגל העליון (ליד הגלובוס) מעביר למצב כהה, ושמש מחזירה לבהיר. אותה בחירה גם בהגדרות שלי › שפה ומראה. הבחירה נשמרת במכשיר.",
+          "תיקון: ב\"נוספו לאחרונה\", הודעה קולית בלי כותרת הופיעה ככרטיס ריק. עכשיו רואים סמל של קול, ממי היא (או מה שנאמר בה) ואת האורך; שיחה בלי כותרת מראה את ההודעה הראשונה.",
+          "תיקון: בטלפון, הריבוע הראשון ב\"נוספו לאחרונה\" נדבק לקצה המסך ונחתך. עכשיו הוא מתחיל באותו רווח כמו הכותרת."
+        ],
+        "de": [
+          "Die Seite ist immer hell, auch wenn das Handy im dunklen Modus ist. Ein Mond in der oberen Leiste (neben dem Globus) schaltet auf dunkel, eine Sonne zurück auf hell. Dieselbe Wahl auch unter Meine Einstellungen › Sprache & Aussehen. Sie bleibt auf dem Gerät.",
+          "Behoben: Unter „Zuletzt hinzugefügt“ erschien eine Sprachnachricht ohne Titel als leere Karte. Jetzt zeigt sie ein Stimm-Zeichen, von wem sie ist (oder was gesagt wird) und die Länge; ein Gespräch ohne Titel zeigt seine erste Nachricht.",
+          "Behoben: Auf dem Handy klebte das erste Quadrat unter „Zuletzt hinzugefügt“ am Bildschirmrand und war abgeschnitten. Jetzt beginnt es mit demselben Abstand wie die Überschrift."
+        ],
+        "en": [
+          "The site is light, also when the phone is in dark mode. A moon in the top bar (beside the globe) turns it dark, a sun turns it light again. The same choice is under My settings › Language & look. It is kept on the device.",
+          "Fixed: under \"Recently added\", a voice message without a title showed as an empty card. Now it shows a voice sign, whose it is (or what is said) and its length; a conversation without a title shows its first message.",
+          "Fixed: on a phone, the first square under \"Recently added\" stuck to the screen's edge and was cut. Now it starts at the same margin as the heading."
+        ]
+      }
+    },
+    {
       "version": "0.6.4",
       "date": "2026-12-03",
       "notes": {

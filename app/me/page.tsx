@@ -13,6 +13,9 @@ import { signOut } from "@/app/actions";
 import { TitleRow } from "@/components/BackButton";
 import { PageTabs } from "@/components/PageTabs";
 import { NewsToggle } from "@/components/NewsToggle";
+import { ThemeChoice } from "@/components/ThemeSwitch";
+import { THEME_COOKIE, themeOf } from "@/lib/theme";
+import { cookies } from "next/headers";
 
 const TABS = ["me", "language", "signin"] as const;
 type Tab = (typeof TABS)[number];
@@ -44,7 +47,13 @@ export default async function MePage({ searchParams }: PageProps<"/me">) {
         </>
       )}
 
-      {tab === "language" && <MySettings lang={lang} name={viewer.name} email={me?.email ?? ""} show={["language"]} />}
+      {tab === "language" && (
+        <>
+          <MySettings lang={lang} name={viewer.name} email={me?.email ?? ""} show={["language"]} />
+          {/* Light or dark, on this device (components/ThemeSwitch.tsx). */}
+          <ThemeChoice initial={themeOf((await cookies()).get(THEME_COOKIE)?.value)} labels={t.theme} />
+        </>
+      )}
 
       {tab === "signin" && (
         <>

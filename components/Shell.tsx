@@ -12,11 +12,14 @@ import { ReviewBanner } from "./ReviewBanner";
 import { AskIcon, PeopleIcon, PlusIcon, TimelineIcon, WallIcon } from "./Icons";
 import { faceUrl } from "@/lib/face";
 import { LangSwitch } from "./LangSwitch";
+import { ThemeSwitch } from "./ThemeSwitch";
+import type { Theme } from "@/lib/theme";
 
 /** The frame of every signed-in page: a glass top bar, and on phones a floating bar below. */
 export function Shell({
   t,
   lang,
+  theme,
   name,
   viewer,
   pendingRequests = 0,
@@ -26,6 +29,8 @@ export function Shell({
 }: {
   t: Messages;
   lang: Lang;
+  /** Light unless this device chose dark (lib/theme.ts). */
+  theme: Theme;
   name: string;
   viewer: Viewer;
   pendingRequests?: number;
@@ -59,6 +64,7 @@ export function Shell({
               {t.nav.add}
             </Link>
             {/* The language, one tap away on every page (components/LangSwitch.tsx). */}
+            <ThemeSwitch initial={theme} labels={{ toDark: t.theme.toDark, toLight: t.theme.toLight }} />
             <LangSwitch lang={lang} label={t.nav.language} />
             <UserMenu
               lang={lang}

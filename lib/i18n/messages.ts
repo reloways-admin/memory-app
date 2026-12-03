@@ -73,7 +73,7 @@ const en = {
     home: "Home",
   },
   me: {
-    tabs: { me: "Me", language: "Language", signin: "Signing in" },
+    tabs: { me: "Me", language: "Language & look", signin: "Signing in" },
     google: "Google",
     googleHelp: "Connect your Google account to come in with it on any device.",
     googleConnect: "Connect Google",
@@ -773,6 +773,14 @@ const en = {
     pending: (n: number) => (n === 1 ? "one request waiting" : `${n} requests waiting`),
     tooMany: "There are many open requests right now. Please try again later.",
   },
+  theme: {
+    title: "Light or dark",
+    help: "How the site looks on this device. Light unless you choose dark.",
+    light: "Light",
+    dark: "Dark",
+    toDark: "Dark mode",
+    toLight: "Light mode",
+  },
   translate: {
     button: "Translate",
     pageButton: "Everything in English",
@@ -1274,7 +1282,7 @@ const de: Messages = {
     home: "Zur Startseite",
   },
   me: {
-    tabs: { me: "Ich", language: "Sprache", signin: "Anmeldung" },
+    tabs: { me: "Ich", language: "Sprache & Aussehen", signin: "Anmeldung" },
     google: "Google",
     googleHelp: "Verbinde dein Google-Konto, um damit auf jedem Gerät hereinzukommen.",
     googleConnect: "Google verbinden",
@@ -1974,6 +1982,14 @@ const de: Messages = {
     pending: (n) => (n === 1 ? "eine Anfrage wartet" : `${n} Anfragen warten`),
     tooMany: "Gerade sind viele Anfragen offen. Bitte später noch einmal versuchen.",
   },
+  theme: {
+    title: "Hell oder dunkel",
+    help: "Wie die Seite auf diesem Gerät aussieht. Hell, außer du wählst dunkel.",
+    light: "Hell",
+    dark: "Dunkel",
+    toDark: "Dunkler Modus",
+    toLight: "Heller Modus",
+  },
   translate: {
     button: "Übersetzen",
     pageButton: "Alles auf Deutsch",
@@ -2475,7 +2491,7 @@ const he: Messages = {
     home: "לעמוד הבית",
   },
   me: {
-    tabs: { me: "אני", language: "שפה", signin: "כניסה" },
+    tabs: { me: "אני", language: "שפה ומראה", signin: "כניסה" },
     google: "Google",
     googleHelp: "מחברים את חשבון ה־Google כדי להיכנס איתו מכל מכשיר.",
     googleConnect: "חיבור Google",
@@ -3178,6 +3194,14 @@ const he: Messages = {
     decline: "לא לאשר",
     pending: (n: number) => (n === 1 ? "בקשה אחת מחכה" : `${n} בקשות מחכות`),
     tooMany: "יש כרגע הרבה בקשות פתוחות. אפשר לנסות שוב מאוחר יותר.",
+  },
+  theme: {
+    title: "בהיר או כהה",
+    help: "איך האתר נראה במכשיר הזה. בהיר, אלא אם בוחרים כהה.",
+    light: "בהיר",
+    dark: "כהה",
+    toDark: "מצב כהה",
+    toLight: "מצב בהיר",
   },
   translate: {
     button: "לתרגם",
