@@ -54,7 +54,24 @@ async function calmCards(db: Db, lang: Lang, viewer: Viewer): Promise<MemoryCard
  * their events' names; then what people wrote to him, with a place to write. No counts, nothing to
  * work through. All the memories at the end only for whoever may see them.
  */
-export async function CalmHome({ db, settings, lang, t, viewer, canLeave }: { db: Db; settings: Settings; lang: Lang; t: Messages; viewer: Viewer; canLeave: boolean }) {
+export async function CalmHome({
+  db,
+  settings,
+  lang,
+  t,
+  viewer,
+  canLeave,
+  preview = false,
+}: {
+  db: Db;
+  settings: Settings;
+  lang: Lang;
+  t: Messages;
+  viewer: Viewer;
+  canLeave: boolean;
+  /** An admin looking before it is on: only they see it (lib/calm-access.ts). */
+  preview?: boolean;
+}) {
   const name = nameFor(settings, lang);
   const [cards, { items, titles }, cover, notes, memberNames] = await Promise.all([
     calmCards(db, lang, viewer),
@@ -140,6 +157,15 @@ export async function CalmHome({ db, settings, lang, t, viewer, canLeave }: { db
 
   return (
     <div className="mx-auto max-w-5xl pb-16 md:px-8">
+      {/* Before it is on, only an admin sees this: said plainly, with the way back to choosing. */}
+      {preview && (
+        <div role="status" className="mx-4 mt-4 flex flex-wrap items-center gap-3 rounded-[18px] bg-glow-soft px-4 py-3 ring-1 ring-glow/30 md:mx-0">
+          <p className="min-w-0 flex-1 basis-64 text-sm font-medium">{t.calm.previewNote}</p>
+          <Link href="/calm" className="shrink-0 rounded-full bg-ink px-4 py-2 text-sm font-medium text-paper">
+            {t.calm.previewBack}
+          </Link>
+        </div>
+      )}
       {/* Whoever may see both areas switches here: the selection, or the personal area. */}
       {canLeave ? (
         <div className="pb-4 md:pb-5">

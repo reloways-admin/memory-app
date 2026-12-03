@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { calmPickYears, calmYearPhotos, calmYears, setCalm, setCalmOn, setFullView, suggestCalmYear, type PickTile } from "@/app/calm-actions";
+import { calmPickYears, calmYearPhotos, calmYears, chooseView, setCalm, setCalmOn, setFullView, suggestCalmYear, type PickTile } from "@/app/calm-actions";
 import { Avatar } from "./Avatar";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
@@ -118,6 +118,17 @@ export function CalmCurate({ lang, on, suggested, chosen, people }: { lang: Lang
         >
           {on ? labels.turnOff : labels.turnOn}
         </button>
+        {/* How it looks to everyone invited: before it is on, only for this admin (lib/calm-access.ts: preview). */}
+        {chosen.length > 0 && (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => start(() => chooseView("calm"))}
+            className="rounded-full px-5 py-2.5 text-sm font-medium ring-1 ring-line hover:ring-ink/30 disabled:opacity-60"
+          >
+            {on ? labels.look : labels.preview}
+          </button>
+        )}
       </section>
 
       {/* Who sees everything: everyone invited sees the selection; only those turned on here see all the memories too. */}

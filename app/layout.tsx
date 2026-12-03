@@ -42,10 +42,10 @@ async function placeInfo() {
         ])).reduce((sum, rows) => sum + Number(rows[0]?.n ?? 0), 0)
       : 0;
     // The quiet selection (lib/calm.ts): on with something in it, and what this viewer may see.
-    const calm = viewer ? await calmState(db, settings, viewer) : { ready: false, access: "family" as const };
+    const calm = viewer ? await calmState(db, settings, viewer) : { ready: false, access: "family" as const, preview: false };
     return { settings, viewer, pending, waiting, calm };
   } catch {
-    return { settings: null, viewer: null, pending: 0, waiting: 0, calm: { ready: false, access: "family" as const } };
+    return { settings: null, viewer: null, pending: 0, waiting: 0, calm: { ready: false, access: "family" as const, preview: false } };
   }
 }
 

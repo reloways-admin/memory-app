@@ -831,6 +831,10 @@ const en = {
     addOwnNone: "No more photos from this year outside the selection.",
     addOwnLoading: "Bringing the photos…",
     added: (n: number) => (n === 1 ? "1 added" : `${n} added`),
+    preview: "Preview: see how it looks",
+    look: "See the selection",
+    previewNote: "Preview: the selection is still off, and only you see this page. This is how everyone invited will see it once it is on.",
+    previewBack: "Back to choosing",
     years: (from: number, to: number) => `${from}–${to}`,
   },
   theme: {
@@ -2100,6 +2104,10 @@ const de: Messages = {
     addOwnNone: "Keine weiteren Fotos aus diesem Jahr außerhalb der Auswahl.",
     addOwnLoading: "Fotos werden geholt…",
     added: (n: number) => `${n} hinzugefügt`,
+    preview: "Vorschau: so sieht es aus",
+    look: "Die Auswahl ansehen",
+    previewNote: "Vorschau: Die Auswahl ist noch aus, und nur du siehst diese Seite. So sehen sie alle Eingeladenen, sobald sie an ist.",
+    previewBack: "Zurück zum Auswählen",
     years: (from: number, to: number) => `${from}–${to}`,
   },
   theme: {
@@ -3373,6 +3381,10 @@ const he: Messages = {
     addOwnNone: "אין עוד תמונות מהשנה הזו מחוץ למבחר.",
     addOwnLoading: "מביאים את התמונות…",
     added: (n: number) => (n === 1 ? "נוספה אחת" : `נוספו ${n}`),
+    preview: "תצוגה מקדימה: איך זה נראה",
+    look: "לראות את המבחר",
+    previewNote: "תצוגה מקדימה: המבחר עוד כבוי, והעמוד הזה מוצג רק לך. כך יראו אותו כל המוזמנים אחרי שהמבחר יודלק.",
+    previewBack: "חזרה לבחירה",
     years: (from: number, to: number) => `${from}–${to}`,
   },
   theme: {

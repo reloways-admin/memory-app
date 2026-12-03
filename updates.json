@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.7",
+      "date": "2026-12-03",
+      "notes": {
+        "he": [
+          "למנהלים: תצוגה מקדימה של המבחר לפני שמדליקים אותו. בתפריט › המבחר › \"תצוגה מקדימה: איך זה נראה\" רואים את העמוד בדיוק כמו שהמוזמנים יראו אותו. עד שהמבחר יודלק, רק מנהלים רואים אותו."
+        ],
+        "de": [
+          "Für Admins: eine Vorschau der Auswahl, bevor sie an ist. Im Menü › Die Auswahl › „Vorschau: so sieht es aus“ siehst du die Seite genau so, wie die Eingeladenen sie sehen werden. Bis sie an ist, sehen sie nur Admins."
+        ],
+        "en": [
+          "For admins: a preview of the selection before it is on. In the menu › The selection › \"Preview: see how it looks\" you see the page exactly as invited people will. Until it is on, only admins see it."
+        ]
+      }
+    },
+    {
       "version": "0.6.6",
       "date": "2026-12-03",
       "notes": {

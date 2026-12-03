@@ -20,7 +20,7 @@ export type PageContext = {
   lang: Lang;
   t: Messages;
   /** The quiet selection (lib/calm.ts): whether it is on with something in it, and what this viewer may see. */
-  calm: { ready: boolean; access: CalmAccess };
+  calm: { ready: boolean; access: CalmAccess; preview: boolean };
 };
 
 /**

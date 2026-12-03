@@ -32,7 +32,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const { db, viewer, settings, lang, t, calm } = await pageContext({ quiet: true });
   // The quiet selection first, when the place turned it on and something is chosen (lib/calm.ts).
   if (seesCalm(calm.ready, calm.access, (await cookies()).get(VIEW_COOKIE)?.value)) {
-    return <CalmHome db={db} settings={settings} lang={lang} t={t} viewer={viewer} canLeave={calm.access !== "family"} />;
+    return <CalmHome db={db} settings={settings} lang={lang} t={t} viewer={viewer} canLeave={calm.access !== "family"} preview={calm.preview} />;
   }
   const [{ items, titles }, zoom, total, today, recent, cover, faces] = await Promise.all([
     timeItems(db, lang),
