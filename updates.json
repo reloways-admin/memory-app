@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.11",
+      "date": "2026-12-03",
+      "notes": {
+        "he": [
+          "בעמוד של זיכרון, האפשרות השלישית ב\"מי רואה\" נקראת עכשיו \"רק לאנשים מסוימים\" (במקום \"רק ל…\", שנראה כמו טקסט חתוך). לחיצה עליה פותחת את רשימת האנשים לבחירה."
+        ],
+        "de": [
+          "Auf der Seite einer Erinnerung heißt die dritte Wahl bei „Wer es sieht“ jetzt „Nur für bestimmte Menschen“ (statt „Nur für…“, das abgeschnitten wirkte). Ein Tippen darauf öffnet die Liste der Menschen."
+        ],
+        "en": [
+          "On a memory's page, the third choice under \"Who sees it\" now reads \"Only for certain people\" (instead of \"Only for…\", which looked cut off). Tapping it opens the list of people to choose."
+        ]
+      }
+    },
+    {
       "version": "0.6.10",
       "date": "2026-12-03",
       "notes": {
