@@ -1,5 +1,6 @@
 "use client";
 
+import { GoesTo } from "./GoesTo";
 import { useState } from "react";
 import { useBusy } from "./use-busy";
 import { discardVoices, ownVoiceInbox, publishVoices, titleVoice } from "@/app/voice-actions";
@@ -31,7 +32,7 @@ export type VoiceItem = {
  * you like, publish it (✓, onto the timeline on the day it was sent) or leave it out (✕, the file
  * is deleted, after asking). "Only Ruth" shows their own voice; whose voice it is can be changed.
  */
-export function VoiceReview({ lang, name, items: initial, transcribeOn = false }: { lang: Lang; name: string; items: VoiceItem[]; transcribeOn?: boolean }) {
+export function VoiceReview({ lang, name, items: initial, transcribeOn = false, goes }: { lang: Lang; name: string; items: VoiceItem[]; transcribeOn?: boolean; goes?: string }) {
   const t = MESSAGES[lang];
   const v = t.voiceReview;
   const [items, setItems] = useState(initial);
@@ -89,6 +90,7 @@ export function VoiceReview({ lang, name, items: initial, transcribeOn = false }
         {v.title}
       </h2>
       <p className="mt-1 max-w-2xl text-sm text-soft">{v.intro}</p>
+      {goes && <GoesTo text={goes} />}
 
       <div className="mt-5 flex flex-wrap items-center gap-2">
         <span className="text-sm text-soft">{v.filter}</span>

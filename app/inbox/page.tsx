@@ -42,7 +42,10 @@ type Show = (typeof SHOWS)[number];
  * through them a kind at a time; only that kind is loaded.
  */
 export default async function InboxPage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
-  const { db, settings, lang, t, viewer } = await pageContext();
+  const { db, settings, lang, t, viewer, calm } = await pageContext();
+  // While the selection is on, what is approved here goes to the personal area, not to everyone (components/import/GoesTo.tsx).
+  const selectionOn = settings.calmOn && calm.ready;
+  const goes = selectionOn ? t.goes.personal : t.goes.everyone;
   const asked = (await searchParams).show;
   const show: Show = (SHOWS as readonly string[]).includes(asked ?? "") ? (asked as Show) : "all";
   const wants = (kind: Exclude<Show, "all">) => show === "all" || show === kind;
@@ -125,6 +128,8 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     sender: row.sender,
     chatApp: row.chatApp,
     chatName: row.chatName,
+    // Who sees the photo now: what is added shows wherever it shows.
+    shared: row.seen ? (selectionOn ? row.seen.selection : !row.seen.hidden) : false,
   }));
   // The photo beside each sender: his own, the members', and mine (I brought these chats).
   const faces = momentRows.length ? await chatFaces(db, settings) : null;
@@ -261,7 +266,9 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   return (
     <div data-review-page className="mx-auto max-w-5xl px-4 py-8 md:px-8">
       <TitleRow title={t.import.reviewTitle} back={{ href: "/import", label: t.common.back }} />
-      <p className="mt-3 max-w-2xl text-soft">{t.import.reviewIntro}</p>
+      <p className="mt-3 max-w-2xl text-soft">
+        {t.goes.intro} {goes}
+      </p>
       {/* One kind at a time (photos, conversations, voice messages…), each with how many wait. */}
       {!nothing && (
         <nav aria-label={t.import.filter.label} className="mt-5 flex flex-wrap gap-2">
@@ -282,11 +289,11 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       {show !== "all" && tabs.find((tab) => tab.key === show)?.n === 0 && <p className="mt-8 text-soft">{t.import.filter.none}</p>}
       {/* One switch for the whole list: what the chats said and what the AI wrote, in my language. */}
       <ReviewTranslation lang={lang} enabled={aiEnabled() || fakeAi()}>
-      <EventReview lang={lang} items={events} />
-      <LinkReview lang={lang} items={links} />
-      <MomentReview lang={lang} items={moments} />
-      <VoiceReview lang={lang} name={nameFor(settings, lang)} items={voices} transcribeOn={transcriptionAvailable()} />
-      {(items.length > 0 || nothing) && <InboxReview lang={lang} items={items} unsorted={counts.unsorted} unplaced={counts.unplaced} unspotted={counts.unspotted} placeOptions={placeOptions} aiOn={aiEnabled()} geoOn={geoProvider() !== null} trips={trips} home={home ? countryName(home, lang) : ""} holidays={holidays} holidaySets={holidaySetsOf(settings)} canChooseSets={isAdmin(viewer)} />}
+      <EventReview lang={lang} items={events} goes={t.goes.events} />
+      <LinkReview lang={lang} items={links} goes={t.goes.links} selection={selectionOn} />
+      <MomentReview lang={lang} items={moments} goes={goes} />
+      <VoiceReview lang={lang} name={nameFor(settings, lang)} items={voices} transcribeOn={transcriptionAvailable()} goes={goes} />
+      {(items.length > 0 || nothing) && <InboxReview lang={lang} items={items} unsorted={counts.unsorted} unplaced={counts.unplaced} unspotted={counts.unspotted} placeOptions={placeOptions} aiOn={aiEnabled()} geoOn={geoProvider() !== null} trips={trips} home={home ? countryName(home, lang) : ""} holidays={holidays} holidaySets={holidaySetsOf(settings)} canChooseSets={isAdmin(viewer)} selection={selectionOn} />}
       </ReviewTranslation>
     </div>
   );

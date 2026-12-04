@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.23",
+      "date": "2026-12-05",
+      "notes": {
+        "he": [
+          "„לבדיקה” אומר עכשיו לאן נכנס כל דבר: כשהמבחר פועל, מה שמאשרים נכנס לאישי (אתה, המנהלים ומי שרואה הכול), ולמבחר רק מה שמנהל בוחר.",
+          "בהשלמות מצ׳אטים יש סימון לתמונה שכל המשפחה רואה, כי מה שמוסיפים לה יופיע לכולם, וכפתור „בלי המילים” שמוסיף רק תאריך ומקום."
+        ],
+        "de": [
+          "„Zu prüfen“ sagt jetzt, wohin alles geht: Ist die Auswahl an, kommt Freigegebenes in den persönlichen Bereich (du, die Admins und wer alles sieht), in die Auswahl nur, was ein Admin auswählt.",
+          "Bei Ergänzungen aus Chats ist ein Foto markiert, das die ganze Familie sieht, denn was dazukommt, sehen alle; „Ohne die Worte“ übernimmt nur Datum und Ort."
+        ],
+        "en": [
+          "To review now says where everything goes: while the selection is on, what you approve goes to the personal area (you, the admins and whoever sees everything), and into the selection only what an admin chooses.",
+          "Chat completions mark a photo the whole family sees, since what is added shows to everyone, and \"Without the words\" adds only the date and the place."
+        ]
+      }
+    },
+    {
       "version": "0.6.22",
       "date": "2026-12-04",
       "notes": {

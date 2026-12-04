@@ -1,5 +1,6 @@
 "use client";
 
+import { GoesTo } from "./GoesTo";
 import { useState } from "react";
 import { useBusy } from "./use-busy";
 import { discardMoments, publishMoments, titleMoment, trimMoment } from "@/app/moment-actions";
@@ -57,7 +58,7 @@ function momentGhost(item: MomentItem) {
   );
 }
 
-export function MomentReview({ lang, items: initial }: { lang: Lang; items: MomentItem[] }) {
+export function MomentReview({ lang, items: initial, goes }: { lang: Lang; items: MomentItem[]; goes?: string }) {
   const tr = useReviewTranslation();
   // The AI's title as it came: only that is translated (a title being changed here may not be saved yet).
   const [titled] = useState(() => new Map(initial.map((item) => [item.id, item.title])));
@@ -102,6 +103,7 @@ export function MomentReview({ lang, items: initial }: { lang: Lang; items: Mome
         {m.title}
       </h2>
       <p className="mt-1 max-w-2xl text-sm text-soft">{m.intro}</p>
+      {goes && <GoesTo text={goes} />}
       {/* Drawn as they come near the screen (components/Near.tsx). */}
       <ul className="mt-6 flex flex-col gap-6">
         <Near

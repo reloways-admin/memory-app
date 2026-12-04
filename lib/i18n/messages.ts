@@ -494,6 +494,16 @@ const en = {
     offAsk: "Stop getting the email when something new comes in?",
     offDone: "Done. This email won't come to you anymore. You can turn it on again in My settings.",
   },
+  goes: {
+    intro: "Only you see what waits here.",
+    personal: "What you approve goes to the personal area: you, the admins and whoever sees everything see it. Only what an admin chooses goes into the selection the whole family sees.",
+    everyone: "What you approve appears on the timeline for the whole family.",
+    links: "Applying adds to a photo that is already here, so what is added shows wherever the photo shows.",
+    events: "A name for days shows only beside memories the viewer already sees.",
+    inSelection: "This photo is in the selection: what is added will show to the whole family.",
+    everyoneSees: "The whole family sees this photo: what is added will show to everyone.",
+    withoutWords: "Without the words",
+  },
   holidays: {
     title: "Holidays and your own days",
     help: "Photos from days that come back every year. Keep them as one group with a name, change the name, or say it wasn't that.",
@@ -1189,7 +1199,10 @@ const en = {
       youCare: (n: number, title: string) =>
         n === 1 ? `First look at the photo under “${title}”: ✓ if everyone may see it, ✗ if not.` : `First look at the ${n} photos under “${title}”: ✓ if everyone may see them, ✗ if not.`,
       youDays: "Go through the days: ✓ goes in, ✗ stays out. Date, place and words can be changed on any photo.",
-      youPublish: (label: string) => `Press “${label}” at the bottom: those photos appear on the timeline for everyone.`,
+      youPublish: (label: string, selection = false) =>
+        selection
+          ? `Press “${label}” at the bottom: those photos go to the personal area. Only what an admin chooses goes into the selection everyone sees.`
+          : `Press “${label}” at the bottom: those photos appear on the timeline for everyone.`,
       youDelete: "Then, if you like, delete those left out. Whatever you neither publish nor delete stays here, only for you.",
     },
     published: (n: number) => (n === 1 ? "1 photo published." : `${n} photos published.`),
@@ -1838,6 +1851,16 @@ const de: Messages = {
     mineHelp: "Für Admins: neue Erinnerungen, Notizen an der Pinnwand und Anfragen zum Beitreten, höchstens einmal pro Stunde. Nie, was du selbst hinzufügst oder jemand als persönlich geteilt hat.",
     offAsk: "Keine E-Mail mehr bekommen, wenn etwas Neues dazukommt?",
     offDone: "Erledigt. Diese E-Mail kommt nicht mehr zu dir. In deinen Einstellungen kannst du sie wieder einschalten.",
+  },
+  goes: {
+    intro: "Was hier wartet, siehst nur du.",
+    personal: "Was du freigibst, kommt in den persönlichen Bereich: Ihn sehen du, die Admins und wer alles sieht. In die Auswahl, die die ganze Familie sieht, kommt nur, was ein Admin auswählt.",
+    everyone: "Was du freigibst, erscheint für die ganze Familie auf der Zeitleiste.",
+    links: "Übernehmen ergänzt ein Foto, das schon hier ist: Was dazukommt, erscheint überall, wo das Foto erscheint.",
+    events: "Ein Name für Tage erscheint nur neben Erinnerungen, die man ohnehin sieht.",
+    inSelection: "Dieses Foto ist in der Auswahl: Was dazukommt, sieht die ganze Familie.",
+    everyoneSees: "Die ganze Familie sieht dieses Foto: Was dazukommt, sehen alle.",
+    withoutWords: "Ohne die Worte",
   },
   holidays: {
     title: "Feiertage und eure eigenen Tage",
@@ -2536,7 +2559,10 @@ const de: Messages = {
           ? `Schau dir zuerst das Foto unter „${title}“ an: ✓, wenn alle es sehen dürfen, ✗, wenn nicht.`
           : `Schau dir zuerst die ${n} Fotos unter „${title}“ an: ✓, wenn alle sie sehen dürfen, ✗, wenn nicht.`,
       youDays: "Geh die Tage durch: ✓ kommt rein, ✗ bleibt draußen. Datum, Ort und Worte kannst du an jedem Foto ändern.",
-      youPublish: (label) => `Unten auf „${label}“ drücken: Diese Fotos erscheinen für alle auf der Zeitleiste.`,
+      youPublish: (label, selection = false) =>
+        selection
+          ? `Unten auf „${label}“ drücken: Diese Fotos kommen in den persönlichen Bereich. In die Auswahl, die alle sehen, kommt nur, was ein Admin auswählt.`
+          : `Unten auf „${label}“ drücken: Diese Fotos erscheinen für alle auf der Zeitleiste.`,
       youDelete: "Danach, wenn du willst, die weggelassenen löschen. Was du weder freigibst noch löschst, bleibt hier, nur für dich.",
     },
     published: (n) => (n === 1 ? "1 Foto freigegeben." : `${n} Fotos freigegeben.`),
@@ -3187,6 +3213,16 @@ const he: Messages = {
     mineHelp: "למנהלים: זיכרונות חדשים, פתקים בקיר הפתקים ובקשות להצטרף, לכל היותר פעם בשעה. אף פעם לא על מה שהוספת בעצמך, ולא על מה שמישהו שיתף כאישי.",
     offAsk: "להפסיק לקבל מייל כשמשהו חדש נכנס?",
     offDone: "בוצע. המייל הזה לא יגיע אליך יותר. אפשר להפעיל אותו שוב בהגדרות שלי.",
+  },
+  goes: {
+    intro: "מה שמחכה כאן מוצג רק לך.",
+    personal: "מה שמאשרים נכנס לאישי: רואים אותו אתה, המנהלים ומי שרואה הכול. למבחר, שכל המשפחה רואה, נכנס רק מה שמנהל בוחר.",
+    everyone: "מה שמאשרים מופיע לכל המשפחה בציר הזמן.",
+    links: "האישור מוסיף לתמונה שכבר כאן, ולכן מה שמוסיפים מופיע בכל מקום שהתמונה מופיעה.",
+    events: "שם לימים מופיע רק ליד זיכרונות שמי שמסתכל כבר רואה.",
+    inSelection: "התמונה הזאת במבחר: מה שמוסיפים יופיע לכל המשפחה.",
+    everyoneSees: "כל המשפחה רואה את התמונה הזאת: מה שמוסיפים יופיע לכולם.",
+    withoutWords: "בלי המילים",
   },
   holidays: {
     title: "חגים והימים שלכם",
@@ -3882,7 +3918,10 @@ const he: Messages = {
       youCare: (n: number, title: string) =>
         n === 1 ? `קודם להסתכל על התמונה ב„${title}”: ✓ אם כולם יכולים לראות אותה, ✗ אם לא.` : `קודם להסתכל על ${n} התמונות ב„${title}”: ✓ אם כולם יכולים לראות אותן, ✗ אם לא.`,
       youDays: "לעבור על הימים: ✓ נכנס, ✗ נשאר בחוץ. תאריך, מקום ומילים אפשר לשנות בכל תמונה.",
-      youPublish: (label: string) => `ללחוץ למטה על „${label}”: התמונות האלה יופיעו לכולם בציר הזמן.`,
+      youPublish: (label: string, selection = false) =>
+        selection
+          ? `ללחוץ למטה על „${label}”: התמונות האלה נכנסות לאישי. למבחר, שכולם רואים, נכנס רק מה שמנהל בוחר.`
+          : `ללחוץ למטה על „${label}”: התמונות האלה יופיעו לכולם בציר הזמן.`,
       youDelete: "אחר כך, אם רוצים, למחוק את אלה שבחוץ. מה שלא מאשרים ולא מוחקים נשאר כאן, רק אצלך.",
     },
     published: (n: number) => (n === 1 ? "תמונה אחת אושרה." : `${n} תמונות אושרו.`),

@@ -1,8 +1,9 @@
 "use client";
 
+import { GoesTo } from "./GoesTo";
 import { useState } from "react";
 import { useBusy } from "./use-busy";
-import { applyLinks, dismissLinks, dropLinkPlace } from "@/app/link-actions";
+import { applyLinks, dismissLinks, dropLinkPlace, dropLinkWords } from "@/app/link-actions";
 import { formatDate, parseDate, type Lang, type Precision } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { CheckIcon } from "../Icons";
@@ -29,6 +30,8 @@ export type LinkItem = {
   sender: string | null;
   chatApp: string;
   chatName: string | null;
+  /** The photo is seen by the whole family now (in the selection, or the selection is off): what is added shows to everyone. */
+  shared: boolean;
 };
 
 /**
@@ -36,7 +39,7 @@ export type LinkItem = {
  * chat suggests (a date, "sent that day" or read in the messages, its words, a place). Applying
  * fills only what is missing; "Not this" drops the suggestion.
  */
-export function LinkReview({ lang, items: initial }: { lang: Lang; items: LinkItem[] }) {
+export function LinkReview({ lang, items: initial, goes, selection = false }: { lang: Lang; items: LinkItem[]; goes?: string; selection?: boolean }) {
   const tr = useReviewTranslation();
   const t = MESSAGES[lang];
   const l = t.links;
@@ -76,9 +79,18 @@ export function LinkReview({ lang, items: initial }: { lang: Lang; items: LinkIt
           </p>
         )}
         <Wants refs={[{ kind: "link.words", id: item.id, text: item.words }, { kind: "link.why", id: item.id, text: item.why }]} />
+        {item.shared && (
+          <p className="inline-flex rounded-full bg-glow-soft px-2.5 py-1 text-xs font-medium text-ink">{selection ? t.goes.inSelection : t.goes.everyoneSees}</p>
+        )}
         {item.words && (
-          <p dir="auto" className="words">
-            „{tr.text("link.words", item.id, item.words)}“
+          <p className="flex flex-wrap items-baseline gap-x-3">
+            <span dir="auto" className="words">
+              „{tr.text("link.words", item.id, item.words)}“
+            </span>
+            {/* The words stay in the chat; "Apply" then takes only the date and the place. */}
+            <button type="button" onClick={() => withoutWords(item.id)} disabled={busy.has(item.id)} className="text-xs text-soft underline underline-offset-2 hover:text-ink disabled:opacity-50">
+              {t.goes.withoutWords}
+            </button>
           </p>
         )}
         {item.place && (
@@ -103,6 +115,13 @@ export function LinkReview({ lang, items: initial }: { lang: Lang; items: LinkIt
       </div>
     );
   };
+  function withoutWords(id: string) {
+    run([id], async () => {
+      const result = await dropLinkWords(id).catch(() => ({ ok: false }));
+      if (result.ok) setItems((list) => list.map((item) => (item.id === id ? { ...item, words: null } : item)));
+      else setFailed((before) => new Set([...before, id]));
+    });
+  }
   function withoutPlace(id: string) {
     run([id], async () => {
       const result = await dropLinkPlace(id).catch(() => ({ ok: false }));
@@ -154,6 +173,7 @@ export function LinkReview({ lang, items: initial }: { lang: Lang; items: LinkIt
         {l.reviewTitle}
       </h2>
       <p className="mt-1 max-w-2xl text-sm text-soft">{l.reviewIntro}</p>
+      {goes && <GoesTo text={goes} />}
       {/* Drawn as they come near the screen (components/Near.tsx); a line between them, not above the first. */}
       <ul className="mt-5 [&>:first-child>:first-child]:border-t-0">
         <Near

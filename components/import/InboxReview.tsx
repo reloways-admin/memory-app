@@ -119,6 +119,7 @@ export function InboxReview({
   holidays = [],
   holidaySets = [],
   canChooseSets = false,
+  selection = false,
 }: {
   lang: Lang;
   items: InboxItem[];
@@ -138,6 +139,8 @@ export function InboxReview({
   holidaySets?: HolidaySet[];
   /** An admin: may choose which holidays the family keeps. */
   canChooseSets?: boolean;
+  /** The selection is on: what is published goes to the personal area, not to everyone. */
+  selection?: boolean;
 }) {
   const t = MESSAGES[lang];
   const m = t.import;
@@ -681,7 +684,7 @@ export function InboxReview({
                 ...(careful.length ? [m.steps.youCare(careful.length, m.careTitle)] : []),
                 ...(trips.some((trip) => !trip.saved) ? [m.trips.you] : []),
                 m.steps.youDays,
-                m.steps.youPublish(m.publish(selected.size)),
+                m.steps.youPublish(m.publish(selected.size), selection),
                 m.steps.youDelete,
               ].map((line, i) => (
                 <li key={i} className="flex gap-3">

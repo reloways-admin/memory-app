@@ -4,6 +4,7 @@ import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { reachOf, requireArchive, visibleWhere } from "@/lib/calm-access";
+import { inSelection } from "@/lib/calm";
 import { getDb, type Db } from "@/lib/db/client";
 import { inbox, linkInbox, memories, places } from "@/lib/db/schema";
 import { AiError, aiEnabled, fakeAi, photosFromChat, type PhotoFromChat } from "@/lib/ai";
@@ -143,6 +144,9 @@ export async function addLinkSuggestions(list: unknown): Promise<{ ok: boolean; 
   return { ok: true, count: useful.length };
 }
 
+/** Who sees the photo a suggestion is about: in the selection, hidden; null while it waits in my own "To review". */
+type Seen = { selection: boolean; hidden: boolean } | null;
+
 /** My waiting suggestions, with the photo each is about and what it has now. */
 export async function myLinkInbox() {
   const viewer = await requireArchive();
@@ -154,7 +158,7 @@ export async function myLinkInbox() {
   const [kept, waiting] = await Promise.all([
     memoryIds.length
       ? db
-          .select({ id: memories.id, thumb: memories.thumbPath, full: memories.fullPath, video: memories.videoPath, clip: memories.clipPath, precision: memories.precision, approx: memories.approx, year: memories.year, month: memories.month, day: memories.day, text: memories.text, placeId: memories.placeId })
+          .select({ id: memories.id, thumb: memories.thumbPath, full: memories.fullPath, video: memories.videoPath, clip: memories.clipPath, precision: memories.precision, approx: memories.approx, year: memories.year, month: memories.month, day: memories.day, text: memories.text, placeId: memories.placeId, calm: memories.calm, kind: memories.kind, hiddenAt: memories.hiddenAt })
           .from(memories)
           // Only what they may see: a photo hidden since is left out.
           .where(and(inArray(memories.id, memoryIds), visibleWhere(reach)))
@@ -166,12 +170,16 @@ export async function myLinkInbox() {
   return rows.flatMap((row) => {
     if (row.targetKind === "memory") {
       const target = kept.find((memory) => memory.id === row.targetId);
-      return target ? [{ ...row, thumb: target.thumb, full: target.full, video: target.video, clip: target.clip, now: { precision: target.precision, approx: target.approx, year: target.year, month: target.month, day: target.day, words: target.text, hasPlace: !!target.placeId } }] : [];
+      if (!target) return [];
+      // Who sees the photo (app/inbox/page.tsx says so beside it): what is added shows wherever it shows.
+      const seen = { selection: inSelection({ calm: target.calm, kind: target.kind }), hidden: !!target.hiddenAt } as Seen;
+      return [{ ...row, seen, thumb: target.thumb, full: target.full, video: target.video, clip: target.clip, now: { precision: target.precision, approx: target.approx, year: target.year, month: target.month, day: target.day, words: target.text, hasPlace: !!target.placeId } }];
     }
     const target = waiting.find((item) => item.id === row.targetId);
     if (!target) return [];
     const date = parseDate(target.date);
-    return [{ ...row, thumb: target.thumb, full: target.full, video: target.video, clip: target.clip, now: { precision: date.precision, approx: date.approx, year: date.year, month: date.month, day: date.day, words: target.words, hasPlace: !!target.place } }];
+    // Still waiting in my own "To review": nobody else sees it yet.
+    return [{ ...row, seen: null as Seen, thumb: target.thumb, full: target.full, video: target.video, clip: target.clip, now: { precision: date.precision, approx: date.approx, year: date.year, month: date.month, day: date.day, words: target.words, hasPlace: !!target.place } }];
   });
 }
 
@@ -238,6 +246,16 @@ export async function dropLinkPlace(id: unknown): Promise<{ ok: boolean }> {
   if (!parsed.success) return { ok: false };
   const db = await getDb();
   await db.update(linkInbox).set({ place: null }).where(and(eq(linkInbox.ownerId, viewer.id), eq(linkInbox.id, parsed.data)));
+  return { ok: true };
+}
+
+/** Takes the words out of a suggestion (they stay in the chat, not under the photo); its date and place stay to apply. */
+export async function dropLinkWords(id: unknown): Promise<{ ok: boolean }> {
+  const viewer = await requireArchive();
+  const parsed = z.string().regex(ID).safeParse(id);
+  if (!parsed.success) return { ok: false };
+  const db = await getDb();
+  await db.update(linkInbox).set({ words: null }).where(and(eq(linkInbox.ownerId, viewer.id), eq(linkInbox.id, parsed.data)));
   return { ok: true };
 }
 

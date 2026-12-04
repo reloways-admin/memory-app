@@ -1,5 +1,6 @@
 "use client";
 
+import { GoesTo } from "./GoesTo";
 import { useState } from "react";
 import { useBusy } from "./use-busy";
 import { applyEvents, askFamily, dismissEvents } from "@/app/connect-actions";
@@ -30,7 +31,7 @@ export type EventItem = {
  * name those days (they become one named group on the timeline), ask the family about them
  * (/help/days), or drop the suggestion.
  */
-export function EventReview({ lang, items: initial }: { lang: Lang; items: EventItem[] }) {
+export function EventReview({ lang, items: initial, goes }: { lang: Lang; items: EventItem[]; goes?: string }) {
   const tr = useReviewTranslation();
   // The AI's name as it came: only that is translated (a name being changed here isn't saved yet).
   const [named] = useState(() => new Map(initial.map((item) => [item.id, item.name])));
@@ -63,6 +64,7 @@ export function EventReview({ lang, items: initial }: { lang: Lang; items: Event
         {c.reviewTitle}
       </h2>
       <p className="mt-1 max-w-2xl text-sm text-soft">{c.reviewIntro}</p>
+      {goes && <GoesTo text={goes} />}
       {/* Drawn as they come near the screen (components/Near.tsx); a line between them, not above the first. */}
       <ul className="mt-5 [&>:first-child>:first-child]:border-t-0">
         <Near
