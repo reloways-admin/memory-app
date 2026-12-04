@@ -46,7 +46,7 @@ html[lang="he"] h1 { font-weight: 700; letter-spacing: -0.02em; line-height: 1.0
 html[lang="he"] h2, html[lang="he"] h3, html[lang="he"] .mark { letter-spacing: -0.01em; }
 html[lang="he"] .eyebrow { letter-spacing: 0.02em; }
 * { box-sizing: border-box; }
-html { background: var(--paper); color: var(--ink); -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+html { background: var(--paper); color: var(--ink); -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 80px; }
 body { margin: 0; font-family: var(--body); font-size: 17px; line-height: 1.55; }
 a { color: inherit; }
 :focus-visible { outline: 2px solid var(--light); outline-offset: 3px; border-radius: 6px; }
@@ -63,7 +63,15 @@ a { color: inherit; }
 .langs { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: #ececea; }
 .langs button { all: unset; cursor: pointer; font: 500 13px var(--body); padding: 5px 10px; border-radius: 999px; color: var(--soft); }
 .langs button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
-@media (max-width: 760px) { .bar nav { display: none; } .langs { margin-inline-start: auto; } }
+@media (max-width: 760px) {
+  /* On phones the menu is a second row under the name, scrolling sideways to the page's edges. */
+  html { scroll-padding-top: 112px; }
+  .bar .wrap { flex-wrap: wrap; height: auto; padding-top: 10px; row-gap: 2px; }
+  .bar nav { order: 3; flex: 0 0 calc(100% + 40px); margin-inline: -20px; padding: 0 8px 8px; overflow-x: auto; scrollbar-width: none; }
+  .bar nav::-webkit-scrollbar { display: none; }
+  .bar nav a { flex: none; white-space: nowrap; font-size: 14.5px; }
+  .langs { margin-inline-start: auto; }
+}
 
 /* Buttons */
 .btn { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 500; border-radius: 999px; padding: 14px 24px; transition: transform .15s ease, opacity .15s ease; }
@@ -187,6 +195,8 @@ h2 { font-family: var(--display); font-weight: 700; font-size: clamp(32px, 4.4vw
 footer { margin-top: 110px; padding: 32px 0 48px; border-top: 1px solid var(--line); color: var(--faint); font-size: 14px; }
 footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; }
 footer .links { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+footer .links a { color: var(--soft); font-weight: 500; text-decoration: none; }
+footer .links a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
 footer .love-row { justify-content: center; margin-top: 22px; }
 footer .love { margin: 0; text-align: center; color: var(--soft); }
 footer .love .brand { color: var(--ink); font-weight: 600; text-decoration: none; }
