@@ -91,6 +91,7 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(42px, 7.2vw
 h1 em { font-style: normal; color: var(--light); }
 .lede { font-size: clamp(18px, 2vw, 21px); color: var(--soft); max-width: 40ch; margin: 22px 0 0; }
 .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+.cta-note { margin: 12px 0 0; font-size: 14px; color: var(--soft); }
 
 /* The life ruler (the page's signature) */
 .ruler { position: relative; margin: 64px 0 0; padding: 0 0 8px; }
@@ -207,6 +208,7 @@ footer .love .brand:hover { text-decoration: underline; text-underline-offset: 4
       <span data-t="name">Erinnerungen</span>
     </a>
     <nav aria-label="Seite">
+      <a href="https://memory-app-demo-eight.vercel.app" target="_blank" rel="noopener" data-t="nav.demo">Live-Demo</a>
       <a href="#how" data-t="nav.how">So funktioniert es</a>
       <a href="#start" data-t="nav.start">Einrichten</a>
       <a href="#" data-repo data-t="nav.code">Quellcode</a>
@@ -227,9 +229,10 @@ footer .love .brand:hover { text-decoration: underline; text-underline-offset: 4
       <h1 data-t="h1" data-html>Ein Ort für die Erinnerungen an einen Menschen, den ihr <em>liebt</em>.</h1>
       <p class="lede" data-t="lede">Fotos mit ein paar Worten, Geschichten und Videos – auf einer Zeitleiste, die man zoomt wie die Galerie im Handy. Familie und Freunde schreiben mit.</p>
       <div class="cta">
-        <a class="btn btn-ink" href="#start" data-t="cta.own">Eigenen Ort einrichten</a>
-        <a class="btn btn-line" href="#how" data-t="cta.how">So funktioniert es</a>
+        <a class="btn btn-ink" href="https://memory-app-demo-eight.vercel.app" target="_blank" rel="noopener" data-t="cta.demo">Live-Demo ansehen</a>
+        <a class="btn btn-line" href="#start" data-t="cta.own">Eigenen Ort einrichten</a>
       </div>
+      <p class="cta-note" data-t="cta.demoNote">Ein erfundener Ort zum Ausprobieren – als Admin oder als Familie, ohne Anmeldung.</p>
     </div>
     <figure class="art hero-art">
       <img src="img/hero-1600.webp" srcset="img/hero-900.webp 900w, img/hero-1600.webp 1536w" sizes="(min-width: 960px) 46vw, 92vw" width="1536" height="1024" alt="" fetchpriority="high">
@@ -352,7 +355,8 @@ document.querySelectorAll("[data-clone]").forEach((el) => (el.textContent = "git
 const T = {
   en: {
     "title": "Memories · a place for the memories of someone you love",
-    "name": "Memories", "nav.how": "How it works", "nav.start": "Set up", "nav.code": "Source code",
+    "name": "Memories", "nav.demo": "Live demo", "nav.how": "How it works", "nav.start": "Set up", "nav.code": "Source code",
+    "cta.demo": "Try the live demo", "cta.demoNote": "A made-up place to try – as an admin or as family, no sign-up.",
     "eyebrow": "Free · open source · private",
     "h1": "A place for the memories of someone you <em>love</em>.",
     "lede": "Photos with a few words, stories and videos – on a timeline you zoom like the gallery on your phone. Family and friends write along.",
@@ -400,7 +404,8 @@ const T = {
   },
   he: {
     "title": "זיכרונות · מקום לזיכרונות של אדם שאוהבים",
-    "name": "זיכרונות", "nav.how": "איך זה עובד", "nav.start": "להקים", "nav.code": "קוד המקור",
+    "name": "זיכרונות", "nav.demo": "דמו חי", "nav.how": "איך זה עובד", "nav.start": "להקים", "nav.code": "קוד המקור",
+    "cta.demo": "לנסות את הדמו החי", "cta.demoNote": "מקום בדוי לנסות – כמנהלים או כמשפחה, בלי הרשמה.",
     "eyebrow": "חינם · קוד פתוח · פרטי",
     "h1": "מקום לזיכרונות של אדם <em>שאוהבים</em>.",
     "lede": "תמונות עם כמה מילים, סיפורים וסרטונים – על ציר זמן שעושים בו זום כמו בגלריה בטלפון. המשפחה והחברים כותבים יחד.",

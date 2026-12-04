@@ -9,6 +9,7 @@ import { nameFor } from "@/lib/names";
 import { enterDemo } from "@/app/demo-actions";
 import { LangChoice } from "@/components/LangSwitch";
 import { LifeLine } from "@/components/LifeLine";
+import { invitePhotoUrl } from "@/lib/page";
 
 /**
  * The demo's door (lib/demo.ts): choose who to be in the sample place, an admin, family who see
@@ -31,7 +32,7 @@ export default async function DemoDoor() {
       <div className="mb-6">
         <LangChoice lang={lang} label={t.nav.language} />
       </div>
-      <LifeLine eyebrow={t.demo.banner} name={name} born={settings.born} died={settings.died} />
+      <LifeLine eyebrow={t.demo.banner} name={name} born={settings.born} died={settings.died} photo={invitePhotoUrl(settings.invitePhoto)} />
       <div className="mx-auto mt-10 max-w-xl">
         <h1 className="text-center font-display text-2xl font-semibold">{t.demo.doorTitle(name)}</h1>
         <p className="mx-auto mt-2 max-w-md text-center text-soft">{t.demo.doorLead}</p>

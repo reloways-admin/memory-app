@@ -30,6 +30,7 @@ describe("the public demo (lib/demo-reset.ts)", () => {
     const [place] = await db.select().from(settings);
     expect(place.calmOn).toBe(true);
     expect(place.coverMemoryId).toBe(DEMO.cover);
+    expect(place.invitePhoto).toBe("m/demoinvite0001/invite.jpg");
     expect(await total(translations)).toBeGreaterThan(150);
   });
 

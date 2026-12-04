@@ -78,6 +78,12 @@ export function threadWithUrls(thread: ThreadItem[] | null | undefined, unseen?:
   }));
 }
 
+/** The photo chosen for invitations at its own address that opens without signing in (app/p/[file]), or null. */
+export function invitePhotoUrl(invitePhoto: string | null | undefined): string | null {
+  const id = invitePhoto?.match(/^m\/([a-z0-9]{8,20})\/invite\.jpg$/)?.[1];
+  return id ? `/p/${id}.jpg` : null;
+}
+
 export function mediaUrl(path: string | null | undefined): string | null {
   return path ? `/media/${path}` : null;
 }

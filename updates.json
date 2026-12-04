@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.19",
+      "date": "2026-12-04",
+      "notes": {
+        "he": [
+          "בדף הכניסה מופיעה עכשיו התמונה שנבחרה להזמנות, מעל השם, כמו בדף ההזמנה. בלי תמונה כזאת הדף נשאר כמו שהיה."
+        ],
+        "de": [
+          "Die Anmeldeseite zeigt jetzt das für Einladungen gewählte Foto über dem Namen, wie die Einladungsseite. Ohne ein solches Foto bleibt sie wie bisher."
+        ],
+        "en": [
+          "The sign-in page now shows the photo chosen for invitations above the name, like the invitation page. Without such a photo it stays as before."
+        ]
+      }
+    },
+    {
       "version": "0.6.18",
       "date": "2026-12-04",
       "notes": {

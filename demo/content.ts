@@ -498,4 +498,6 @@ export const DEMO = {
   /** The photo at the top of the home page, and the person remembered's own card on People. */
   cover: "demop0000051",
   subject: RUTH,
+  /** The photo chosen for invitations (demo/photos/ruth-invite.jpg): the one shown before coming in, at the door. */
+  invite: "ruth-invite",
 };

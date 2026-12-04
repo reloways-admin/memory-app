@@ -72,9 +72,13 @@ export type DemoMemory = {
 const PHOTOS = path.join(process.cwd(), "demo", "photos");
 const AUDIO = path.join(process.cwd(), "demo", "audio");
 
+/** Where the demo's invitation photo is kept (app/p/[file] serves it without signing in). */
+export const DEMO_INVITE = "m/demoinvite0001/invite.jpg";
+
 /** The files the demo stores (target path in storage → source file), in a fixed order. */
 export function demoFiles(): { target: string; source: string; type: string }[] {
   const out: { target: string; source: string; type: string }[] = [];
+  if ("invite" in DEMO && DEMO.invite) out.push({ target: DEMO_INVITE, source: path.join(PHOTOS, `${DEMO.invite}.jpg`), type: "image/jpeg" });
   for (const item of DEMO.memories as DemoMemory[]) {
     if (item.photo) {
       out.push({ target: `m/${item.id}/full.jpg`, source: path.join(PHOTOS, `${item.photo}.jpg`), type: "image/jpeg" });
@@ -231,7 +235,11 @@ export async function seedDemo(db: Db): Promise<{ memories: number }> {
     for (let i = 0; i < found.length; i += 50) await db.insert(faces).values(found.slice(i, i + 50)).onConflictDoNothing();
   }
 
-  await db.update(settings).set({ coverMemoryId: DEMO.cover, ...("subject" in DEMO && DEMO.subject ? { subjectPersonId: DEMO.subject as string } : {}) });
+  await db.update(settings).set({
+    coverMemoryId: DEMO.cover,
+    ...("subject" in DEMO && DEMO.subject ? { subjectPersonId: DEMO.subject as string } : {}),
+    ...("invite" in DEMO && DEMO.invite ? { invitePhoto: DEMO_INVITE } : {}),
+  });
   return { memories: rows.length };
 }
 

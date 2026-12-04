@@ -17,6 +17,7 @@ import { emailSignInAvailable } from "@/lib/mail";
 import { productUrl } from "@/lib/product";
 import { LangChoice } from "@/components/LangSwitch";
 import { isPublicDemo } from "@/lib/demo";
+import { invitePhotoUrl } from "@/lib/page";
 
 /**
  * The door, for a device that isn't signed in: who this place is for and who set it up, the
@@ -61,7 +62,8 @@ export default async function SigninPage({ searchParams }: PageProps<"/signin">)
       <div className="mb-6">
         <LangChoice lang={lang} label={t.nav.language} />
       </div>
-      <LifeLine eyebrow={settings.died ? t.signin.inMemory : t.signin.placeFor} name={nameFor(settings, lang)} born={settings.born} died={settings.died} />
+      {/* Their photo above the name: the one chosen for invitations, the only one that opens without signing in (app/p/[file]). */}
+      <LifeLine eyebrow={settings.died ? t.signin.inMemory : t.signin.placeFor} name={nameFor(settings, lang)} born={settings.born} died={settings.died} photo={invitePhotoUrl(settings.invitePhoto)} />
       {founder && <p className="mt-6 text-center text-sm text-faint">{t.signin.founder(founder)}</p>}
 
       <div className="mx-auto mt-12 max-w-sm">
