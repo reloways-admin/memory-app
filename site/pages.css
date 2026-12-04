@@ -39,20 +39,65 @@ a { color: inherit; }
 .mark { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 700; font-size: 19px; letter-spacing: -0.02em; text-decoration: none; }
 .mark svg { flex: none; }
 .bar nav { display: flex; gap: 6px; margin-inline-start: auto; }
-.bar nav a { text-decoration: none; color: var(--soft); font-weight: 500; font-size: 15px; padding: 6px 12px; border-radius: 999px; }
+.bar nav a { text-decoration: none; color: var(--soft); font-weight: 500; font-size: 15px; padding: 6px 12px; border-radius: 999px; white-space: nowrap; }
 .bar nav a:hover { color: var(--ink); background: #ececea; }
 .langs { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: #ececea; }
 .langs button { all: unset; cursor: pointer; font: 500 13px var(--body); padding: 5px 10px; border-radius: 999px; color: var(--soft); }
 .langs button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
-@media (max-width: 760px) {
-  /* On phones the menu is a second row under the name, scrolling sideways to the page's edges. */
-  html { scroll-padding-top: 112px; }
-  .bar .wrap { flex-wrap: wrap; height: auto; padding-top: 10px; row-gap: 2px; }
-  .bar nav { order: 3; flex: 0 0 calc(100% + 40px); margin-inline: -20px; padding: 0 8px 8px; overflow-x: auto; scrollbar-width: none; }
-  .bar nav::-webkit-scrollbar { display: none; }
-  .bar nav a { flex: none; white-space: nowrap; font-size: 14.5px; }
-  .langs { margin-inline-start: auto; }
+/* The menu: a hamburger button in the bar opens a full-screen sheet, on every screen (menu.js). */
+html { scrollbar-gutter: stable; }
+.bar { transition: background-color .5s cubic-bezier(.65, 0, .35, 1), border-color .5s cubic-bezier(.65, 0, .35, 1); }
+.bar.open { background: var(--paper); border-bottom-color: transparent; }
+.bar .wrap { gap: 12px; }
+.bar nav { display: none; }
+.langs { margin-inline-start: auto; }
+/* Long names (German "Erinnerungen") never push the menu button off the screen: on phones the
+   bar gets tighter, the name may shorten with "…", and below 360 px only the sign shows. */
+.mark { min-width: 0; }
+.mark span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.langs, .menu-btn { flex: none; }
+@media (max-width: 480px) {
+  .bar .wrap { gap: 8px; }
+  .mark { gap: 8px; font-size: 17px; }
+  .langs button { padding: 5px 8px; font-size: 12.5px; }
 }
+@media (max-width: 359px) {
+  .mark span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+.menu-btn { all: unset; position: relative; display: block; flex: none; width: 42px; height: 42px; border-radius: 999px; background: #ececea; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color .4s cubic-bezier(.65, 0, .35, 1); }
+.menu-btn:hover { background: #e2e2de; }
+.menu-btn span { position: absolute; top: 50%; left: 50%; width: 18px; height: 2px; margin: -1px 0 0 -9px; border-radius: 2px; background: var(--ink); transition: transform .5s cubic-bezier(.65, 0, .35, 1), opacity .3s ease-in-out, background-color .4s ease-in-out; }
+.menu-btn span:nth-child(1) { transform: translateY(-6px); }
+.menu-btn span:nth-child(3) { transform: translateY(6px); }
+.menu-btn[aria-expanded="true"] { background: var(--ink); }
+.menu-btn[aria-expanded="true"] span { background: var(--paper); }
+.menu-btn[aria-expanded="true"] span:nth-child(1) { transform: rotate(45deg); }
+.menu-btn[aria-expanded="true"] span:nth-child(2) { opacity: 0; transform: scaleX(0); }
+.menu-btn[aria-expanded="true"] span:nth-child(3) { transform: rotate(-45deg); }
+.menu-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+/* The sheet drops like a curtain from the top (ease-in-out), then the links rise one by one.
+   The type grows with the screen, and with its height on a computer, so the list always fits. */
+.menu-sheet { display: flex; flex-direction: column; position: fixed; inset: 0; z-index: 9; padding: clamp(100px, 15vh, 150px) max(20px, calc((100% - 1120px) / 2)) calc(28px + env(safe-area-inset-bottom)); background: var(--paper); overflow-y: auto; overscroll-behavior: contain; visibility: hidden; clip-path: inset(0 0 100% 0); transition: clip-path .7s cubic-bezier(.76, 0, .24, 1), visibility 0s linear .7s; }
+.menu-sheet.open { visibility: visible; clip-path: inset(0 0 0 0); transition: clip-path .7s cubic-bezier(.76, 0, .24, 1); }
+.menu-main { display: flex; flex-direction: column; align-items: flex-start; gap: clamp(2px, 1vh, 10px); }
+.menu-main a { display: block; padding: .05em 0; color: var(--ink); text-decoration: none; font: 700 clamp(31px, min(9.8vw, 9.5vh), 92px)/1.06 var(--display); letter-spacing: 0; -webkit-tap-highlight-color: transparent; opacity: 0; transform: translateY(.45em); transition: opacity .3s ease-in-out, transform .4s ease-in-out, color .25s ease-in-out; }
+.menu-sheet.open .menu-main a { opacity: 1; transform: none; transition: opacity .6s cubic-bezier(.65, 0, .35, 1) calc(.25s + var(--i) * .065s), transform .75s cubic-bezier(.65, 0, .35, 1) calc(.25s + var(--i) * .065s), color .25s ease-in-out; }
+.menu-main a:active { color: var(--light); }
+.menu-main a[aria-current="page"] { color: var(--faint); }
+.menu-main a[href^="http"]::after { content: "\2197"; display: inline-block; margin-inline-start: .22em; font: 400 .4em/1 var(--body); vertical-align: 1em; color: var(--faint); }
+@media (hover: hover) {
+  .menu-main:hover a { color: var(--faint); }
+  .menu-main a:hover, .menu-main a:focus-visible { color: var(--ink); }
+}
+.menu-main a:focus-visible { outline: none; text-decoration: underline; text-decoration-thickness: .06em; text-underline-offset: .12em; }
+.menu-more { margin-top: auto; padding-top: 22px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 10px 26px; opacity: 0; transition: opacity .3s ease-in-out; }
+.menu-sheet.open .menu-more { opacity: 1; transition: opacity .6s cubic-bezier(.65, 0, .35, 1) calc(.35s + var(--i) * .065s); }
+.menu-more a { color: var(--soft); font-size: 15px; font-weight: 500; text-decoration: none; }
+.menu-more a:hover { color: var(--ink); }
+.menu-more a[aria-current="page"] { color: var(--faint); }
+html.menu-open { overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { .menu-sheet, .menu-sheet.open, .menu-main a, .menu-sheet.open .menu-main a, .menu-more, .menu-sheet.open .menu-more, .menu-btn span { transition: none; } }
 
 /* Type */
 .eyebrow { font: 500 13px var(--mono); letter-spacing: .04em; color: var(--soft); text-transform: uppercase; margin: 0; }

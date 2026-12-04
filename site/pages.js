@@ -9,14 +9,14 @@ document.querySelectorAll("[data-repo]").forEach((a) => (a.href = REPO));
 const SHARED = {
   en: {
     "name": "Memories",
-    "nav.home": "The app", "nav.demo": "Live demo", "nav.ready": "Ready for you",
+    "nav.home": "The app", "nav.demo": "Live demo", "nav.how": "How it works", "nav.start": "Set up", "nav.ready": "Ready for you",
     "foot.a": "Open source under the MIT license.",
     "foot.impressum": "Legal notice", "foot.privacy": "Privacy", "foot.ready": "Ready for you",
     "foot.love": 'Designed and developed with love <span role="img" aria-label="♥">❤️</span> by <a href="https://redigma.com" target="_blank" rel="noopener noreferrer" dir="ltr" class="brand">Redigma</a>',
   },
   he: {
     "name": "זיכרונות",
-    "nav.home": "האפליקציה", "nav.demo": "דמו חי", "nav.ready": "מוכן בשבילכם",
+    "nav.home": "האפליקציה", "nav.demo": "דמו חי", "nav.how": "איך זה עובד", "nav.start": "להקים", "nav.ready": "מוכן בשבילכם",
     "foot.a": "קוד פתוח ברישיון MIT.",
     "foot.impressum": "פרטי ספק השירות", "foot.privacy": "פרטיות", "foot.ready": "מוכן בשבילכם",
     "foot.love": 'עוצב ופותח באהבה <span role="img" aria-label="♥">❤️</span> על ידי <a href="https://redigma.com" target="_blank" rel="noopener noreferrer" dir="ltr" class="brand">Redigma</a>',

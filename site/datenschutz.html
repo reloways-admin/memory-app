@@ -33,6 +33,9 @@
     </a>
     <nav aria-label="Seite">
       <a href="/" data-t="nav.home">Die App</a>
+      <a href="https://memory-app-demo-eight.vercel.app" target="_blank" rel="noopener" data-t="nav.demo">Live-Demo</a>
+      <a href="/#how" data-t="nav.how">So funktioniert es</a>
+      <a href="/#start" data-t="nav.start">Einrichten</a>
       <a href="ready" data-t="nav.ready">Fertig für euch</a>
     </nav>
     <div class="langs" role="group" aria-label="Sprache · Language · שפה">
@@ -40,6 +43,7 @@
       <button type="button" data-lang="en" aria-pressed="false">EN</button>
       <button type="button" data-lang="he" aria-pressed="false">עב</button>
     </div>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-label="Menü öffnen"><span></span><span></span><span></span></button>
   </div>
 </header>
 
@@ -200,5 +204,6 @@ window.PAGE_T = {
 };
 </script>
 <script src="pages.js"></script>
+<script src="menu.js" defer></script>
 </body>
 </html>
