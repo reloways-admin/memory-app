@@ -1,49 +1,124 @@
 # Memory App (working name)
 
 A private, free, open-source place where a family keeps the memories of someone they love:
-photos with a few words each, stories and videos, on a timeline that opens from years to months
-to days. Family and friends come in with a personal link, write, comment and leave a heart. An
-optional AI (Claude) answers questions about the memories and suggests words for photos.
+photos with a few words each, stories, videos, voices and whole conversations, on a timeline that
+opens from years to months to days and to each memory up close. Family and friends come in with a
+personal link, add what they have, comment and leave a heart. An optional AI helps: it reads
+chats, suggests words, dates and the most beautiful photos, writes voices down and answers
+questions about the memories, always one button at a time.
 
 It installs on a phone like an app (add it to the home screen), speaks English, German and
 Hebrew (right to left included), and runs on free hosting plans. English is the base language;
-each place picks its main language on setup, and each person can switch on **My settings**.
+each place picks its main language on setup, and each person can switch on every page.
 
 It is meant to be downloaded and used: one copy per person remembered, each with its own
-address, invitations and data. The product's own home page is in [`site/`](site/).
+address, invitations and data. The product's own home page is in [`site/`](site/)
+(live at [memory-app-site.vercel.app](https://memory-app-site.vercel.app)).
 
 ## What it does
 
-- **Timeline.** Every photo is its own memory with its own date. The date is read from the
-  photo itself (the camera's clock) when it holds one. A date can be a day, a month, a year or
-  "around" a year, or unknown. The home page shows the years as big photos; a year shows its
-  months; a month shows its days.
-- **A few words for each photo.** When you add many photos at once, each one gets its own words
-  and date; who is in them and where can be set once for all.
-- **People and places.** Tag people by hand (never by face recognition). Each person has a page
-  with their memories and the people they appear with most. Each place has its memories and a
-  map link.
-- **Stories and videos.** A story is words only. A video stays where it is (YouTube unlisted,
-  Vimeo or Google Drive) and plays here.
-- **The wall.** Words without a photo: a note to them, a small memory, missing them. Kept
-  apart from the timeline.
-- **Every text in three languages.** Each memory's words, story, comment and note has a
-  *Translate* link (Hebrew ⇄ German ⇄ English), and timeline pages have one button for the
-  whole page. A translation is made once and kept for everyone.
+### Bringing the memories in
+
+- **A few photos.** Each photo is its own memory, with its own words and date. The date is read
+  from the photo itself (the camera's clock) when it holds one. Live Photos keep their moving
+  seconds; videos can be kept here or stay where they are (YouTube unlisted, Vimeo, Google Drive).
+- **Many at once.** Thousands of photos from a phone or a folder go to **To review**, seen only by
+  whoever brought them. Step by step: upload, the AI looks (words, gentle labels, photos to see
+  first), addresses, places, then your turn. Nothing is published or deleted until you decide.
+  Photos already here are recognised and left out.
+- **A whole chat.** A WhatsApp or Telegram export (Telegram for Mac's HTML too). Its photos and
+  videos come in on the day they were sent, with the voice messages. The AI reads the messages
+  and suggests moments to keep as a conversation, the date, words and place of photos already
+  here, events, places and the family's own days. All of it waits in **To review**.
+- **Voices.** Record here or upload a recording; the person's own voice or someone telling
+  about them. A voice can be written down (transcribed), and the words corrected.
 - **From a shared Google Photos album.** Paste the album's link; its photos come in with their
-  dates, a few at a time. (Videos: put them on YouTube unlisted and add the link.)
-- **Slideshows.** Choose photos and stories, put them in order, change their words for the
-  show if you like, and play them full screen (a title card, a slow zoom, a closing card).
-  One button makes a slideshow from a year, a month, a person or a place.
-- **On this day.** Memories from this date in earlier years.
-- **Hearts and comments.** A heart shows who left it, never a count.
-- **Ask (optional).** "When were we at the sea together?" The AI answers only from the memories,
-  with links to them. The family picks who runs it: Claude (Anthropic) or GPT (OpenAI), each
-  with its own key. Photo suggestions: words for photos without words, an estimated year for
-  scanned photos without a date. Every AI call is made by a button and its cost is shown on the
-  admin page.
-- **Private by default.** No page, photo or API answers without a signed-in member. Photos are
-  stored as private files and served only to members. Search engines are told to stay out.
+  dates.
+- **Stories and the wall.** A story is words only. The wall holds words without a photo: a note
+  to them, a small memory, missing them.
+
+### Looking at them
+
+- **The timeline.** The years as big photos, then months, days, and each memory **up close**:
+  arrows, a swipe or the arrow keys go to the memory before or after, a strip of photos shows
+  what is around it. Days that belong together become one group: a trip, a holiday (German and
+  Christian, Jewish or Muslim, as the family chooses), a birthday, an anniversary, or a day
+  someone named. On a phone a photo opens as in a gallery; one tap opens it full screen to zoom
+  and save.
+- **On this day** and **Recently added** on the home page.
+- **People and places.** Each person has a page with their memories and the people they appear
+  with most; the People page draws the family as a tree. The person remembered has a card of
+  their own at the top. Each place has its memories and a link to Google Maps.
+- **Finding someone in the photos.** "Find photos of …" on each person's page (a pet's too):
+  photos are suggested from what the AI saw in them and from the family's words, and you tap the
+  ones they are in. Optionally **by face**: tap their face on 3
+  photos, then answer yes or no to similar faces ("Yes to all" for a batch); after 10 yeses an
+  admin can let the site mark the very similar faces by itself, then check them. "Faces in this
+  photo" names or corrects any face by hand. Off until an admin turns it on (see Privacy).
+- **Slideshows.** Choose photos and stories, put them in order, change their words for the show
+  if you like, and play them full screen. One button makes a slideshow from a year, a month, a
+  person or a place; the AI can suggest what to add.
+- **Every text in three languages.** Memories, stories, comments, notes, conversations and
+  transcripts can be read in Hebrew, German or English. A translation is made once and kept for
+  everyone; the original is always a tap away.
+- **Mine.** What I added, gave a heart to or commented on, my notes, and what I hid.
+- Light by default, dark on request; Live Photos play once when they open.
+
+### Helping each other
+
+- **Do you know more?** Anyone in the family can add a missing date or place to a memory, even one
+  they didn't add. What is already there stays.
+- **Help date them.** The memories without a date, one at a time, with a decade in one tap. An
+  admin can ask the AI to suggest a year from the photo itself; it only asks, never changes a
+  date by itself.
+- **Help with the days.** The family is asked about days without a name and about events the AI
+  found in chats.
+- **Hearts and comments.** A heart shows who left it, never a count. Comments can be edited.
+- **A weekly email** with what's new, off until an admin turns it on. Anyone can stop getting it
+  with one link.
+
+### The selection
+
+For families who want something modest first. An admin turns on **the selection**: a quiet page
+with a few chosen photos for each year and event, everything the family wrote, and a place to
+write. The AI suggests the photos (selfies, the two of them, trips; up to 6 per event and 10 per
+year) with its reasons, and an admin takes or leaves each one.
+
+While it is on, invited people see only the selection. The whole archive (**Personal**) is for
+admins and whoever they let see everything; a switch at the top moves between the two. Every share
+asks "For everyone" or "Personal".
+
+### The AI (optional)
+
+The family picks who runs it: Claude (Anthropic) or GPT (OpenAI), each with its own key; voices
+are written down by OpenAI. Every call is made by a button, and its cost is shown on **Manage**.
+
+- **Ask:** "When were we at the sea together?" It answers only from the memories, with links to
+  them.
+- Words for photos without words, gentle labels, an estimated year for undated photos, the
+  selection's photos, ideas for a slideshow, what a chat says about its photos.
+- It is told never to identify people from their faces, never to guess an illness, and never to
+  invent facts.
+
+## Who sees what
+
+- **Nobody without signing in.** No page, photo, video, recording or answer opens for someone who
+  is not a member. Files are stored privately and served one by one. Search engines are told to
+  stay out.
+- **Admins** see everything and run the place on **Manage**.
+- **Members** see every memory that isn't hidden or kept for others, unless the selection is on
+  (then only the selection, unless an admin lets them see everything).
+- **Personal** (with the selection on): seen by whoever shared it, admins and whoever sees
+  everything.
+- **Only for certain people:** a memory kept for a few members, hidden from everyone else.
+- **Hidden from the family:** "Hide from the family" on a memory keeps it without deleting it;
+  only whoever added it and the admins see it (under **Mine › Hidden**), to show it again or
+  delete it for good.
+- **To review:** what someone brought waits there, seen only by them, until they publish it.
+
+The same rule holds everywhere: on every page, for every file by its address, and for every
+action, so no one reaches by a direct request what the pages don't show them. A test fails when an
+action is added without this check.
 
 ## How people get in
 
@@ -70,10 +145,10 @@ npm run demo
 ```
 
 Open http://127.0.0.1:3033: a sample place for a made-up person, Ruth Adler (1938–2021),
-with memories, people, places, a wall and a slideshow, in its own folder (`data/demo`). The
-pictures are drawn in code (`demo/make_photos.py`); the content is in `demo/content.ts`.
-In demo mode anyone who opens the app comes in without a link, and changes are saved, so
-use it on your own computer, not as an open public site.
+with memories, people, places, a wall, recordings and a slideshow, in its own folder
+(`data/demo`). The pictures are drawn in code (`demo/make_photos.py`); the content is in
+`demo/content.ts`. In demo mode anyone who opens the app comes in without a link, and changes
+are saved, so use it on your own computer, not as an open public site.
 
 ## Run it on your computer
 
@@ -106,19 +181,23 @@ a copy with no link back here, which can't take updates.)
 
    Then **Deployments → ⋯ → Redeploy**.
 4. Optional:
-   - for Ask, photo suggestions and translations, one or both of: `ANTHROPIC_API_KEY`
-     (Claude; `CLAUDE_MODEL`, default `claude-opus-5-5`) and `OPENAI_API_KEY` (GPT;
-     `OPENAI_MODEL`, default `gpt-5.5`). With both, admins choose on **Manage**;
-   - `BREVO_API_KEY`, `BREVO_SENDER_EMAIL` (and `BREVO_SENDER_NAME`) for sign-in links and
-     invitations by email (Brevo's free plan sends 300 a day);
+   - for the AI, one or both of: `ANTHROPIC_API_KEY` (Claude; `CLAUDE_MODEL`, default
+     `claude-opus-5-5`) and `OPENAI_API_KEY` (GPT; `OPENAI_MODEL`, default `gpt-5.5`). With both,
+     admins choose on **Manage**. Writing voices down needs `OPENAI_API_KEY`
+     (`OPENAI_TRANSCRIBE_MODEL`, default `gpt-4o-transcribe`);
+   - `BREVO_API_KEY`, `BREVO_SENDER_EMAIL` (and `BREVO_SENDER_NAME`) for sign-in links,
+     invitations and the weekly email (Brevo's free plan sends 300 a day);
+   - `CRON_SECRET` for the weekly email: Vercel sends it with its weekly call (Sunday morning,
+     `vercel.json`); an admin still turns the email on;
    - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` for Google sign-in: a Google Cloud OAuth client
      with the return address `https://YOUR-ADDRESS/auth/google/callback`;
-   - `APP_URL`, the app's address, used in links and for Google's return.
+   - `APP_URL`, the app's address, used in links and for Google's return;
    - `GOOGLE_MAPS_API_KEY` for real places from Google: addresses at each photo's point and the
      place search as you type (Google Cloud: enable "Places API (New)" and "Geocoding API", and
      restrict the key to them). Without it, OpenStreetMap is used (free, no key). Either way each
      place opens on Google Maps. `GEO_LOOKUP=off` turns addresses and the place search off.
-5. Open the address, go through `/setup`, then invite people from **Manage**.
+5. Open the address, go through `/setup`, then invite people from **Manage**. Faces, the
+   selection and the weekly email stay off until an admin turns them on.
 
 The build applies the database migrations itself (`scripts/migrate.ts`).
 
@@ -142,19 +221,28 @@ version at the top of `updates.json`, with a few lines in he, de and en. A test 
   plus a 640 px thumbnail, about 350 KB together), so roughly 2,500–3,000 photos. The original
   files stay with you. Above the limit Vercel blocks the store for 30 days; it doesn't charge.
 - **Neon (Free):** 0.5 GB of Postgres, far more than the text of a family's memories.
-- **Videos and Live Photos** kept in the app take more room. A family with many of them needs
-  Vercel Pro ($20 a month, Blob storage about $0.02 per GB a month). Videos can also stay on
-  YouTube as links, which take no space here.
-- **Claude** is billed by Anthropic per call; a question costs a few cents at most, and a
-  translation less. The admin page shows the total so far.
+- **Videos, Live Photos and voices** kept in the app take more room. A family with many of them,
+  or a whole chat with its videos, needs Vercel Pro ($20 a month, Blob storage about $0.02 per
+  GB a month). Videos can also stay on YouTube as links, which take no space here.
+- **The AI** is billed by Anthropic or OpenAI per call: a question costs a few cents at most, a
+  translation less; reading a long chat or writing down many voices costs more (a chat shows its
+  cost before it is read). The admin page shows the total so far.
 - **Brevo** (email) is free up to 300 emails a day.
 
 ## Privacy
 
-- Questions and the memories' words are sent to Anthropic when someone uses **Ask**; photos
-  are sent (small, 640 px) only when someone presses an AI suggestion button. Without
-  `ANTHROPIC_API_KEY` nothing leaves your hosting.
-- The AI is told never to identify people from their faces and never to invent facts.
+- **The AI** sees only what a button sends it: the memories' words for **Ask**; small photos
+  (640 px) for suggestions, dates and the selection; a chat's messages when someone has it read;
+  a recording when someone has it written down (OpenAI). Without an AI key nothing leaves your
+  hosting.
+- **Faces** are found on the device of whoever opens the faces page (in the browser, with
+  `@vladmandic/face-api`), never by the AI and never sent anywhere. What is kept is a short list
+  of numbers per face, in your own database, to suggest similar faces. It is off until an admin
+  turns it on, and anyone can choose "Don't find me" for their person: their faces are left out
+  and what was learned of them is deleted.
+- **Chats** are opened in the browser. Their messages go to the AI, part by part, only when
+  someone has the chat read (the cost is shown first); what is saved is only the moments, photos,
+  videos and voices that person brings in.
 - Video links play from their own sites (YouTube in its privacy-enhanced mode).
 - To show where a photo was taken, only its camera point is sent to Google Maps (with
   `GOOGLE_MAPS_API_KEY`) or OpenStreetMap to find the address; words typed in the place box go
@@ -165,7 +253,8 @@ version at the top of `updates.json`, with a few lines in he, de and en. A test 
 ## Built with
 
 Next.js 16, React 19, Tailwind CSS 4, Drizzle ORM (Postgres: Neon online, PGlite locally),
-Vercel Blob, exifr (camera dates), the Anthropic SDK. Font: Google Sans.
+Vercel Blob, exifr (camera dates), `@vladmandic/face-api` (faces, in the browser), the Anthropic
+and OpenAI SDKs. Font: Google Sans.
 
 ## License
 
