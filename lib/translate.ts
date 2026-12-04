@@ -4,6 +4,7 @@ import type { Db } from "@/lib/db/client";
 import { comments, eventInbox, inbox, linkInbox, memories, momentInbox, notes, people, places, translations, voiceInbox } from "@/lib/db/schema";
 import type { Lang } from "@/lib/dates";
 import { guessLang } from "@/lib/lang-guess";
+import { seesMemory, type Reach } from "@/lib/calm";
 import { getSettings } from "@/lib/memories";
 import { nameFor } from "@/lib/names";
 
@@ -54,8 +55,14 @@ export function threadRefs(memoryId: string, thread: { text?: string }[] | null 
   return (thread ?? []).slice(0, limit).flatMap((message, index) => (message.text?.trim() ? [{ kind: "memory.message" as const, id: `${memoryId}-${index}` }] : []));
 }
 
-/** Of these refs, those this member may read: everything the family sees, and only their own waiting words. */
-export async function readableRefs(db: Db, refs: TextRef[], memberId: string): Promise<TextRef[]> {
+/**
+ * Of these refs, those this member may read: only their own waiting words, and, given who is looking
+ * (`reach`), only the words of what they may see (lib/calm.ts: seesMemory): a memory's and its
+ * comments' (someone who sees only the selection: not others' personal comments), and people's and
+ * places' only for whoever may see more than the selection. Translating a text is reading it.
+ */
+export async function readableRefs(db: Db, refs: TextRef[], memberId: string, reach?: Reach): Promise<TextRef[]> {
+  if (reach && !reach.admin) refs = await seenRefs(db, refs, reach);
   const waiting = refs.filter((ref) => isWaitingKind(ref.kind));
   if (waiting.length === 0) return refs;
   const ids = (prefix: string) => [...new Set(waiting.filter((ref) => ref.kind.startsWith(prefix)).map(waitingId))];
@@ -69,6 +76,38 @@ export async function readableRefs(db: Db, refs: TextRef[], memberId: string): P
     ...(await mine(voiceInbox, ids("voice."))),
   ]);
   return refs.filter((ref) => !isWaitingKind(ref.kind) || owned.has(waitingId(ref)));
+}
+
+/** The refs of what this viewer may see (readableRefs); waiting words are checked there. */
+async function seenRefs(db: Db, refs: TextRef[], reach: Reach): Promise<TextRef[]> {
+  const memoryIds = [...new Set(refs.filter((ref) => ref.kind.startsWith("memory.")).map(waitingId))];
+  const commentIds = refs.filter((ref) => ref.kind === "comment").map((ref) => ref.id);
+  const noteIds = reach.closed ? refs.filter((ref) => ref.kind === "note").map((ref) => ref.id) : [];
+  const [cards, said, wall] = await Promise.all([
+    memoryIds.length
+      ? db.select({ id: memories.id, kind: memories.kind, authorId: memories.authorId, hiddenAt: memories.hiddenAt, onlyFor: memories.onlyFor, calm: memories.calm }).from(memories).where(inArray(memories.id, memoryIds))
+      : Promise.resolve([]),
+    commentIds.length
+      ? db
+          .select({ id: comments.id, personal: comments.personal, memberId: comments.memberId, kind: memories.kind, authorId: memories.authorId, hiddenAt: memories.hiddenAt, onlyFor: memories.onlyFor, calm: memories.calm })
+          .from(comments)
+          .innerJoin(memories, eq(memories.id, comments.memoryId))
+          .where(inArray(comments.id, commentIds))
+      : Promise.resolve([]),
+    noteIds.length ? db.select({ id: notes.id, personal: notes.personal, memberId: notes.memberId }).from(notes).where(inArray(notes.id, noteIds)) : Promise.resolve([]),
+  ]);
+  const seen = new Set(cards.filter((card) => seesMemory(reach, card)).map((card) => card.id));
+  // Someone who sees only the selection: not others' personal comments and wall notes.
+  const open = (row: { personal: boolean; memberId: string | null }) => !reach.closed || !row.personal || row.memberId === reach.id;
+  const heard = new Set(said.filter((row) => seesMemory(reach, row) && open(row)).map((row) => row.id));
+  const pinned = new Set(wall.filter(open).map((row) => row.id));
+  return refs.filter((ref) => {
+    if (ref.kind.startsWith("memory.")) return seen.has(waitingId(ref));
+    if (ref.kind === "comment") return heard.has(ref.id);
+    if (ref.kind === "note") return !reach.closed || pinned.has(ref.id);
+    if (ref.kind.startsWith("person.") || ref.kind === "place.about") return !reach.closed;
+    return true;
+  });
 }
 
 export function refKey(ref: TextRef): string {

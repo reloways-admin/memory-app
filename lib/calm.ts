@@ -47,6 +47,24 @@ export function inSelection(card: { calm: Calm | null; kind: string }): boolean 
   return card.calm === "in" || (card.kind === "story" && card.calm === null);
 }
 
+/** Who is looking, for seesMemory: an admin, someone who sees only the selection (`closed`), or neither. */
+export type Reach = { id: string; admin: boolean; closed: boolean };
+
+/**
+ * Whether this viewer may see a memory and its files: the rule of a memory's own page
+ * (app/m/[id]/page.tsx), for every other way in (a photo's address, an action called by its id).
+ * An admin sees all; anyone their own and what is kept for them; nobody else a hidden one; and
+ * someone who sees only the selection, only what it shows.
+ */
+export function seesMemory(
+  reach: Reach,
+  card: { authorId: string | null; hiddenAt: Date | null; onlyFor: string[] | null; calm: Calm | null; kind: string },
+): boolean {
+  if (reach.admin || card.authorId === reach.id || !!card.onlyFor?.includes(reach.id)) return true;
+  if (card.hiddenAt) return false;
+  return !reach.closed || inSelection(card);
+}
+
 /**
  * What sharing sets (the family asked for it): "personal" keeps it in the personal area; "for everyone"
  * puts words straight in, and an admin's photos, videos and voices too; anyone else's wait for an

@@ -62,7 +62,7 @@ export async function CalmHome({
   const name = nameFor(settings, lang);
   const [{ items, titles }, zoom, faces, cover, notes] = await Promise.all([
     // The selection, and what was kept for this viewer only (hidden from everyone else).
-    timeItems(db, lang, { where: or(selectionWhere(viewer), keptWhere(viewer))!, withHidden: true }),
+    timeItems(db, lang, { where: or(selectionWhere(viewer), keptWhere(viewer))!, withHidden: true }, viewer),
     savedZoom(),
     chatFaces(db, settings),
     settings.coverMemoryId ? getMemory(db, settings.coverMemoryId).then((card) => (card?.hiddenAt ? null : card)) : Promise.resolve(null),

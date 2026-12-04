@@ -37,7 +37,7 @@ import { ChatMoment, Expandable, ShareButton, UpCloseVideo, WhenWasThis } from "
 import { placeInDay, windowAround } from "@/lib/up-close";
 import { OnlyForNote, WhoSees } from "@/components/OnlyFor";
 import { inSelection, onlyCalm, seesCalm, VIEW_COOKIE, whereNow } from "@/lib/calm";
-import { selectionWhere } from "@/lib/calm-access";
+import { hiddenFor, selectionWhere, threadPhotoIds } from "@/lib/calm-access";
 import { cookies } from "next/headers";
 
 const LOCALE: Record<Lang, string> = { he: "he-IL", de: "de-DE", en: "en-GB" };
@@ -262,7 +262,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
       {card.kind === "chat" && card.thread && (
         // A moment from a chat, as it was written: its first messages, and all of them a tap away.
         <div style={shown} className="rounded-[24px] bg-card p-4 ring-1 ring-line md:p-6">
-          <ChatMoment lang={lang} thread={threadWithUrls(card.thread) ?? []} faces={faces} memoryId={card.id} kept={kept} canTranslate={aiOn || fakeAi()} />
+          <ChatMoment lang={lang} thread={threadWithUrls(card.thread, await hiddenFor(db, viewer, threadPhotoIds([card.thread]))) ?? []} faces={faces} memoryId={card.id} kept={kept} canTranslate={aiOn || fakeAi()} />
           {card.chatApp && (
             <p className="mt-4 text-sm text-soft">
               <bdi>{chatLine({ app: card.chatApp, name: card.chatName, speaker: null }, t.voiceReview.sentBy)}</bdi>

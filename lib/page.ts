@@ -59,12 +59,16 @@ export async function maybeTranslated<T extends { id: string; title: string | nu
   return applyToCards(cards, new Map(Object.entries(kept)));
 }
 
-/** A chat moment's messages with their photos' and voice messages' paths turned into addresses. */
-export function threadWithUrls(thread: ThreadItem[] | null | undefined): ThreadItem[] | null {
+/**
+ * A chat moment's messages with their photos' and voice messages' paths turned into addresses. A photo
+ * in `unseen` (hidden from this reader: lib/calm-access.ts hiddenFor) is left out; its message keeps
+ * its place, so translations by position still match (components/ChatThread.tsx skips it when empty).
+ */
+export function threadWithUrls(thread: ThreadItem[] | null | undefined, unseen?: Set<string>): ThreadItem[] | null {
   if (!thread) return null;
-  return thread.map((item) => ({
+  return thread.map(({ photo, ...item }) => ({
     ...item,
-    ...(item.photo ? { photo: { ...item.photo, full: mediaUrl(item.photo.full) ?? "", thumb: mediaUrl(item.photo.thumb) ?? "" } } : {}),
+    ...(photo && !(photo.memoryId && unseen?.has(photo.memoryId)) ? { photo: { ...photo, full: mediaUrl(photo.full) ?? "", thumb: mediaUrl(photo.thumb) ?? "" } } : {}),
     ...(item.audio ? { audio: { ...item.audio, path: mediaUrl(item.audio.path) ?? "" } } : {}),
   }));
 }

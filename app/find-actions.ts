@@ -2,10 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireMember } from "@/lib/auth";
+import { reachOf, requireArchive, visibleWhere } from "@/lib/calm-access";
 import { getDb } from "@/lib/db/client";
 import { memories, memoryPeople, people, peopleNotIn } from "@/lib/db/schema";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
+import { getSettings } from "@/lib/memories";
 
 const ID = /^[a-z0-9]{8,20}$/;
 
@@ -15,7 +16,7 @@ const ID = /^[a-z0-9]{8,20}$/;
  * Adding someone to a photo is like filling in what's missing: any member may.
  */
 export async function markInPhotos(personId: unknown, inIds: unknown, outIds: unknown): Promise<{ ok: boolean; added: number }> {
-  await requireMember();
+  const viewer = await requireArchive();
   const parsed = z
     .object({ personId: z.string().regex(ID), inIds: z.array(z.string().regex(ID)).max(500), outIds: z.array(z.string().regex(ID)).max(500) })
     .safeParse({ personId, inIds, outIds });
@@ -23,9 +24,10 @@ export async function markInPhotos(personId: unknown, inIds: unknown, outIds: un
   const db = await getDb();
   const person = (await db.select({ id: people.id }).from(people).where(eq(people.id, parsed.data.personId)).limit(1))[0];
   if (!person) return { ok: false, added: 0 };
-  // Only photos that are here (a photo deleted meanwhile is left alone).
+  // Only photos that are here and they may see (a photo deleted or hidden meanwhile is left alone).
   const all = [...parsed.data.inIds, ...parsed.data.outIds];
-  const here = new Set(all.length ? (await db.select({ id: memories.id }).from(memories).where(inArray(memories.id, all))).map((row) => row.id) : []);
+  const seen = all.length ? visibleWhere(await reachOf(db, await getSettings(db), viewer)) : undefined;
+  const here = new Set(all.length ? (await db.select({ id: memories.id }).from(memories).where(and(inArray(memories.id, all), seen))).map((row) => row.id) : []);
   const tapped = parsed.data.inIds.filter((id) => here.has(id));
   const left = parsed.data.outIds.filter((id) => here.has(id) && !tapped.includes(id));
   if (tapped.length) await db.insert(memoryPeople).values(tapped.map((memoryId) => ({ memoryId, personId: person.id }))).onConflictDoNothing();

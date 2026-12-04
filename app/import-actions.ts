@@ -4,7 +4,8 @@ import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { sortedDate } from "@/lib/import/sorted-date";
-import { requireMember } from "@/lib/auth";
+import { reachOf, requireArchive, visibleWhere } from "@/lib/calm-access";
+import { freshIds } from "@/lib/media-access";
 import { getDb } from "@/lib/db/client";
 import { inbox, memories, memoryPeople, people, places } from "@/lib/db/schema";
 import { parseDate, type Lang } from "@/lib/dates";
@@ -33,10 +34,12 @@ const ID = /^[a-z0-9]{8,20}$/;
 
 /** The fingerprints of every photo already here or waiting, so the browser can skip copies. */
 export async function knownFingerprints(): Promise<string[]> {
-  await requireMember();
+  const viewer = await requireArchive();
   const db = await getDb();
+  const seen = visibleWhere(await reachOf(db, await getSettings(db), viewer));
   const [kept, waiting] = await Promise.all([
-    db.select({ phash: memories.phash }).from(memories).where(isNotNull(memories.phash)),
+    // Only photos they may see: a photo hidden from the family is not even said to be here.
+    db.select({ phash: memories.phash }).from(memories).where(and(isNotNull(memories.phash), seen)),
     db.select({ phash: inbox.phash }).from(inbox).where(isNotNull(inbox.phash)),
   ]);
   return [...kept, ...waiting].map((row) => row.phash!).filter((hash) => HASH.test(hash));
@@ -70,17 +73,19 @@ const incoming = z.object({
 
 /** Photos already uploaded to their final paths join the bringer's "To review" list. */
 export async function addToInbox(items: unknown): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.array(incoming).min(1).max(20).safeParse(items);
   if (!parsed.success) return { ok: false };
   for (const item of parsed.data) {
     if (!isSafeMediaPath(item.fullPath) || !isSafeMediaPath(item.thumbPath)) return { ok: false };
-    if (!item.fullPath.startsWith(`m/${item.id}/`) || !item.thumbPath.startsWith(`m/${item.id}/`)) return { ok: false };
+    if (item.fullPath !== `m/${item.id}/full.jpg` || item.thumbPath !== `m/${item.id}/thumb.jpg`) return { ok: false };
     if (item.clipPath && !isClipPath(item.clipPath, item.id)) return { ok: false };
     if ((item.kind === "video") !== !!item.videoPath) return { ok: false };
     if (item.videoPath && !isVideoPath(item.videoPath, item.id)) return { ok: false };
   }
   const db = await getDb();
+  // Each in a folder of its own (prepareUploads): never another memory's or member's files.
+  if (!(await freshIds(db, parsed.data.map((item) => item.id)))) return { ok: false };
   await db.insert(inbox).values(
     parsed.data.map((item) => {
       const date = parseDate(item.date);
@@ -108,7 +113,7 @@ export async function addToInbox(items: unknown): Promise<{ ok: boolean }> {
 const needsCountry = sql`(${inbox.spotDone} and ${inbox.spot} is not null and ${inbox.spot} -> 'country' is null and ${geoProvider() !== null})`;
 
 export async function inboxCounts(): Promise<{ waiting: number; unsorted: number; unplaced: number; unspotted: number }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const db = await getDb();
   const rows = await db
     .select({
@@ -138,7 +143,7 @@ async function base64Of(file: string): Promise<string | null> {
  * there is no date. Called again and again by the import page while it is open.
  */
 export async function sortNextInbox(lang: Lang): Promise<{ ok: true; sorted: number; left: number } | { ok: false; error: string }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   if (!isLang(lang)) return { ok: false, error: "invalid" };
   const db = await getDb();
   const batch = await db
@@ -236,7 +241,7 @@ async function knownPlaces(db: Awaited<ReturnType<typeof getDb>>): Promise<(Know
  * so about 20 photos per call); a spot already asked for is not asked again (lib/geo.ts).
  */
 export async function spotNextInbox(): Promise<{ ok: true; spotted: number; left: number } | { ok: false; error: string }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const db = await getDb();
   const mine = eq(inbox.ownerId, viewer.id);
   if (aiEnabled()) {
@@ -287,7 +292,7 @@ export async function spotNextInbox(): Promise<{ ok: true; spotted: number; left
  * photos taken close in time. Text only. The places it suggests are only names until published.
  */
 export async function placeNextInbox(): Promise<{ ok: true; placed: number; left: number } | { ok: false; error: string }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const db = await getDb();
   const mine = eq(inbox.ownerId, viewer.id);
   // Only once the AI has looked at every photo of mine, so photos close in time come in one go.
@@ -363,7 +368,7 @@ export async function placeNextInbox(): Promise<{ ok: true; placed: number; left
 
 /** The place for photos of mine, set (or taken away) by me: it replaces the AI's suggestion. */
 export async function placeInbox(ids: unknown, name: unknown, chosen: unknown = undefined): Promise<{ ok: true; count: number } | { ok: false }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsedIds = z.array(z.string().regex(ID)).min(1).max(500).safeParse(ids);
   const parsedName = z.string().max(120).nullable().safeParse(name);
   // A real place chosen in the search: its exact spot comes along, and its town is the place.
@@ -402,7 +407,7 @@ export async function placeInbox(ids: unknown, name: unknown, chosen: unknown = 
 
 /** The words under one of my waiting photos, saved as they are typed, so nothing is lost before publishing. */
 export async function wordsInbox(id: unknown, words: unknown): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.object({ id: z.string().regex(ID), words: z.string().max(4000) }).safeParse({ id, words });
   if (!parsed.success) return { ok: false };
   const db = await getDb();
@@ -412,7 +417,7 @@ export async function wordsInbox(id: unknown, words: unknown): Promise<{ ok: boo
 
 /** My ✓ or ✗ on waiting photos (null: back to as the AI left them), kept until they are published. */
 export async function chooseInbox(ids: unknown, chosen: unknown): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsedIds = z.array(z.string().regex(ID)).min(1).max(500).safeParse(ids);
   const parsedChoice = z.boolean().nullable().safeParse(chosen);
   if (!parsedIds.success || !parsedChoice.success) return { ok: false };
@@ -426,7 +431,7 @@ export async function chooseInbox(ids: unknown, chosen: unknown): Promise<{ ok: 
 const INBOX_SCREEN = 2000;
 
 export async function myInbox(limit = INBOX_SCREEN) {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const db = await getDb();
   // Photos brought in together share their time: the file name, then the id, keep them in one order.
   return db
@@ -444,7 +449,7 @@ const edits = z.record(z.string().regex(ID), z.object({ words: z.string().max(40
  * "around"), or none. Kept at once, so it stays when the list is left and opened again.
  */
 export async function dateInbox(ids: unknown, input: unknown): Promise<{ ok: true; count: number } | { ok: false }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsedIds = z.array(z.string().regex(ID)).min(1).max(500).safeParse(ids);
   const parsed = z
     .object({ date: z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/).nullable(), approx: z.boolean() })
@@ -466,7 +471,7 @@ export async function dateInbox(ids: unknown, input: unknown): Promise<{ ok: tru
  * camera date the date stays as it is. The AI's other year is no longer asked about.
  */
 export async function notReprint(id: unknown): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.string().regex(ID).safeParse(id);
   if (!parsed.success) return { ok: false };
   const db = await getDb();
@@ -486,7 +491,7 @@ export async function notReprint(id: unknown): Promise<{ ok: boolean }> {
  * chose under "look first": the day it was photographed is then no longer its date.
  */
 export async function moveToInsideYear(id: unknown): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.string().regex(ID).safeParse(id);
   if (!parsed.success) return { ok: false };
   const db = await getDb();
@@ -507,7 +512,7 @@ function cameraDay(at: Date): string {
 
 /** Turns waiting photos into memories the family sees, with the words and dates as they stand. */
 export async function publishInbox(ids: unknown, changes: unknown = {}): Promise<{ ok: true; count: number } | { ok: false }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsedIds = z.array(z.string().regex(ID)).min(1).max(500).safeParse(ids);
   const parsedEdits = edits.safeParse(changes);
   if (!parsedIds.success || !parsedEdits.success) return { ok: false };
@@ -581,7 +586,7 @@ export async function publishInbox(ids: unknown, changes: unknown = {}): Promise
 
 /** Keeps waiting photos aside (or brings them back to the list): they stay unpublished, only for me. */
 export async function holdInbox(ids: unknown, held: boolean): Promise<{ ok: true; count: number } | { ok: false }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.array(z.string().regex(ID)).min(1).max(500).safeParse(ids);
   if (!parsed.success) return { ok: false };
   const db = await getDb();
@@ -596,7 +601,7 @@ export async function holdInbox(ids: unknown, held: boolean): Promise<{ ok: true
 
 /** Leaves waiting photos out: their files are deleted too. */
 export async function discardInbox(ids: unknown): Promise<{ ok: true; count: number } | { ok: false }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.array(z.string().regex(ID)).min(1).max(500).safeParse(ids);
   if (!parsed.success) return { ok: false };
   const db = await getDb();

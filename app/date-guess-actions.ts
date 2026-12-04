@@ -3,7 +3,8 @@
 import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
-import { isAdmin, requireMember } from "@/lib/auth";
+import { isAdmin } from "@/lib/auth";
+import { reachOf, requireArchive, visibleWhere } from "@/lib/calm-access";
 import { getDb } from "@/lib/db/client";
 import { memories, people, places } from "@/lib/db/schema";
 import { AiError, guessYears, type DateGuessInput } from "@/lib/ai";
@@ -22,7 +23,7 @@ const BATCH = 6;
 
 /** Photos without a date the AI hasn't looked at yet, the earliest added first (admins ask). */
 export async function undatedToGuess(): Promise<string[]> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   if (!isAdmin(viewer)) return [];
   const db = await getDb();
   const rows = await db
@@ -36,7 +37,7 @@ export async function undatedToGuess(): Promise<string[]> {
 
 /** The AI's year for a few of them: kept beside each photo (0 when it couldn't tell). */
 export async function guessDateBatch(ids: unknown): Promise<{ ok: true; guessed: number } | { ok: false; error: string }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   if (!isAdmin(viewer)) return { ok: false, error: "admin" };
   const parsed = z.array(z.string().regex(ID)).min(1).max(BATCH).safeParse(ids);
   if (!parsed.success) return { ok: false, error: "invalid" };
@@ -85,11 +86,14 @@ export async function guessDateBatch(ids: unknown): Promise<{ ok: true; guessed:
 
 /** "No": the family says it isn't from that year; it isn't suggested again. Anyone in the family. */
 export async function dropDateGuess(id: unknown): Promise<{ ok: boolean }> {
-  await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.string().regex(ID).safeParse(id);
   if (!parsed.success) return { ok: false };
   const db = await getDb();
   // No refresh: the photo stays in front of them, to give the right date or go on (components/HelpDating.tsx).
-  await db.update(memories).set({ dateGuess: 0, dateGuessWhy: null }).where(eq(memories.id, parsed.data));
+  await db
+    .update(memories)
+    .set({ dateGuess: 0, dateGuessWhy: null })
+    .where(and(eq(memories.id, parsed.data), visibleWhere(await reachOf(db, await getSettings(db), viewer))));
   return { ok: true };
 }

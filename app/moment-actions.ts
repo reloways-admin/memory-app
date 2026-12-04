@@ -3,7 +3,8 @@
 import { and, desc, eq, inArray, isNull, like, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireMember } from "@/lib/auth";
+import { mayTouch, requireArchive } from "@/lib/calm-access";
+import { freshIds } from "@/lib/media-access";
 import { getDb } from "@/lib/db/client";
 import { memories, momentInbox, translations } from "@/lib/db/schema";
 import { AiError, aiEnabled, chatReadingCost, fakeAi, findChatMoments, type ChatReading } from "@/lib/ai";
@@ -29,7 +30,7 @@ const ID = /^[a-z0-9]{8,20}$/;
 
 /** Whether the AI can read chats here, and about what reading this much costs. */
 export async function chatReadingInfo(chars: unknown, calls: unknown): Promise<{ on: boolean; usd: number | null }> {
-  await requireMember();
+  await requireArchive();
   const parsed = z.object({ chars: z.number().int().nonnegative().max(500_000_000), calls: z.number().int().nonnegative().max(100_000) }).safeParse({ chars, calls });
   if (!parsed.success) return { on: false, usd: null };
   const on = aiEnabled() || fakeAi();
@@ -51,7 +52,7 @@ export async function readChatPart(
   who: unknown,
   lang: unknown,
 ): Promise<({ ok: true } & ChatReading) | { ok: false; error: string }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsedLines = z.array(line).min(1).max(5000).safeParse(lines);
   const parsedWho = z.object({ personChat: z.string().max(80), meChat: z.string().max(80) }).safeParse(who);
   if (!parsedLines.success || !parsedWho.success) return { ok: false, error: "invalid" };
@@ -79,7 +80,7 @@ export async function readChatPart(
  * there (lib/chat-reading.ts). Null when none of its moments is here yet.
  */
 export async function chatReadUntil(chatApp: unknown, chatName: unknown): Promise<string | null> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.object({ chatApp: z.enum(["whatsapp", "telegram"]), chatName: z.string().trim().max(80).nullable() }).safeParse({ chatApp, chatName });
   if (!parsed.success) return null;
   const { chatApp: app, chatName: name } = parsed.data;
@@ -100,7 +101,7 @@ export async function chatReadUntil(chatApp: unknown, chatName: unknown): Promis
 
 /** An id for a moment about to be saved (its files go to m/<id>/…). */
 export async function prepareMoments(n: unknown): Promise<string[]> {
-  await requireMember();
+  await requireArchive();
   const count = Math.max(0, Math.min(200, Math.floor(Number(n) || 0)));
   return Array.from({ length: count }, () => newId());
 }
@@ -135,16 +136,19 @@ function ownFiles(id: string, thread: z.infer<typeof threadItem>[]): boolean {
 
 /** A moment whose files are already uploaded joins the bringer's "To review". */
 export async function addMomentToInbox(input: unknown): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = incoming.safeParse(input);
   if (!parsed.success || !ownFiles(parsed.data.id, parsed.data.thread)) return { ok: false };
   const { thread, ...rest } = parsed.data;
   const db = await getDb();
-  // A photo already here keeps pointing at that memory's own files, and only at them.
+  // Its own folder (prepareMoments): never another memory's files.
+  if (!(await freshIds(db, [rest.id]))) return { ok: false };
+  // A photo already here keeps pointing at that memory's own files, and only at them, and only at one they may see.
   for (const item of thread) {
     if (!item.photo?.memoryId) continue;
     const memory = (await db.select({ full: memories.fullPath, thumb: memories.thumbPath }).from(memories).where(eq(memories.id, item.photo.memoryId)).limit(1))[0];
     if (!memory || memory.full !== item.photo.full || memory.thumb !== item.photo.thumb) return { ok: false };
+    if (!(await mayTouch(db, viewer, item.photo.memoryId))) return { ok: false };
   }
   const clean: ThreadItem[] = thread.map(({ audio, ...item }) => ({ ...item, ...(audio ? { audio: { path: audio.path, duration: audio.duration, peaks: cleanPeaks(audio.peaks) } } : {}) }));
   const first = clean.find((item) => item.at)?.at ?? null;
@@ -154,13 +158,13 @@ export async function addMomentToInbox(input: unknown): Promise<{ ok: boolean }>
 }
 
 export async function myMomentInbox() {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const db = await getDb();
   return db.select().from(momentInbox).where(eq(momentInbox.ownerId, viewer.id)).orderBy(desc(momentInbox.sentAt), desc(momentInbox.createdAt)).limit(1000);
 }
 
 export async function titleMoment(id: unknown, title: unknown): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.object({ id: z.string().regex(ID), title: z.string().max(200) }).safeParse({ id, title });
   if (!parsed.success) return { ok: false };
   const db = await getDb();
@@ -170,7 +174,7 @@ export async function titleMoment(id: unknown, title: unknown): Promise<{ ok: bo
 
 /** Takes one message out of a waiting moment (its photo or voice message is deleted too). */
 export async function trimMoment(id: unknown, index: unknown): Promise<{ ok: boolean; thread?: ThreadItem[] }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.object({ id: z.string().regex(ID), index: z.number().int().nonnegative() }).safeParse({ id, index });
   if (!parsed.success) return { ok: false };
   const db = await getDb();
@@ -185,7 +189,7 @@ export async function trimMoment(id: unknown, index: unknown): Promise<{ ok: boo
 
 /** Turns waiting moments into memories the family sees, each on the day it happened. */
 export async function publishMoments(ids: unknown, titles: unknown = {}): Promise<{ ok: true; count: number } | { ok: false }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.array(z.string().regex(ID)).min(1).max(1000).safeParse(ids);
   const named = z.record(z.string().regex(ID), z.string().max(200)).safeParse(titles);
   if (!parsed.success || !named.success) return { ok: false };
@@ -224,7 +228,7 @@ export async function publishMoments(ids: unknown, titles: unknown = {}): Promis
 
 /** Leaves waiting moments out: their photos and voice messages are deleted too. */
 export async function discardMoments(ids: unknown): Promise<{ ok: true; count: number } | { ok: false }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.array(z.string().regex(ID)).min(1).max(1000).safeParse(ids);
   if (!parsed.success) return { ok: false };
   const db = await getDb();

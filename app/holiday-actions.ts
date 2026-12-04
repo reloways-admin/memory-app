@@ -4,7 +4,8 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
-import { requireAdmin, requireMember } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
+import { requireArchive } from "@/lib/calm-access";
 import { getDb, type Db } from "@/lib/db/client";
 import { eventTitles, holidaySkips, people, places, settings, yearlyDays } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
@@ -37,7 +38,7 @@ async function context(db: Db) {
  * page has gone out.
  */
 export async function markHoliday(first: unknown, until: unknown, title: unknown): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.object({ first: z.string().regex(DAY), until: z.string().regex(DAY), title: z.string().max(200) }).safeParse({ first, until, title });
   if (!parsed.success || parsed.data.until < parsed.data.first) return { ok: false };
   const db = await getDb();
@@ -64,7 +65,7 @@ export async function markHoliday(first: unknown, until: unknown, title: unknown
 
 /** "Not this" for a holiday in one year (or taken back): it isn't suggested again. */
 export async function skipHoliday(key: unknown, skip: unknown): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   if (typeof key !== "string" || !KEY.test(key) || typeof skip !== "boolean") return { ok: false };
   const db = await getDb();
   if (skip) await db.insert(holidaySkips).values({ key, skippedBy: viewer.id }).onConflictDoNothing();
@@ -82,7 +83,7 @@ const yearlyInput = z.object({
 
 /** A member adds one of the family's own days. */
 export async function addYearlyDay(input: unknown): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = yearlyInput.safeParse(input);
   if (!parsed.success) return { ok: false };
   const db = await getDb();
@@ -93,7 +94,7 @@ export async function addYearlyDay(input: unknown): Promise<{ ok: boolean }> {
 
 /** A day a chat suggested: kept on a member's yes (with its title as they leave it), gone on no. */
 export async function answerYearlyDay(id: unknown, keep: unknown, title?: unknown): Promise<{ ok: boolean }> {
-  await requireMember();
+  await requireArchive();
   if (typeof id !== "string" || !/^[a-z0-9]{8,20}$/.test(id) || typeof keep !== "boolean") return { ok: false };
   const db = await getDb();
   if (!keep) await db.delete(yearlyDays).where(and(eq(yearlyDays.id, id), eq(yearlyDays.status, "suggested")));
@@ -107,7 +108,7 @@ export async function answerYearlyDay(id: unknown, keep: unknown, title?: unknow
 
 /** Removes one of the family's own days (the names already given to its photos stay). */
 export async function removeYearlyDay(id: unknown): Promise<{ ok: boolean }> {
-  await requireMember();
+  await requireArchive();
   if (typeof id !== "string" || !/^[a-z0-9]{8,20}$/.test(id)) return { ok: false };
   const db = await getDb();
   await db.delete(yearlyDays).where(eq(yearlyDays.id, id));

@@ -1,4 +1,6 @@
 "use server";
+import { mayTouch, reachOf, requireArchive } from "@/lib/calm-access";
+import { freshIds } from "@/lib/media-access";
 
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
@@ -156,7 +158,7 @@ export async function setupPlace(
 
 /** The owner shows or hides "Set up by <owner>" on the entry page (also chosen on setup). */
 export async function setFounderPublic(on: boolean): Promise<void> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   if (viewer.role !== "owner") return;
   const db = await getDb();
   await db.update(settings).set({ founderPublic: !!on, updatedAt: new Date() }).where(eq(settings.id, 1));
@@ -271,9 +273,11 @@ export async function createPhotoMemories(input: unknown): Promise<{ ok: true; c
   const { items, personIds, placeId, placeName, spot, where } = parsed.data;
   for (const item of items) {
     if (!isSafeMediaPath(item.fullPath) || !isSafeMediaPath(item.thumbPath)) return { ok: false };
-    if (!item.fullPath.startsWith(`m/${item.id}/`) || !item.thumbPath.startsWith(`m/${item.id}/`)) return { ok: false };
+    if (item.fullPath !== `m/${item.id}/full.jpg` || item.thumbPath !== `m/${item.id}/thumb.jpg`) return { ok: false };
   }
   const db = await getDb();
+  // Each in a folder of its own (prepareUploads): never another memory's or member's files.
+  if (!(await freshIds(db, items.map((item) => item.id)))) return { ok: false };
   const { validPeople, validPlace } = await knownIds(db, personIds, placeId, { placeName, spot, viewerId: viewer.id });
   const share = await shareCalm(db, where, "photo", viewer);
   for (const item of items) {
@@ -398,7 +402,8 @@ export async function createRecording(input: unknown): Promise<{ ok: true; id: s
   const data = parsed.data;
   if (!isAudioPath(data.audioPath, data.id)) return { ok: false };
   const db = await getDb();
-  if ((await db.select({ id: memories.id }).from(memories).where(eq(memories.id, data.id)).limit(1)).length) return { ok: false };
+  // Its own folder (prepareRecording): never another memory's or waiting item's files.
+  if (!(await freshIds(db, [data.id]))) return { ok: false };
   const { validPeople, validPlace } = await knownIds(db, data.personIds, data.placeId, { placeName: data.placeName, spot: data.spot, viewerId: viewer.id });
   const date = parseDate(data.date, data.approx);
   await db.insert(memories).values({
@@ -514,7 +519,7 @@ export async function fillMemory(input: unknown): Promise<{ ok: boolean; filled:
   const data = parsed.data;
   const db = await getDb();
   const row = (await db.select({ precision: memories.precision, approx: memories.approx, placeId: memories.placeId, spot: memories.spot }).from(memories).where(eq(memories.id, data.id)).limit(1))[0];
-  if (!row) return { ok: false, filled: [] };
+  if (!row || !(await mayTouch(db, viewer, data.id))) return { ok: false, filled: [] };
   const set: Partial<typeof memories.$inferInsert> = {};
   const filled: ("date" | "place")[] = [];
   if (data.date !== undefined && (row.precision === "none" || row.approx)) {
@@ -692,8 +697,8 @@ export async function addComment(memoryId: string, body: string, personal: unkno
   const value = typeof body === "string" ? body.trim().slice(0, 4000) : "";
   if (!value) return { ok: false };
   const db = await getDb();
-  const exists = await db.select({ id: memories.id }).from(memories).where(eq(memories.id, memoryId)).limit(1);
-  if (!exists[0]) return { ok: false };
+  // Only on what they may see (lib/calm.ts: seesMemory).
+  if (!(await mayTouch(db, viewer, memoryId))) return { ok: false };
   const id = newId();
   await db.insert(comments).values({ id, memoryId, memberId: viewer.id, text: value, personal: personal === true });
   translateLater([{ kind: "comment", id }], viewer.id);
@@ -728,6 +733,8 @@ export async function editComment(id: string, body: string): Promise<{ ok: boole
 export async function toggleHeart(memoryId: string): Promise<{ hearted: boolean }> {
   const viewer = await requireMember();
   const db = await getDb();
+  // Only on what they may see (lib/calm.ts: seesMemory).
+  if (!(await mayTouch(db, viewer, memoryId))) return { hearted: false };
   const where = and(eq(hearts.memoryId, memoryId), eq(hearts.memberId, viewer.id));
   const existing = await db.select({ id: hearts.memoryId }).from(hearts).where(where).limit(1);
   if (existing[0]) {
@@ -780,7 +787,7 @@ export async function createPerson(name: string, relation?: string | null): Prom
 }
 
 export async function updatePerson(input: unknown): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z
     .object({ id: z.string().max(20), name: text(80).min(1), names: namesInput, relation: optionalText(120), about: optionalText(4000) })
     .safeParse(input);
@@ -816,7 +823,7 @@ export async function deletePerson(id: string): Promise<void> {
 }
 
 export async function createPlace(name: string): Promise<{ id: string; name: string } | null> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const clean = name.trim().slice(0, 120);
   if (!clean) return null;
   const db = await getDb();
@@ -834,7 +841,7 @@ export async function createPlace(name: string): Promise<{ id: string; name: str
 }
 
 export async function updatePlace(input: unknown): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z
     .object({
       id: z.string().max(20),
@@ -1044,7 +1051,7 @@ export async function askQuestion(
   question: string,
   lang: Lang,
 ): Promise<{ ok: true; answer: string; memoryIds: string[] } | { ok: false; error: string }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   if (!aiEnabled()) return { ok: false, error: "off" };
   const clean = question.trim().slice(0, 1000);
   if (!clean || !isLang(lang)) return { ok: false, error: "invalid" };
@@ -1067,7 +1074,7 @@ export async function aiDescribeMemory(id: string, lang: Lang): Promise<{ ok: tr
   if (!isLang(lang)) return { ok: false, error: "invalid" };
   const db = await getDb();
   const card = await getMemory(db, id);
-  if (!card?.thumbPath) return { ok: false, error: "invalid" };
+  if (!card?.thumbPath || !(await mayTouch(db, viewer, id))) return { ok: false, error: "invalid" };
   const file = await readMedia(card.thumbPath);
   if (!file || file === "unsatisfiable") return { ok: false, error: "invalid" };
   const bytes = Buffer.isBuffer(file.body) ? file.body : Buffer.from(await new Response(file.body).arrayBuffer());
@@ -1107,7 +1114,7 @@ export async function addNote(body: string, personal: unknown = false): Promise<
 }
 
 export async function deleteNote(id: string): Promise<void> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const db = await getDb();
   const rows = await db.select({ memberId: notes.memberId }).from(notes).where(eq(notes.id, id)).limit(1);
   if (!rows[0] || (rows[0].memberId !== viewer.id && !isAdmin(viewer))) return;
@@ -1307,7 +1314,7 @@ export async function translateRefs(
   if (!parsed.success || !isLang(lang)) return { ok: false, error: "invalid" };
   const db = await getDb();
   // Waiting words ("To review") are only their bringer's to read, so only theirs to translate.
-  const readable = await readableRefs(db, parsed.data, viewer.id);
+  const readable = await readableRefs(db, parsed.data, viewer.id, await reachOf(db, await getSettings(db), viewer));
   try {
     const done = await translateMissing(db, readable, lang, (items, target, personName) => translateBatch(db, items, target, personName, viewer.id));
     // Always in all three languages: the other two are made after the answer has gone out.
@@ -1423,7 +1430,7 @@ export async function updateMyEmail(email: string): Promise<{ ok: boolean; error
 export async function previewGoogleAlbum(
   link: string,
 ): Promise<{ ok: true; title: string | null; items: { id: string; baseUrl: string; width: number; height: number; date: string | null; clock: string | null }[] } | { ok: false; error: "link" | "empty" | "failed" }> {
-  await requireMember();
+  await requireArchive();
   if (!isGoogleAlbumUrl(link)) return { ok: false, error: "link" };
   try {
     const album = await fetchAlbum(link);
@@ -1470,7 +1477,7 @@ const googleItem = dateInput.extend({
  * family may want to see first, and only what the person publishes appears for everyone.
  */
 export async function bringGoogleItems(input: unknown): Promise<{ ok: true; ids: string[] } | { ok: false }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.object({ items: z.array(googleItem).min(1).max(4) }).and(shared).safeParse(input);
   if (!parsed.success) return { ok: false };
   const { items, personIds, placeId, placeName, spot } = parsed.data;
@@ -1523,7 +1530,7 @@ export async function aiSuggestGoogle(
   photos: { index: number; baseUrl: string; words: string; date: string | null }[],
   lang: Lang,
 ): Promise<{ ok: true; suggestions: PhotoSuggestion[] } | { ok: false; error: string }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   if (!aiEnabled()) return { ok: false, error: "off" };
   if (!isLang(lang) || photos.length === 0 || photos.length > 8 || photos.some((photo) => !isGoogleImageUrl(photo.baseUrl))) {
     return { ok: false, error: "invalid" };
@@ -1552,7 +1559,7 @@ export async function aiSuggestGoogle(
  * (null), or the mark taken back (an empty name). Kept under the trip's first day.
  */
 export async function markTrip(day: string, title: string | null): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return { ok: false };
   const db = await getDb();
   if (title !== null && !title.trim()) {
@@ -1650,7 +1657,7 @@ async function editableShow(db: Db, viewer: Viewer, id: string): Promise<boolean
  * note of what is visible, never the photos themselves; at most 500, those closest to its slides first.
  */
 export async function suggestShow(showId: string, lang: Lang): Promise<{ ok: true; ideas: ShowIdeas } | { ok: false; error: string }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   if (!aiEnabled()) return { ok: false, error: "off" };
   if (!isLang(lang)) return { ok: false, error: "invalid" };
   const db = await getDb();
@@ -1686,7 +1693,7 @@ export async function suggestShow(showId: string, lang: Lang): Promise<{ ok: tru
 
 /** Who sees a slideshow: only its maker, the members they choose, or everyone. Only its maker decides. */
 export async function setShowAccess(input: unknown): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z
     .object({ id: z.string().max(20), visibility: z.enum(["private", "chosen", "all"]), memberIds: z.array(z.string().max(40)).max(200) })
     .safeParse(input);
@@ -1713,7 +1720,7 @@ export async function setShowAccess(input: unknown): Promise<{ ok: boolean }> {
 
 /** A new slideshow, empty or with the given memories (a year, a month, a person). Opens its editor. */
 export async function createShow(title: string, memoryIds: string[] = []): Promise<void> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const db = await getDb();
   const id = newId();
   await db.insert(slideshows).values({ id, title: title.trim().slice(0, 120) || "—", createdBy: viewer.id });
@@ -1747,7 +1754,7 @@ const showSave = z.object({
 
 /** Saves the whole slideshow: its settings and its slides, in order. */
 export async function saveShow(input: unknown): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = showSave.safeParse(input);
   if (!parsed.success) return { ok: false };
   const data = parsed.data;
@@ -1781,7 +1788,7 @@ export async function saveShow(input: unknown): Promise<{ ok: boolean }> {
 }
 
 export async function deleteShow(id: string): Promise<void> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const db = await getDb();
   if (!(await editableShow(db, viewer, id))) return;
   await db.delete(slideshows).where(eq(slideshows.id, id));

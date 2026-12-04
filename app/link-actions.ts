@@ -3,7 +3,7 @@
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireMember } from "@/lib/auth";
+import { reachOf, requireArchive, visibleWhere } from "@/lib/calm-access";
 import { getDb, type Db } from "@/lib/db/client";
 import { inbox, linkInbox, memories, places } from "@/lib/db/schema";
 import { AiError, aiEnabled, fakeAi, photosFromChat, type PhotoFromChat } from "@/lib/ai";
@@ -43,7 +43,7 @@ export type PhotoMatch = {
 
 /** Which of these chat photos are already here (published, or waiting in my own list), and what each is missing. */
 export async function matchPhotos(prints: unknown): Promise<PhotoMatch[]> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.array(z.object({ key: z.string().max(40), marks: z.array(z.string().regex(HASH)).min(1).max(4) })).max(10_000).safeParse(prints);
   if (!parsed.success || parsed.data.length === 0) return [];
   const db = await getDb();
@@ -51,7 +51,8 @@ export async function matchPhotos(prints: unknown): Promise<PhotoMatch[]> {
     db
       .select({ id: memories.id, phash: memories.phash, precision: memories.precision, approx: memories.approx, text: memories.text, placeId: memories.placeId, full: memories.fullPath, thumb: memories.thumbPath, width: memories.width, height: memories.height })
       .from(memories)
-      .where(and(isNotNull(memories.phash), inArray(memories.kind, ["photo", "video"]))),
+      // Only what they may see: a photo hidden from the family is not found as "already here".
+      .where(and(isNotNull(memories.phash), inArray(memories.kind, ["photo", "video"]), visibleWhere(await reachOf(db, await getSettings(db), viewer)))),
     db
       .select({ id: inbox.id, phash: inbox.phash, date: inbox.date, words: inbox.words, place: inbox.place, full: inbox.fullPath, thumb: inbox.thumbPath, width: inbox.width, height: inbox.height })
       .from(inbox)
@@ -75,7 +76,7 @@ export async function matchPhotos(prints: unknown): Promise<PhotoMatch[]> {
 
 /** Whether the AI can read the messages around the photos here. */
 export async function chatPhotosAiOn(): Promise<boolean> {
-  await requireMember();
+  await requireArchive();
   return aiEnabled() || fakeAi();
 }
 
@@ -89,7 +90,7 @@ const aroundItem = z.object({
 
 /** The AI reads the messages around up to 40 photos at a time and says what they tell about each. */
 export async function readAroundPhotos(items: unknown, lang: unknown): Promise<{ ok: true; photos: PhotoFromChat[] } | { ok: false; error: string }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.array(aroundItem).min(1).max(40).safeParse(items);
   if (!parsed.success) return { ok: false, error: "invalid" };
   const db = await getDb();
@@ -120,11 +121,20 @@ const suggestion = z.object({
 
 /** Suggestions from a chat join the bringer's "To review" (one per photo: a newer one replaces an older). */
 export async function addLinkSuggestions(list: unknown): Promise<{ ok: boolean; count: number }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.array(suggestion).min(1).max(5000).safeParse(list);
   if (!parsed.success) return { ok: false, count: 0 };
   const db = await getDb();
-  const useful = parsed.data.filter((item) => item.date || item.words || item.place);
+  // Only about a photo they may see (lib/calm.ts: seesMemory), or one waiting in their own "To review".
+  const reach = await reachOf(db, await getSettings(db), viewer);
+  const memoryIds = parsed.data.filter((item) => item.targetKind === "memory").map((item) => item.targetId);
+  const inboxIds = parsed.data.filter((item) => item.targetKind === "inbox").map((item) => item.targetId);
+  const [seen, mine] = await Promise.all([
+    memoryIds.length ? db.select({ id: memories.id }).from(memories).where(and(inArray(memories.id, memoryIds), visibleWhere(reach))) : [],
+    inboxIds.length ? db.select({ id: inbox.id }).from(inbox).where(and(inArray(inbox.id, inboxIds), eq(inbox.ownerId, viewer.id))) : [],
+  ]);
+  const allowed = new Set([...seen, ...mine].map((row) => row.id));
+  const useful = parsed.data.filter((item) => (item.date || item.words || item.place) && allowed.has(item.targetId));
   for (const item of useful) {
     await db.delete(linkInbox).where(and(eq(linkInbox.ownerId, viewer.id), eq(linkInbox.targetKind, item.targetKind), eq(linkInbox.targetId, item.targetId)));
     await db.insert(linkInbox).values({ ...item, id: newId(), ownerId: viewer.id, sentAt: item.sentAt ? new Date(`${item.sentAt}Z`) : null });
@@ -135,9 +145,10 @@ export async function addLinkSuggestions(list: unknown): Promise<{ ok: boolean; 
 
 /** My waiting suggestions, with the photo each is about and what it has now. */
 export async function myLinkInbox() {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const db = await getDb();
   const rows = await db.select().from(linkInbox).where(eq(linkInbox.ownerId, viewer.id)).limit(5000);
+  const reach = await reachOf(db, await getSettings(db), viewer);
   const memoryIds = rows.filter((row) => row.targetKind === "memory").map((row) => row.targetId);
   const inboxIds = rows.filter((row) => row.targetKind === "inbox").map((row) => row.targetId);
   const [kept, waiting] = await Promise.all([
@@ -145,10 +156,11 @@ export async function myLinkInbox() {
       ? db
           .select({ id: memories.id, thumb: memories.thumbPath, full: memories.fullPath, video: memories.videoPath, clip: memories.clipPath, precision: memories.precision, approx: memories.approx, year: memories.year, month: memories.month, day: memories.day, text: memories.text, placeId: memories.placeId })
           .from(memories)
-          .where(inArray(memories.id, memoryIds))
+          // Only what they may see: a photo hidden since is left out.
+          .where(and(inArray(memories.id, memoryIds), visibleWhere(reach)))
       : [],
     inboxIds.length
-      ? db.select({ id: inbox.id, thumb: inbox.thumbPath, full: inbox.fullPath, video: inbox.videoPath, clip: inbox.clipPath, date: inbox.date, words: inbox.words, place: inbox.place }).from(inbox).where(inArray(inbox.id, inboxIds))
+      ? db.select({ id: inbox.id, thumb: inbox.thumbPath, full: inbox.fullPath, video: inbox.videoPath, clip: inbox.clipPath, date: inbox.date, words: inbox.words, place: inbox.place }).from(inbox).where(and(inArray(inbox.id, inboxIds), eq(inbox.ownerId, viewer.id)))
       : [],
   ]);
   return rows.flatMap((row) => {
@@ -176,14 +188,21 @@ async function placeNamed(db: Db, name: string, viewerId: string): Promise<strin
 
 /** Applies suggestions: only what each photo is missing is filled (a date, its words, a place). */
 export async function applyLinks(ids: unknown): Promise<{ ok: true; count: number } | { ok: false }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.array(z.string().regex(ID)).min(1).max(5000).safeParse(ids);
   if (!parsed.success) return { ok: false };
   const db = await getDb();
   const rows = await db.select().from(linkInbox).where(and(eq(linkInbox.ownerId, viewer.id), inArray(linkInbox.id, parsed.data)));
+  const reach = await reachOf(db, await getSettings(db), viewer);
   for (const row of rows) {
     if (row.targetKind === "memory") {
-      const target = (await db.select({ precision: memories.precision, approx: memories.approx, text: memories.text, placeId: memories.placeId }).from(memories).where(eq(memories.id, row.targetId)).limit(1))[0];
+      const target = (
+        await db
+          .select({ precision: memories.precision, approx: memories.approx, text: memories.text, placeId: memories.placeId })
+          .from(memories)
+          .where(and(eq(memories.id, row.targetId), visibleWhere(reach)))
+          .limit(1)
+      )[0];
       if (target) {
         const set: Partial<typeof memories.$inferInsert> = {};
         if (row.date && (target.precision === "none" || target.approx)) {
@@ -214,7 +233,7 @@ export async function applyLinks(ids: unknown): Promise<{ ok: true; count: numbe
 
 /** Takes the place out of a suggestion (it is not where the photo was taken); its date and words stay to apply. */
 export async function dropLinkPlace(id: unknown): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.string().regex(ID).safeParse(id);
   if (!parsed.success) return { ok: false };
   const db = await getDb();
@@ -223,7 +242,7 @@ export async function dropLinkPlace(id: unknown): Promise<{ ok: boolean }> {
 }
 
 export async function dismissLinks(ids: unknown): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.array(z.string().regex(ID)).min(1).max(5000).safeParse(ids);
   if (!parsed.success) return { ok: false };
   const db = await getDb();

@@ -20,6 +20,8 @@ import { THREAD_SHOWN, type EventTitle, type TimeItem, type TimeLevel } from "@/
 import { threadRefs } from "@/lib/translate";
 import type { ThreadItem } from "@/lib/thread";
 import { threadWithUrls } from "@/lib/page";
+import { hiddenFor, threadPhotoIds } from "@/lib/calm-access";
+import type { Viewer } from "@/lib/auth";
 
 /** The zoom the reader last chose (components/TimeCanvas.tsx keeps it in a cookie), so a page drawn again opens at it. */
 export const ZOOM_COOKIE = "memory_zoom";
@@ -40,6 +42,8 @@ export async function timeItems(
   lang: Lang,
   /** Only these memories (the selection: lib/calm-access.ts), with hidden ones when the query allows them. */
   only?: { where: SQL; withHidden?: boolean },
+  /** Who reads: a photo inside a chat moment that is hidden from them is left out (lib/calm-access.ts hiddenFor). */
+  viewer?: Viewer,
 ): Promise<{ items: TimeItem[]; titles: Record<string, EventTitle> }> {
   const [cards, heartRows, titleRows] = await Promise.all([
     loadCards(db, only?.where, undefined, undefined, only?.withHidden ?? false).then((list) => maybeTranslated(db, list, lang, true)),
@@ -64,6 +68,7 @@ export async function timeItems(
     lang,
     null,
   );
+  const unseen = viewer ? await hiddenFor(db, viewer, threadPhotoIds(cards.filter((card) => card.kind === "chat").map((card) => card.thread))) : undefined;
   const inMyLanguage = (id: string, thread: ThreadItem[] | null): ThreadItem[] | null =>
     thread?.map((message, index) => (message.text && said[`memory.message:${id}-${index}`] ? { ...message, text: said[`memory.message:${id}-${index}`] } : message)) ?? null;
   const heartsOf = new Map<string, { id: string; name: string }[]>();
@@ -95,7 +100,7 @@ export async function timeItems(
       chat: card.chatApp ? { app: card.chatApp, name: card.chatName, speaker: card.speaker } : null,
       transcript: card.transcript,
       transcriptTr: spoken[`memory.transcript:${card.id}`] && spoken[`memory.transcript:${card.id}`] !== card.transcript ? spoken[`memory.transcript:${card.id}`] : null,
-      thread: threadWithUrls(inMyLanguage(card.id, card.thread)),
+      thread: threadWithUrls(inMyLanguage(card.id, card.thread), unseen),
       ratio: card.width && card.height ? card.width / card.height : card.kind === "video" ? 16 / 9 : 1,
       people: card.people,
       place:

@@ -27,7 +27,7 @@ export async function generateMetadata() {
 export default async function HelpDaysPage() {
   const { db, lang, t, settings, viewer } = await pageContext();
   const c = t.connect;
-  const [{ items, titles }, asks, keptDays, suggestedDays] = await Promise.all([timeItems(db, lang), familyAsks(), keptYearlyDays(db), suggestedYearlyDays(db)]);
+  const [{ items, titles }, asks, keptDays, suggestedDays] = await Promise.all([timeItems(db, lang, undefined, viewer), familyAsks(), keptYearlyDays(db), suggestedYearlyDays(db)]);
   const byId = new Map(items.map((item) => [item.id, item]));
   const groups = findEvents(items, titles).sort((a, b) => b.from.localeCompare(a.from));
   const unnamed = groups.filter((event) => !keptTitle(event, titles)).slice(0, 30);

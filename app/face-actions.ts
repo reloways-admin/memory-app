@@ -3,12 +3,11 @@
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { isAdmin, requireAdmin, requireMember } from "@/lib/auth";
+import { isAdmin, requireAdmin } from "@/lib/auth";
 import { getDb, type Db } from "@/lib/db/client";
 import { faceScans, faces, facesNot, members, memories, memoryPeople, people, settings } from "@/lib/db/schema";
 import { AUTO_AFTER, FACES_TO_LEARN, MIN_FACE_SCORE, nearestFaces, sureFaces, validBox, validPattern, type FaceBox } from "@/lib/faces";
-import { calmState } from "@/lib/calm-access";
-import { onlyCalm } from "@/lib/calm";
+import { reachOf, requireArchive, visibleWhere } from "@/lib/calm-access";
 import { newId } from "@/lib/ids";
 import { getSettings, SHOWN } from "@/lib/memories";
 import { mediaUrl } from "@/lib/page";
@@ -40,7 +39,7 @@ const CLEAR = or(isNull(faces.score), gte(faces.score, MIN_FACE_SCORE));
 
 /** How far the looking has come: photos looked at, of all photos. */
 export async function scanProgress(): Promise<{ ok: boolean; done: number; total: number }> {
-  await requireMember();
+  await requireArchive();
   const db = await getDb();
   if (!(await facesAllowed(db))) return { ok: false, done: 0, total: 0 };
   const [total] = await db.select({ n: count() }).from(memories).where(isPhoto);
@@ -50,15 +49,18 @@ export async function scanProgress(): Promise<{ ok: boolean; done: number; total
 
 /** The next photos nobody has looked at for faces yet. */
 export async function photosToScan(limit: unknown = 12): Promise<{ ok: boolean; items: { id: string; src: string }[] }> {
-  await requireMember();
+  const viewer = await requireArchive();
   const db = await getDb();
   if (!(await facesAllowed(db))) return { ok: false, items: [] };
   const n = Math.min(40, Math.max(1, Math.floor(Number(limit) || 12)));
+  // Looked at in the browser of whoever opens a faces page: only photos they may see (a photo hidden
+  // from the family is looked at when its sharer or an admin comes by).
+  const seen = visibleWhere(await reachOf(db, await getSettings(db), viewer));
   const rows = await db
     .select({ id: memories.id, full: memories.fullPath })
     .from(memories)
     .leftJoin(faceScans, eq(faceScans.memoryId, memories.id))
-    .where(and(isPhoto, isNull(faceScans.memoryId)))
+    .where(and(isPhoto, isNull(faceScans.memoryId), seen))
     .orderBy(asc(memories.id))
     .limit(n);
   return { ok: true, items: rows.flatMap((row) => (mediaUrl(row.full) ? [{ id: row.id, src: mediaUrl(row.full)! }] : [])) };
@@ -76,13 +78,15 @@ const scanned = z
 
 /** What the browser found on some photos; each photo is kept as looked at, also with no faces. */
 export async function saveScans(input: unknown): Promise<{ ok: boolean; faces: number }> {
-  await requireMember();
+  const viewer = await requireArchive();
   const parsed = scanned.safeParse(input);
   if (!parsed.success) return { ok: false, faces: 0 };
   const db = await getDb();
   if (!(await facesAllowed(db))) return { ok: false, faces: 0 };
   const ids = parsed.data.map((photo) => photo.memoryId);
-  const here = new Set((await db.select({ id: memories.id }).from(memories).where(and(isPhoto, inArray(memories.id, ids)))).map((row) => row.id));
+  // Only photos they may see (photosToScan gives no others).
+  const seen = visibleWhere(await reachOf(db, await getSettings(db), viewer));
+  const here = new Set((await db.select({ id: memories.id }).from(memories).where(and(isPhoto, inArray(memories.id, ids), seen))).map((row) => row.id));
   let saved = 0;
   for (const photo of parsed.data) {
     if (!here.has(photo.memoryId)) continue;
@@ -103,7 +107,7 @@ export type FacePhoto = { id: string; src: string; width: number; height: number
  * first, then photos with few faces (easier to tell), a page at a time.
  */
 export async function photosWithFaces(personId: unknown, page: unknown = 0): Promise<{ ok: boolean; items: FacePhoto[] }> {
-  await requireMember();
+  await requireArchive();
   const parsed = z.object({ personId: z.string().regex(ID), page: z.number().int().min(0).max(1000) }).safeParse({ personId, page: Number(page) || 0 });
   if (!parsed.success) return { ok: false, items: [] };
   const db = await getDb();
@@ -148,12 +152,14 @@ async function named(db: Db, personId: string): Promise<number> {
 
 /** "This face is them": names the face and puts them in that photo's "Who's in it". */
 export async function nameFace(faceId: unknown, personId: unknown): Promise<{ ok: boolean; named: number }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.object({ faceId: z.string().regex(ID), personId: z.string().regex(ID) }).safeParse({ faceId, personId });
   if (!parsed.success) return { ok: false, named: 0 };
   const db = await getDb();
   if (!(await facesAllowed(db)) || !(await findable(db, parsed.data.personId))) return { ok: false, named: 0 };
-  const face = (await db.select({ memoryId: faces.memoryId }).from(faces).where(eq(faces.id, parsed.data.faceId)).limit(1))[0];
+  // Only a face on a photo they may see.
+  const seen = visibleWhere(await reachOf(db, await getSettings(db), viewer));
+  const face = (await db.select({ memoryId: faces.memoryId }).from(faces).innerJoin(memories, eq(memories.id, faces.memoryId)).where(and(eq(faces.id, parsed.data.faceId), seen)).limit(1))[0];
   if (!face) return { ok: false, named: 0 };
   await nameIt(db, { id: parsed.data.faceId, memoryId: face.memoryId }, parsed.data.personId, viewer.id);
   revalidatePath(`/people/${parsed.data.personId}`);
@@ -165,7 +171,7 @@ export async function nameFace(faceId: unknown, personId: unknown): Promise<{ ok
  * this face put them there and no other face there is theirs.
  */
 export async function unnameFace(faceId: unknown): Promise<{ ok: boolean }> {
-  await requireMember();
+  await requireArchive();
   const parsed = z.string().regex(ID).safeParse(faceId);
   if (!parsed.success) return { ok: false };
   const db = await getDb();
@@ -210,7 +216,7 @@ export type FaceSuggestion = { faceId: string; memoryId: string; src: string; wi
 
 /** Faces that may be them: nearest first, none named already, none they were said not to be. */
 export async function faceSuggestions(personId: unknown, limit: unknown = 24): Promise<{ ok: boolean; named: number; items: FaceSuggestion[]; left: number }> {
-  await requireMember();
+  await requireArchive();
   const parsed = z.object({ personId: z.string().regex(ID), limit: z.number().int().min(1).max(60) }).safeParse({ personId, limit: Number(limit) || 24 });
   if (!parsed.success) return { ok: false, named: 0, items: [], left: 0 };
   const db = await getDb();
@@ -250,7 +256,7 @@ export async function faceSuggestions(personId: unknown, limit: unknown = 24): P
 
 /** The yes and no answers to a batch of suggestions; what was left open stays a question. */
 export async function answerFaces(personId: unknown, yes: unknown, no: unknown): Promise<{ ok: boolean; named: number }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z
     .object({ personId: z.string().regex(ID), yes: z.array(z.string().regex(ID)).max(60), no: z.array(z.string().regex(ID)).max(60) })
     .safeParse({ personId, yes, no });
@@ -261,7 +267,11 @@ export async function answerFaces(personId: unknown, yes: unknown, no: unknown):
   const yesIds = parsed.data.yes;
   const noIds = parsed.data.no.filter((id) => !yesIds.includes(id));
   if (yesIds.length) {
-    const open = await db.select({ id: faces.id, memoryId: faces.memoryId }).from(faces).where(and(inArray(faces.id, yesIds), isNull(faces.personId)));
+    const open = await db
+      .select({ id: faces.id, memoryId: faces.memoryId })
+      .from(faces)
+      .innerJoin(memories, eq(memories.id, faces.memoryId))
+      .where(and(inArray(faces.id, yesIds), isNull(faces.personId), visibleWhere(await reachOf(db, await getSettings(db), viewer))));
     for (const face of open) await nameIt(db, face, who, viewer.id);
   }
   if (noIds.length) {
@@ -294,7 +304,7 @@ export async function setFacesOn(on: unknown): Promise<{ ok: boolean }> {
  * "Who's in it" stays, since people said so.
  */
 export async function setFaceOptOut(personId: unknown, out: unknown): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.object({ personId: z.string().regex(ID), out: z.boolean() }).safeParse({ personId, out });
   if (!parsed.success) return { ok: false };
   const db = await getDb();
@@ -338,7 +348,7 @@ async function uncheckedCount(db: Db, personId: string): Promise<number> {
  */
 export async function autoFaces(personId: unknown): Promise<{ ok: boolean; hand: number; need: number; sure: number; unchecked: number }> {
   const empty = { ok: false, hand: 0, need: AUTO_AFTER, sure: 0, unchecked: 0 };
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   if (!isAdmin(viewer)) return empty;
   const parsed = z.string().regex(ID).safeParse(personId);
   if (!parsed.success) return empty;
@@ -385,7 +395,7 @@ export async function autoNameFaces(personId: unknown): Promise<{ ok: boolean; m
 
 /** The faces the site marked for someone that nobody checked yet, a page at a time (admins). */
 export async function autoNamed(personId: unknown, limit: unknown = 48): Promise<{ ok: boolean; items: FaceSuggestion[]; left: number }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   if (!isAdmin(viewer)) return { ok: false, items: [], left: 0 };
   const parsed = z.object({ personId: z.string().regex(ID), limit: z.number().int().min(1).max(96) }).safeParse({ personId, limit: Number(limit) || 48 });
   if (!parsed.success) return { ok: false, items: [], left: 0 };
@@ -436,14 +446,12 @@ export async function checkAuto(personId: unknown, right: unknown, wrong: unknow
  * suggested for that face again.
  */
 export async function fixFace(faceId: unknown, to: unknown): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.object({ faceId: z.string().regex(ID), to: z.string().regex(ID).nullable() }).safeParse({ faceId, to: to ?? null });
   if (!parsed.success) return { ok: false };
   const db = await getDb();
   const place = await getSettings(db);
   if (!place?.facesOn) return { ok: false };
-  const calm = await calmState(db, place, viewer);
-  if (onlyCalm(calm.ready, calm.access)) return { ok: false };
   const face = (
     await db
       .select({ id: faces.id, memoryId: faces.memoryId, personId: faces.personId, addedWho: faces.addedWho })

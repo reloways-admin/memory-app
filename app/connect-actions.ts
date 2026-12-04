@@ -3,7 +3,7 @@
 import { and, asc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireMember } from "@/lib/auth";
+import { requireArchive } from "@/lib/calm-access";
 import { getDb, type Db } from "@/lib/db/client";
 import { eventInbox, eventTitles, inbox, linkInbox, members, memories } from "@/lib/db/schema";
 import { SHOWN } from "@/lib/memories";
@@ -58,7 +58,7 @@ const input = z.object({
  * it shows coming back every year wait for a member's yes on /help/days.
  */
 export async function suggestFromChat(data: unknown): Promise<{ ok: boolean; places: number; events: number; yearly: number }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = input.safeParse(data);
   if (!parsed.success) return { ok: false, places: 0, events: 0, yearly: 0 };
   const { chatApp, chatName, places, events, yearly } = parsed.data;
@@ -142,7 +142,7 @@ async function inTurns<T, R>(items: T[], work: (item: T) => Promise<R>, size = 2
 }
 
 export async function myEventInbox() {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const db = await getDb();
   const rows = await db.select().from(eventInbox).where(eq(eventInbox.ownerId, viewer.id)).orderBy(asc(eventInbox.fromDay)).limit(500);
   return inTurns(rows, async (row) => ({ ...row, photos: await photosIn(db, row.fromDay, row.toDay) }));
@@ -150,7 +150,7 @@ export async function myEventInbox() {
 
 /** Events put to the whole family, from anyone's chats: "were you there? do you have photos?". */
 export async function familyAsks() {
-  await requireMember();
+  await requireArchive();
   const db = await getDb();
   const rows = await db.select().from(eventInbox).where(eq(eventInbox.asked, true)).orderBy(asc(eventInbox.fromDay)).limit(200);
   return inTurns(rows, async (row) => ({ id: row.id, fromDay: row.fromDay, toDay: row.toDay, name: row.name, place: row.place, kind: row.kind, photos: await photosIn(db, row.fromDay, row.toDay) }));
@@ -161,7 +161,7 @@ export async function familyAsks() {
  * them sit in one named group); a trip is kept as one trip. Done by a member, like any name.
  */
 export async function applyEvents(ids: unknown, names: unknown = {}, quiet: unknown = false): Promise<{ ok: true; count: number } | { ok: false }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.array(z.string().regex(ID)).min(1).max(500).safeParse(ids);
   const named = z.record(z.string().regex(ID), z.string().max(80)).safeParse(names);
   if (!parsed.success || !named.success) return { ok: false };
@@ -185,7 +185,7 @@ export async function applyEvents(ids: unknown, names: unknown = {}, quiet: unkn
 
 /** Puts events to the whole family (or takes them back), on /help/days. */
 export async function askFamily(ids: unknown, asked: unknown): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.object({ ids: z.array(z.string().regex(ID)).min(1).max(500), asked: z.boolean() }).safeParse({ ids, asked });
   if (!parsed.success) return { ok: false };
   const db = await getDb();
@@ -194,7 +194,7 @@ export async function askFamily(ids: unknown, asked: unknown): Promise<{ ok: boo
 }
 
 export async function dismissEvents(ids: unknown): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.array(z.string().regex(ID)).min(1).max(500).safeParse(ids);
   if (!parsed.success) return { ok: false };
   const db = await getDb();

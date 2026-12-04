@@ -35,7 +35,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     return <CalmHome db={db} settings={settings} lang={lang} t={t} viewer={viewer} canLeave={calm.access !== "family"} preview={calm.preview} />;
   }
   const [{ items, titles }, zoom, total, today, recent, cover, faces] = await Promise.all([
-    timeItems(db, lang),
+    timeItems(db, lang, undefined, viewer),
     savedZoom(),
     totalCount(db),
     onThisDay(db).then((cards) => maybeTranslated(db, cards, lang, true)),

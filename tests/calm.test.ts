@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calmForShare, calmGroups, calmPick, calmScore, calmWhyIn, inSelection, onlyCalm, seesCalm, whereNow, type CalmPhoto } from "@/lib/calm";
+import { calmForShare, calmGroups, calmPick, calmScore, calmWhyIn, inSelection, onlyCalm, seesCalm, seesMemory, whereNow, type CalmPhoto } from "@/lib/calm";
 import type { TimeEvent } from "@/lib/events";
 
 const photo = (id: string, year: number, extra: Partial<CalmPhoto> = {}): CalmPhoto => ({
@@ -128,5 +128,35 @@ describe("sharing for everyone or personal", () => {
     expect(whereNow({ calm: null, kind: "photo", onlyFor: null })).toBe("personal");
     expect(whereNow({ calm: "personal", kind: "story", onlyFor: [] })).toBe("personal");
     expect(whereNow({ calm: "in", kind: "photo", onlyFor: ["abcdefgh"] })).toBe("only");
+  });
+});
+
+describe("who may see a memory and its files (seesMemory)", () => {
+  const card = (over: Partial<Parameters<typeof seesMemory>[1]> = {}) => ({ authorId: "lena", hiddenAt: null, onlyFor: null, calm: null, kind: "photo", ...over });
+  const family = { id: "anna", admin: false, closed: true };
+  const member = { id: "anna", admin: false, closed: false };
+  const admin = { id: "ruth", admin: true, closed: false };
+
+  it("someone who sees only the selection: only what it shows, their own and what is kept for them", () => {
+    expect(seesMemory(family, card())).toBe(false);
+    expect(seesMemory(family, card({ calm: "personal" }))).toBe(false);
+    expect(seesMemory(family, card({ calm: "in" }))).toBe(true);
+    expect(seesMemory(family, card({ kind: "story" }))).toBe(true);
+    expect(seesMemory(family, card({ authorId: "anna", calm: "personal" }))).toBe(true);
+    expect(seesMemory(family, card({ hiddenAt: new Date(), onlyFor: ["anna"] }))).toBe(true);
+  });
+
+  it("a photo hidden from the family: only whoever shared it, whoever it is kept for, and admins", () => {
+    const hidden = card({ hiddenAt: new Date(), calm: "in" });
+    expect(seesMemory(member, hidden)).toBe(false);
+    expect(seesMemory(family, hidden)).toBe(false);
+    expect(seesMemory(admin, hidden)).toBe(true);
+    expect(seesMemory({ ...member, id: "lena" }, hidden)).toBe(true);
+    expect(seesMemory(member, card({ hiddenAt: new Date(), onlyFor: ["miriam"] }))).toBe(false);
+  });
+
+  it("whoever may see everything: every shown memory", () => {
+    expect(seesMemory(member, card())).toBe(true);
+    expect(seesMemory(member, card({ calm: "personal" }))).toBe(true);
   });
 });

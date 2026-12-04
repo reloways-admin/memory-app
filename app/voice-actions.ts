@@ -4,7 +4,10 @@ import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireMember } from "@/lib/auth";
+import { reachOf, requireArchive, visibleWhere } from "@/lib/calm-access";
+import { freshIds } from "@/lib/media-access";
 import { getDb } from "@/lib/db/client";
+import { getSettings } from "@/lib/memories";
 import { members, memories, voiceInbox } from "@/lib/db/schema";
 import { AUDIO_EXTS, audioPathFor, cleanPeaks, type AudioExt } from "@/lib/audio";
 import { deleteMedia, isAudioPath } from "@/lib/storage";
@@ -27,7 +30,7 @@ const HASH = /^[0-9a-f]{32}$/;
  * waiting in my own list. Another member's unpublished list is never looked at.
  */
 export async function knownVoiceFiles(hashes: unknown): Promise<{ hash: string; by: string | null; at: string | null; mine: boolean }[]> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.array(z.string().regex(HASH)).max(5000).safeParse(hashes);
   if (!parsed.success || parsed.data.length === 0) return [];
   const db = await getDb();
@@ -36,7 +39,8 @@ export async function knownVoiceFiles(hashes: unknown): Promise<{ hash: string; 
       .select({ hash: memories.fileHash, by: members.name, at: memories.createdAt })
       .from(memories)
       .leftJoin(members, eq(members.id, memories.authorId))
-      .where(and(isNotNull(memories.fileHash), inArray(memories.fileHash, parsed.data))),
+      // Only recordings they may see: one hidden from the family is not even said to be here.
+      .where(and(isNotNull(memories.fileHash), inArray(memories.fileHash, parsed.data), visibleWhere(await reachOf(db, await getSettings(db), viewer)))),
     db
       .select({ hash: voiceInbox.fileHash })
       .from(voiceInbox)
@@ -50,7 +54,7 @@ export async function knownVoiceFiles(hashes: unknown): Promise<{ hash: string; 
 
 /** Ids and paths for voice messages about to be uploaded, one per file type given. */
 export async function prepareVoices(exts: unknown): Promise<{ id: string; path: string }[] | null> {
-  await requireMember();
+  await requireArchive();
   const parsed = z.array(z.string()).min(1).max(50).safeParse(exts);
   if (!parsed.success || parsed.data.some((ext) => !AUDIO_EXTS.includes(ext as AudioExt))) return null;
   return parsed.data.map((ext) => {
@@ -76,11 +80,13 @@ const incoming = z.object({
 
 /** Voice messages already uploaded to their final paths join the bringer's "To review" list. */
 export async function addVoicesToInbox(items: unknown): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.array(incoming).min(1).max(50).safeParse(items);
   if (!parsed.success) return { ok: false };
   if (parsed.data.some((item) => !isAudioPath(item.audioPath, item.id))) return { ok: false };
   const db = await getDb();
+  // Each in a folder of its own (prepareVoices): never another memory's files.
+  if (!(await freshIds(db, parsed.data.map((item) => item.id)))) return { ok: false };
   await db.insert(voiceInbox).values(
     parsed.data.map((item) => ({
       ...item,
@@ -94,7 +100,7 @@ export async function addVoicesToInbox(items: unknown): Promise<{ ok: boolean }>
 }
 
 export async function myVoiceInbox() {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const db = await getDb();
   return db.select().from(voiceInbox).where(eq(voiceInbox.ownerId, viewer.id)).orderBy(desc(voiceInbox.sentAt), desc(voiceInbox.createdAt)).limit(2000);
 }
@@ -120,7 +126,7 @@ export async function transcribeVoice(id: unknown): Promise<{ ok: true; text: st
 
 /** A title for a waiting voice message, kept at once. */
 export async function titleVoice(id: unknown, title: unknown): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.object({ id: z.string().regex(ID), title: z.string().max(200) }).safeParse({ id, title });
   if (!parsed.success) return { ok: false };
   const db = await getDb();
@@ -130,7 +136,7 @@ export async function titleVoice(id: unknown, title: unknown): Promise<{ ok: boo
 
 /** Whose voice a waiting message is: changed by hand when the chat's name was the wrong guess. */
 export async function ownVoiceInbox(ids: unknown, own: unknown): Promise<{ ok: boolean }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.object({ ids: z.array(z.string().regex(ID)).min(1).max(2000), own: z.boolean() }).safeParse({ ids, own });
   if (!parsed.success) return { ok: false };
   const db = await getDb();
@@ -143,7 +149,7 @@ export async function ownVoiceInbox(ids: unknown, own: unknown): Promise<{ ok: b
  * who sent it and the chat it came from, added by the person who brought it.
  */
 export async function publishVoices(ids: unknown, titles: unknown = {}): Promise<{ ok: true; count: number } | { ok: false }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.array(z.string().regex(ID)).min(1).max(2000).safeParse(ids);
   // The titles as they stand on the screen (one may be typed and not yet kept).
   const named = z.record(z.string().regex(ID), z.string().max(200)).safeParse(titles);
@@ -184,7 +190,7 @@ export async function publishVoices(ids: unknown, titles: unknown = {}): Promise
 
 /** Leaves waiting voice messages out: their files are deleted too. */
 export async function discardVoices(ids: unknown): Promise<{ ok: true; count: number } | { ok: false }> {
-  const viewer = await requireMember();
+  const viewer = await requireArchive();
   const parsed = z.array(z.string().regex(ID)).min(1).max(2000).safeParse(ids);
   if (!parsed.success) return { ok: false };
   const db = await getDb();

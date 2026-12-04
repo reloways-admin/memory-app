@@ -18,6 +18,7 @@ import { transcriptionAvailable } from "@/lib/ai/transcribe";
 import { myMomentInbox } from "@/app/moment-actions";
 import { MomentReview, type MomentItem } from "@/components/import/MomentReview";
 import { threadWithUrls } from "@/lib/page";
+import { hiddenFor, threadPhotoIds } from "@/lib/calm-access";
 import { chatFaces } from "@/lib/chat-faces";
 import { senderFaces } from "@/lib/thread";
 import { faceUrl } from "@/lib/face";
@@ -127,6 +128,8 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   }));
   // The photo beside each sender: his own, the members', and mine (I brought these chats).
   const faces = momentRows.length ? await chatFaces(db, settings) : null;
+  // A photo hidden from the family since the chat was read is left out (lib/calm-access.ts hiddenFor).
+  const unseen = await hiddenFor(db, viewer, threadPhotoIds(momentRows.map((row) => row.thread)));
   const moments: MomentItem[] = momentRows.map((row) => ({
     id: row.id,
     title: row.title,
@@ -135,7 +138,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     chatApp: row.chatApp,
     chatName: row.chatName,
     sentAt: row.sentAt ? row.sentAt.toISOString().slice(0, 19) : null,
-    thread: threadWithUrls(row.thread) ?? [],
+    thread: threadWithUrls(row.thread, unseen) ?? [],
     faces: faces ? senderFaces(row.thread ?? [], faces, { face: faceUrl(viewer) }) : undefined,
   }));
   // Voice messages from chats wait in their own list (components/import/VoiceReview.tsx): none of the photos' steps.

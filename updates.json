@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.17",
+      "date": "2026-12-04",
+      "notes": {
+        "he": [
+          "פרטיות: תמונות, סרטונים, הקלטות ומילים נפתחים רק למי שרשאי לראות אותם, גם כשמגיעים אליהם ישירות ולא דרך הדפים. מי שרואה רק את המבחר מקבל רק את המבחר, ותמונה שהוסתרה מהמשפחה נשארת מוסתרת."
+        ],
+        "de": [
+          "Privatsphäre: Fotos, Videos, Aufnahmen und Worte öffnen sich nur für die, die sie sehen dürfen, auch auf direktem Weg statt über die Seiten. Wer nur die Auswahl sieht, bekommt nur die Auswahl, und ein vor der Familie verborgenes Foto bleibt verborgen."
+        ],
+        "en": [
+          "Privacy: photos, videos, recordings and words open only for whoever may see them, also when reached directly rather than through the pages. Whoever sees only the selection gets only the selection, and a photo hidden from the family stays hidden."
+        ]
+      }
+    },
+    {
       "version": "0.6.16",
       "date": "2026-12-03",
       "notes": {

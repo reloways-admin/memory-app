@@ -42,6 +42,8 @@ export function ChatThread({
   return (
     <div className="space-y-1.5">
       {shown.map((item, index) => {
+        // A message whose only photo is hidden from this reader (lib/page.ts threadWithUrls): nothing to show.
+        if (!item.photo && !item.audio && !item.text?.trim()) return null;
         const before = shown[index - 1];
         const newDay = item.at && (!before?.at || before.at.slice(0, 10) !== item.at.slice(0, 10));
         const newSender = !before || before.from !== item.from || newDay;

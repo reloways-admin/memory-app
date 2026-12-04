@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { openLocalDb, type Db } from "@/lib/db/client";
-import { comments, linkInbox, members, memories, momentInbox, people } from "@/lib/db/schema";
+import { comments, linkInbox, members, memories, momentInbox, notes, people } from "@/lib/db/schema";
 import { cachedTranslations, personRefs, readableRefs, sourceTexts, threadRefs, translateMissing, type TextRef, type Translator } from "@/lib/translate";
 import { googleMapsUrl } from "@/lib/maps";
 import type { Lang } from "@/lib/dates";
@@ -104,6 +104,27 @@ describe("waiting words (To review)", () => {
         { at: null, from: "Lena", own: false, text: "Ja, um acht." },
       ],
     });
+  });
+
+  it("someone who sees only the selection: only the words of what they may see", async () => {
+    await db.insert(memories).values([
+      { id: "selin001", kind: "story", title: "In der Auswahl", text: "Für alle", calm: "in" },
+      { id: "pers0001", kind: "photo", title: "Persönlich", text: "Nur im persönlichen Bereich", calm: "personal" },
+    ]);
+    const refs: TextRef[] = [
+      { kind: "memory.title", id: "selin001" },
+      { kind: "memory.title", id: "pers0001" },
+      { kind: "memory.text", id: "pers0001" },
+      { kind: "person.about", id: "anyone01" },
+      { kind: "note", id: "wall0001" },
+      { kind: "note", id: "wall0002" },
+    ];
+    await db.insert(notes).values([
+      { id: "wall0001", memberId: "owner1", text: "Für alle an der Wand" },
+      { id: "wall0002", memberId: "owner1", text: "Nur persönlich", personal: true },
+    ]);
+    expect(await readableRefs(db, refs, "member2", { id: "member2", admin: false, closed: true })).toEqual([refs[0], refs[4]]);
+    expect(await readableRefs(db, refs, "member2", { id: "member2", admin: false, closed: false })).toEqual(refs);
   });
 
   it("only their bringer may have them translated (and so read them)", async () => {
