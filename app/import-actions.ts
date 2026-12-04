@@ -21,6 +21,7 @@ import { countryAt, geoProvider, spotAt, spotsLater } from "@/lib/geo";
 import { spotLabel, spotSchema } from "@/lib/geo-shape";
 import { memoryRefs } from "@/lib/translate";
 import { translateLater } from "@/lib/translate-run";
+import { alertLater } from "@/lib/alerts";
 
 /**
  * Bringing in many photos at once (a selection, a folder, a Telegram export, a shared Google
@@ -582,6 +583,7 @@ export async function publishInbox(ids: unknown, changes: unknown = {}): Promise
   spotsLater(rows.filter((row) => !row.spot && !row.reprint).map((row) => row.id));
   // A new place without its names in every language gets them in the background.
   if (madePlace) namesLater(viewer.id);
+  if (rows.length) alertLater();
   revalidatePath("/", "layout");
   return { ok: true, count: rows.length };
 }

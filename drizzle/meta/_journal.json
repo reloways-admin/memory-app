@@ -330,6 +330,27 @@
       "when": 1796371613048,
       "tag": "0046_demo_state",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796407136711,
+      "tag": "0047_admin_alerts",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796416794978,
+      "tag": "0048_mail_photos",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796418268871,
+      "tag": "0049_seen_lang",
+      "breakpoints": true
     }
   ]
 }

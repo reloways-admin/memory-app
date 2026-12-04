@@ -81,7 +81,7 @@ const en = {
     home: "Home",
   },
   me: {
-    tabs: { me: "Me", language: "Language & look", signin: "Signing in" },
+    tabs: { me: "Me", language: "Language & look", emails: "Emails", signin: "Signing in" },
     google: "Google",
     googleHelp: "Connect your Google account to come in with it on any device.",
     googleConnect: "Connect Google",
@@ -92,6 +92,12 @@ const en = {
     email: "My email",
     emailHelp: "So you can also come in with Google or an email link, on any device.",
     emailTaken: "This address already belongs to someone else here.",
+    emailsTo: (email: string) => `Emails go to ${email}. Each one can be turned off here.`,
+    emailsNone: "To get emails, add your email address first.",
+    emailsAdd: "Add an email address",
+    newsNotYetAdmin: "The weekly email is still off for this place, so no one gets it yet. It is turned on in Manage, under About.",
+    newsNotYetMember: "The weekly email is not on for this place yet. Once an admin turns it on, it comes to you if this switch is on.",
+    newsTurnOn: "Go to About",
     name: "My name",
     nameHelp: "How others see you next to what you write.",
     photo: "My photo",
@@ -452,14 +458,21 @@ const en = {
   },
   news: {
     title: "Weekly email",
-    help: (who: string) => `Once a week, only when something new was added, every member with an email gets a short email: how many new memories, who added them, and a link to ${who}'s place. No photos in it. Each member can turn it off.`,
+    help: (who: string) => `Once a week, only when something new was added, every member with an email gets a short email about the shared album: new photos, videos, recordings, stories, notes on the wall, comments and hearts, who added them, and a link to ${who}'s place. Each sees only what they can see there, never what someone shared as personal. It shows the first words of stories, notes and comments, and small photos of what an admin put in the selection, each with a link straight to it. Each member can turn it off.`,
     isOn: "On: it goes out on Sunday mornings.",
     isOff: "Off: nothing is sent.",
     turnOn: "Turn on",
     turnOff: "Turn off",
     readers: (n: number) => (n === 1 ? "1 member would get it." : `${n} members would get it.`),
     last: (date: string) => `Last sent: ${date}.`,
-    week: (n: number) => (n === 0 ? "Nothing new this week yet." : n === 1 ? "This week so far: 1 new memory." : `This week so far: ${n} new memories.`),
+    week: (n: number, more = 0) =>
+      n === 0
+        ? more === 0
+          ? "Nothing new this week yet."
+          : "This week so far: no new memories, but new notes, comments or hearts."
+        : n === 1
+          ? "This week so far: 1 new memory."
+          : `This week so far: ${n} new memories.`,
     noSchedule: "To go out by itself, the place needs a CRON_SECRET in Vercel (Settings → Environment Variables).",
     noMail: "Email isn't set up for this place yet (BREVO_API_KEY and BREVO_SENDER_EMAIL).",
     test: "Send this week's to me",
@@ -468,11 +481,18 @@ const en = {
     testNoEmail: "Your account has no email address.",
     testFailed: "It could not be sent.",
     mine: "Weekly email with what's new",
-    mineHelp: "Once a week, only when something new was added.",
+    mineHelp: "Once a week, on Sunday morning, only when something new was added to the shared album: photos, videos, recordings, stories, notes on the wall, comments and hearts, each with a link straight to it. Never what someone shared as personal.",
     offAsk: "Stop getting the weekly email with what's new?",
     offButton: "Stop getting it",
     offDone: "Done. You won't get the weekly email anymore. You can turn it on again in My settings.",
     offBad: "This link doesn't work anymore.",
+  },
+  alerts: {
+    title: "Email when something new comes in",
+    mine: "Email me when something new comes in",
+    mineHelp: "For admins: new memories, notes on the wall and requests to join, at most once an hour. Never what you add yourself, or what someone shared as personal.",
+    offAsk: "Stop getting the email when something new comes in?",
+    offDone: "Done. This email won't come to you anymore. You can turn it on again in My settings.",
   },
   holidays: {
     title: "Holidays and your own days",
@@ -1001,7 +1021,7 @@ const en = {
     googleTitle: "Sign in with Google",
     google: "If you sign in with Google, Google tells this place your name, email address and profile photo. Nothing else. The photo stays on Google's servers and is shown next to your name.",
     mailTitle: "Emails",
-    mail: "Sign-in links, invitations and, if the place turned it on, the weekly email with what's new are sent through Brevo, an email service. It receives the address and the email. The weekly email has no photos, and each member can turn it off.",
+    mail: "Sign-in links, invitations, the admins' email when something new comes in and, if the place turned it on, the weekly email with what's new are sent through Brevo, an email service. It receives the address and the email. The admins' email has no photos. The weekly one has the first words of what was written and small photos that an admin put in the selection; email apps load those from an address that works for 30 days, and only while the photo is in the selection. Each member can turn both off.",
     aiTitle: "AI",
     ai: (who: string) => `Only when someone presses an AI button (suggested words, Ask, translation), the texts involved and, for photo suggestions, small copies of the photos are sent to ${who}. Nothing is sent otherwise.`,
     mapsTitle: "Places and addresses",
@@ -1405,7 +1425,7 @@ const de: Messages = {
     home: "Zur Startseite",
   },
   me: {
-    tabs: { me: "Ich", language: "Sprache & Aussehen", signin: "Anmeldung" },
+    tabs: { me: "Ich", language: "Sprache & Aussehen", emails: "E-Mails", signin: "Anmeldung" },
     google: "Google",
     googleHelp: "Verbinde dein Google-Konto, um damit auf jedem Gerät hereinzukommen.",
     googleConnect: "Google verbinden",
@@ -1416,6 +1436,12 @@ const de: Messages = {
     email: "Meine E-Mail",
     emailHelp: "Damit du auch mit Google oder einem Link per E-Mail hereinkommst, auf jedem Gerät.",
     emailTaken: "Diese Adresse gehört hier schon jemand anderem.",
+    emailsTo: (email: string) => `Die E-Mails gehen an ${email}. Jede lässt sich hier ausschalten.`,
+    emailsNone: "Um E-Mails zu bekommen, trag zuerst deine E-Mail-Adresse ein.",
+    emailsAdd: "E-Mail-Adresse eintragen",
+    newsNotYetAdmin: "Die wöchentliche E-Mail ist für diesen Ort noch aus, also bekommt sie noch niemand. Eingeschaltet wird sie unter Verwalten, bei „Über den Ort“.",
+    newsNotYetMember: "Die wöchentliche E-Mail ist für diesen Ort noch nicht eingeschaltet. Sobald ein Admin sie einschaltet, kommt sie zu dir, wenn dieser Schalter an ist.",
+    newsTurnOn: "Zu „Über den Ort“",
     name: "Mein Name",
     nameHelp: "So sehen dich die anderen neben dem, was du schreibst.",
     photo: "Mein Foto",
@@ -1776,14 +1802,21 @@ const de: Messages = {
   },
   news: {
     title: "Wöchentliche E-Mail",
-    help: (who: string) => `Einmal pro Woche, nur wenn etwas Neues dazugekommen ist, bekommt jedes Mitglied mit E-Mail-Adresse eine kurze E-Mail: wie viele neue Erinnerungen, wer sie hinzugefügt hat, und ein Link zu den Erinnerungen an ${who}. Keine Fotos darin. Jedes Mitglied kann sie abbestellen.`,
+    help: (who: string) => `Einmal pro Woche, nur wenn etwas Neues dazugekommen ist, bekommt jedes Mitglied mit E-Mail-Adresse eine kurze E-Mail über das gemeinsame Album: neue Fotos, Videos, Aufnahmen, Geschichten, Notizen an der Pinnwand, Kommentare und Herzen, wer sie hinzugefügt hat, und ein Link zu den Erinnerungen an ${who}. Jede und jeder sieht nur, was sie oder er dort sehen kann, nie, was jemand als persönlich geteilt hat. Sie zeigt die ersten Worte von Geschichten, Notizen und Kommentaren und kleine Fotos aus der Auswahl, jeweils mit einem Link direkt dorthin. Jedes Mitglied kann sie abbestellen.`,
     isOn: "An: sie geht sonntags morgens raus.",
     isOff: "Aus: es wird nichts verschickt.",
     turnOn: "Einschalten",
     turnOff: "Ausschalten",
     readers: (n: number) => (n === 1 ? "1 Mitglied würde sie bekommen." : `${n} Mitglieder würden sie bekommen.`),
     last: (date: string) => `Zuletzt verschickt: ${date}.`,
-    week: (n: number) => (n === 0 ? "Diese Woche ist noch nichts Neues dazugekommen." : n === 1 ? "Diese Woche bisher: 1 neue Erinnerung." : `Diese Woche bisher: ${n} neue Erinnerungen.`),
+    week: (n: number, more = 0) =>
+      n === 0
+        ? more === 0
+          ? "Diese Woche ist noch nichts Neues dazugekommen."
+          : "Diese Woche bisher: keine neuen Erinnerungen, aber neue Notizen, Kommentare oder Herzen."
+        : n === 1
+          ? "Diese Woche bisher: 1 neue Erinnerung."
+          : `Diese Woche bisher: ${n} neue Erinnerungen.`,
     noSchedule: "Damit sie von selbst rausgeht, braucht der Ort ein CRON_SECRET in Vercel (Settings → Environment Variables).",
     noMail: "E-Mail ist für diesen Ort noch nicht eingerichtet (BREVO_API_KEY und BREVO_SENDER_EMAIL).",
     test: "Die von dieser Woche an mich schicken",
@@ -1792,11 +1825,18 @@ const de: Messages = {
     testNoEmail: "Dein Konto hat keine E-Mail-Adresse.",
     testFailed: "Sie konnte nicht verschickt werden.",
     mine: "Wöchentliche E-Mail mit dem Neuen",
-    mineHelp: "Einmal pro Woche, nur wenn etwas Neues dazugekommen ist.",
+    mineHelp: "Einmal pro Woche, am Sonntagmorgen, nur wenn im gemeinsamen Album etwas Neues dazugekommen ist: Fotos, Videos, Aufnahmen, Geschichten, Notizen an der Pinnwand, Kommentare und Herzen, jeweils mit einem Link direkt dorthin. Nie, was jemand als persönlich geteilt hat.",
     offAsk: "Die wöchentliche E-Mail mit dem Neuen nicht mehr bekommen?",
     offButton: "Nicht mehr bekommen",
     offDone: "Erledigt. Du bekommst die wöchentliche E-Mail nicht mehr. In deinen Einstellungen kannst du sie wieder einschalten.",
     offBad: "Dieser Link funktioniert nicht mehr.",
+  },
+  alerts: {
+    title: "E-Mail bei Neuem",
+    mine: "E-Mail an mich, wenn etwas Neues dazukommt",
+    mineHelp: "Für Admins: neue Erinnerungen, Notizen an der Pinnwand und Anfragen zum Beitreten, höchstens einmal pro Stunde. Nie, was du selbst hinzufügst oder jemand als persönlich geteilt hat.",
+    offAsk: "Keine E-Mail mehr bekommen, wenn etwas Neues dazukommt?",
+    offDone: "Erledigt. Diese E-Mail kommt nicht mehr zu dir. In deinen Einstellungen kannst du sie wieder einschalten.",
   },
   holidays: {
     title: "Feiertage und eure eigenen Tage",
@@ -2325,7 +2365,7 @@ const de: Messages = {
     googleTitle: "Anmelden mit Google",
     google: "Wenn du dich mit Google anmeldest, teilt Google diesem Ort deinen Namen, deine E-Mail-Adresse und dein Profilbild mit. Sonst nichts. Das Bild bleibt auf Googles Servern und wird neben deinem Namen gezeigt.",
     mailTitle: "E-Mails",
-    mail: "Anmeldelinks, Einladungen und, wenn der Ort sie eingeschaltet hat, die wöchentliche E-Mail mit dem Neuen werden über Brevo verschickt, einen E-Mail-Dienst. Er erhält die Adresse und die E-Mail. Die wöchentliche E-Mail enthält keine Fotos, und jedes Mitglied kann sie abbestellen.",
+    mail: "Anmeldelinks, Einladungen, die E-Mail an die Admins, wenn etwas Neues dazukommt, und, wenn der Ort sie eingeschaltet hat, die wöchentliche E-Mail mit dem Neuen werden über Brevo verschickt, einen E-Mail-Dienst. Er erhält die Adresse und die E-Mail. Die E-Mail an die Admins enthält keine Fotos. Die wöchentliche enthält die ersten Worte des Geschriebenen und kleine Fotos, die ein Admin in die Auswahl genommen hat; E-Mail-Programme laden sie von einer Adresse, die 30 Tage gilt, und nur, solange das Foto in der Auswahl ist. Jedes Mitglied kann beide abbestellen.",
     aiTitle: "KI",
     ai: (who) => `Nur wenn jemand einen KI-Knopf drückt (Wortvorschläge, Fragen, Übersetzung), gehen die betroffenen Texte und, bei Fotovorschlägen, kleine Kopien der Fotos an ${who}. Sonst wird nichts geschickt.`,
     mapsTitle: "Orte und Adressen",
@@ -2729,7 +2769,7 @@ const he: Messages = {
     home: "לעמוד הבית",
   },
   me: {
-    tabs: { me: "אני", language: "שפה ומראה", signin: "כניסה" },
+    tabs: { me: "אני", language: "שפה ומראה", emails: "מיילים", signin: "כניסה" },
     google: "Google",
     googleHelp: "מחברים את חשבון ה־Google כדי להיכנס איתו מכל מכשיר.",
     googleConnect: "חיבור Google",
@@ -2740,6 +2780,12 @@ const he: Messages = {
     email: "המייל שלי",
     emailHelp: "כדי להיכנס גם עם Google או עם קישור במייל, בכל מכשיר.",
     emailTaken: "הכתובת הזו כבר שייכת למישהו אחר כאן.",
+    emailsTo: (email: string) => `המיילים נשלחים אל ${email}. אפשר לכבות כל אחד מהם כאן.`,
+    emailsNone: "כדי לקבל מיילים, צריך קודם להוסיף כתובת מייל.",
+    emailsAdd: "להוסיף כתובת מייל",
+    newsNotYetAdmin: "המייל השבועי עדיין כבוי במקום הזה, אז אף אחד עוד לא מקבל אותו. מפעילים אותו בניהול, בלשונית „על המקום”.",
+    newsNotYetMember: "המייל השבועי עוד לא פעיל במקום הזה. כשמנהל יפעיל אותו, הוא יגיע אליך אם המתג הזה דלוק.",
+    newsTurnOn: "ל„על המקום”",
     name: "השם שלי",
     nameHelp: "כך אחרים רואים אותך ליד מה שכתבת.",
     photo: "התמונה שלי",
@@ -3104,14 +3150,21 @@ const he: Messages = {
   },
   news: {
     title: "מייל שבועי",
-    help: (who: string) => `פעם בשבוע, רק כשמשהו חדש נוסף, כל חבר עם כתובת מייל מקבל מייל קצר: כמה זיכרונות חדשים, מי הוסיף אותם, וקישור למקום של ${who}. בלי תמונות. כל אחד יכול להפסיק לקבל אותו.`,
+    help: (who: string) => `פעם בשבוע, רק כשמשהו חדש נוסף, כל חבר עם כתובת מייל מקבל מייל קצר על האלבום המשותף: תמונות, סרטונים, הקלטות, סיפורים, פתקים בקיר, תגובות ולבבות חדשים, מי הוסיף אותם, וקישור למקום של ${who}. כל אחד מקבל רק על מה שהוא יכול לראות שם, ואף פעם לא על מה שמישהו שיתף כאישי. הוא מראה את המילים הראשונות של סיפורים, פתקים ותגובות, ותמונות קטנות ממה שמנהל בחר למבחר, וכל דבר עם קישור ישר אליו. כל אחד יכול להפסיק לקבל אותו.`,
     isOn: "פעיל: נשלח בימי ראשון בבוקר.",
     isOff: "כבוי: לא נשלח כלום.",
     turnOn: "להפעיל",
     turnOff: "לכבות",
     readers: (n: number) => (n === 1 ? "חבר אחד יקבל אותו." : `${n} חברים יקבלו אותו.`),
     last: (date: string) => `נשלח לאחרונה: ${date}.`,
-    week: (n: number) => (n === 0 ? "השבוע עוד לא נוסף שום דבר חדש." : n === 1 ? "השבוע עד עכשיו: זיכרון חדש אחד." : `השבוע עד עכשיו: ${n} זיכרונות חדשים.`),
+    week: (n: number, more = 0) =>
+      n === 0
+        ? more === 0
+          ? "השבוע עוד לא נוסף שום דבר חדש."
+          : "השבוע עד עכשיו: אין זיכרונות חדשים, אבל יש פתקים, תגובות או לבבות חדשים."
+        : n === 1
+          ? "השבוע עד עכשיו: זיכרון חדש אחד."
+          : `השבוע עד עכשיו: ${n} זיכרונות חדשים.`,
     noSchedule: "כדי שיישלח לבד, המקום צריך CRON_SECRET ב-Vercel (Settings → Environment Variables).",
     noMail: "המייל עוד לא מוגדר במקום הזה (BREVO_API_KEY ו-BREVO_SENDER_EMAIL).",
     test: "לשלוח לי את של השבוע",
@@ -3120,11 +3173,18 @@ const he: Messages = {
     testNoEmail: "לחשבון שלך אין כתובת מייל.",
     testFailed: "לא הצלחנו לשלוח.",
     mine: "מייל שבועי עם מה שחדש",
-    mineHelp: "פעם בשבוע, רק כשמשהו חדש נוסף.",
+    mineHelp: "פעם בשבוע, ביום ראשון בבוקר, רק כשמשהו חדש נוסף לאלבום המשותף: תמונות, סרטונים, הקלטות, סיפורים, פתקים בקיר, תגובות ולבבות, וכל דבר עם קישור ישר אליו. אף פעם לא מה שמישהו שיתף כאישי.",
     offAsk: "להפסיק לקבל את המייל השבועי עם מה שחדש?",
     offButton: "להפסיק לקבל",
     offDone: "בוצע. לא תקבל יותר את המייל השבועי. אפשר להפעיל אותו שוב בהגדרות שלי.",
     offBad: "הקישור הזה כבר לא עובד.",
+  },
+  alerts: {
+    title: "מייל כשמשהו חדש נכנס",
+    mine: "מייל אליי כשמשהו חדש נכנס",
+    mineHelp: "למנהלים: זיכרונות חדשים, פתקים בקיר הפתקים ובקשות להצטרף, לכל היותר פעם בשעה. אף פעם לא על מה שהוספת בעצמך, ולא על מה שמישהו שיתף כאישי.",
+    offAsk: "להפסיק לקבל מייל כשמשהו חדש נכנס?",
+    offDone: "בוצע. המייל הזה לא יגיע אליך יותר. אפשר להפעיל אותו שוב בהגדרות שלי.",
   },
   holidays: {
     title: "חגים והימים שלכם",
@@ -3653,7 +3713,7 @@ const he: Messages = {
     googleTitle: "כניסה עם Google",
     google: "כשנכנסים עם Google, ‏Google מוסר למקום את השם, את כתובת המייל ואת תמונת הפרופיל. שום דבר אחר. התמונה נשארת בשרתים של Google ומוצגת ליד השם שלך.",
     mailTitle: "מיילים",
-    mail: "קישורי כניסה, הזמנות, ואם המקום הפעיל אותו, המייל השבועי עם מה שחדש, נשלחים דרך Brevo, שירות מיילים. הוא מקבל את הכתובת ואת המייל. במייל השבועי אין תמונות, וכל חבר יכול להפסיק לקבל אותו.",
+    mail: "קישורי כניסה, הזמנות, המייל למנהלים כשמשהו חדש נכנס, ואם המקום הפעיל אותו, המייל השבועי עם מה שחדש, נשלחים דרך Brevo, שירות מיילים. הוא מקבל את הכתובת ואת המייל. במייל למנהלים אין תמונות. במייל השבועי יש את המילים הראשונות של מה שנכתב ותמונות קטנות שמנהל בחר למבחר. אפליקציות מייל טוענות אותן מכתובת שעובדת 30 יום, ורק כל עוד התמונה במבחר. כל אחד יכול להפסיק לקבל את שניהם.",
     aiTitle: "בינה מלאכותית",
     ai: (who: string) => `רק כשמישהו לוחץ על כפתור של בינה מלאכותית (הצעת מילים, שאלות, תרגום), הטקסטים הרלוונטיים, ובהצעות לתמונות גם עותקים קטנים של התמונות, נשלחים ל־${who}. מעבר לזה לא נשלח כלום.`,
     mapsTitle: "מקומות וכתובות",

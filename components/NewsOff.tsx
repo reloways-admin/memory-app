@@ -5,9 +5,9 @@ import { newsOffByToken } from "@/app/news-actions";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 
-/** "Stop getting the weekly email?" with one button (app/news/off/[token]/page.tsx). */
-export function NewsOff({ lang, token, done: initial }: { lang: Lang; token: string; done: boolean }) {
-  const m = MESSAGES[lang].news;
+/** "Stop getting the weekly email?" (or the admins' email) with one button (app/news/off/[token]/page.tsx). */
+export function NewsOff({ lang, token, what = "news", done: initial }: { lang: Lang; token: string; what?: "news" | "alerts"; done: boolean }) {
+  const m = what === "alerts" ? { ...MESSAGES[lang].news, ...MESSAGES[lang].alerts } : MESSAGES[lang].news;
   const [done, setDone] = useState(initial);
   const [failed, setFailed] = useState(false);
   const [pending, start] = useTransition();
@@ -20,7 +20,7 @@ export function NewsOff({ lang, token, done: initial }: { lang: Lang; token: str
         disabled={pending}
         onClick={() =>
           start(async () => {
-            const result = await newsOffByToken(token);
+            const result = await newsOffByToken(token, what);
             if (result.ok) setDone(true);
             else setFailed(true);
           })

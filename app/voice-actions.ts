@@ -16,6 +16,7 @@ import { newId } from "@/lib/ids";
 import { parseDate } from "@/lib/dates";
 import { memoryRefs } from "@/lib/translate";
 import { translateLater } from "@/lib/translate-run";
+import { alertLater } from "@/lib/alerts";
 
 /**
  * Voice messages from a WhatsApp or Telegram chat export: chosen in the browser
@@ -188,6 +189,7 @@ export async function publishVoices(ids: unknown, titles: unknown = {}): Promise
     await db.delete(voiceInbox).where(eq(voiceInbox.id, row.id));
   }
   translateLater(rows.filter((row) => row.words.trim() || row.transcript?.trim()).flatMap((row) => memoryRefs(row.id)), viewer.id);
+  if (rows.length) alertLater();
   return { ok: true, count: rows.length };
 }
 

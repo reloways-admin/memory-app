@@ -18,6 +18,7 @@ import { parseDate } from "@/lib/dates";
 import { threadFiles, type ThreadItem } from "@/lib/thread";
 import { threadRefs, type TextRef } from "@/lib/translate";
 import { translateLater } from "@/lib/translate-run";
+import { alertLater } from "@/lib/alerts";
 
 /**
  * Moments from a chat (components/import/ChatImport.tsx): the AI reads the conversation between
@@ -226,6 +227,7 @@ export async function publishMoments(ids: unknown, titles: unknown = {}): Promis
     toTranslate.push({ kind: "memory.title", id: row.id }, ...threadRefs(row.id, row.thread));
   }
   translateLater(toTranslate, viewer.id);
+  if (rows.length) alertLater();
   return { ok: true, count: rows.length };
 }
 

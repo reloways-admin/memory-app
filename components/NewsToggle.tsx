@@ -1,36 +1,50 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { setMyNews } from "@/app/news-actions";
+import { useId, useState, useTransition, type ReactNode } from "react";
+import { setMyAlerts, setMyNews } from "@/app/news-actions";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 
-/** My settings: the weekly email with what's new, for me (lib/news.ts). */
-export function NewsToggle({ lang, on: initial }: { lang: Lang; on: boolean }) {
-  const m = MESSAGES[lang].news;
+/**
+ * One row in My settings → Emails, with a switch: the weekly email with what's new, for me
+ * (lib/news.ts), or, for an admin, the email when something new comes in (lib/alerts.ts).
+ * `note` goes under the help, for what the switch alone doesn't say.
+ */
+export function NewsToggle({ lang, on: initial, what = "news", note }: { lang: Lang; on: boolean; what?: "news" | "alerts"; note?: ReactNode }) {
+  const m = what === "alerts" ? MESSAGES[lang].alerts : MESSAGES[lang].news;
+  const save = what === "alerts" ? setMyAlerts : setMyNews;
   const [on, setOn] = useState(initial);
   const [pending, start] = useTransition();
+  const id = useId();
   return (
-    <section className="mt-10">
-      <label className="flex cursor-pointer items-start gap-3">
-        <input
-          type="checkbox"
-          checked={on}
-          disabled={pending}
-          onChange={(event) => {
-            const next = event.target.checked;
-            setOn(next);
-            start(async () => {
-              if (!(await setMyNews(next)).ok) setOn(!next);
-            });
-          }}
-          className="mt-1 h-4 w-4 shrink-0 accent-[var(--ink)]"
-        />
-        <span>
-          <span className="block font-semibold">{m.mine}</span>
-          <span className="block text-sm text-soft">{m.mineHelp}</span>
-        </span>
-      </label>
-    </section>
+    <div className="flex items-start justify-between gap-4 py-4">
+      <div>
+        <p id={`${id}-title`} className="font-semibold">
+          {m.mine}
+        </p>
+        <p id={`${id}-help`} className="mt-0.5 text-sm text-soft">
+          {m.mineHelp}
+        </p>
+        {note}
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-labelledby={`${id}-title`}
+        aria-describedby={`${id}-help`}
+        disabled={pending}
+        onClick={() => {
+          const next = !on;
+          setOn(next);
+          start(async () => {
+            if (!(await save(next)).ok) setOn(!next);
+          });
+        }}
+        className={`relative mt-0.5 h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-60 ${on ? "bg-emerald-600" : "bg-line"}`}
+      >
+        <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-6" : "start-1"}`} />
+      </button>
+    </div>
   );
 }

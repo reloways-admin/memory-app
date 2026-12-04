@@ -77,6 +77,11 @@ export const members = pgTable("members", {
   inviteCreatedAt: timestamp("invite_created_at", { withTimezone: true }),
   revokedAt: timestamp("revoked_at", { withTimezone: true }),
   lang: text("lang"),
+  /**
+   * For a member who never chose a language (`lang` empty): the language the place last showed them
+   * (their device's or browser's, lib/page.ts), so the emails come in it too (lib/news.ts, lib/alerts.ts).
+   */
+  seenLang: text("seen_lang"),
   /** When the quiet selection is on (lib/calm.ts): an admin let this member see all the memories too. */
   fullView: boolean("full_view").notNull().default(false),
   /** Who made this member's invitation (shown on their invite page). */
@@ -98,6 +103,10 @@ export const members = pgTable("members", {
   newsEmail: boolean("news_email").notNull().default(true),
   /** The member's own link to turn that email off without signing in (/news/off/<token>). */
   newsToken: text("news_token").unique(),
+  /** For admins: an email when something new comes in (lib/alerts.ts). On until they turn it off. */
+  alertEmail: boolean("alert_email").notNull().default(true),
+  /** When that email last went to this admin: the next one says what came in since then. */
+  alertSentAt: timestamp("alert_sent_at", { withTimezone: true }),
   createdAt: createdAt(),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
 });
@@ -644,6 +653,25 @@ export const notes = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("notes_created").on(t.createdAt)],
+);
+
+/**
+ * A small photo in the weekly email (lib/news.ts): email apps load it without signing in, so each
+ * gets an address nobody can guess (/p/w/TOKEN.jpg, app/p/w/[token]/route.ts) for 30 days. Only
+ * the token's hash is kept. It opens the photo's small size only, and only while the photo is
+ * shown and in the selection.
+ */
+export const mailPhotos = pgTable(
+  "mail_photos",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    memoryId: text("memory_id")
+      .notNull()
+      .references(() => memories.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("mail_photos_expires").on(t.expiresAt)],
 );
 
 /**

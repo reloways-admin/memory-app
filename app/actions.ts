@@ -58,6 +58,7 @@ import { spotSchema, type Spot } from "@/lib/geo-shape";
 import { spotsLater } from "@/lib/geo";
 import { findPlace } from "@/lib/import/places";
 import { namesLater, translateLater } from "@/lib/translate-run";
+import { alertLater } from "@/lib/alerts";
 import { nameFor } from "@/lib/names";
 import { calmForShare, type Calm, type Where } from "@/lib/calm";
 import { cardForInvitee, isUnclaimed } from "@/lib/my-card";
@@ -320,6 +321,7 @@ export async function createPhotoMemories(input: unknown): Promise<{ ok: true; c
   translateLater(items.flatMap((item) => memoryRefs(item.id)), viewer.id);
   // Photos with the camera's point and no chosen spot get their exact address in the background.
   spotsLater(items.map((item) => item.id));
+  alertLater();
   refresh();
   return { ok: true, count: items.length };
 }
@@ -372,6 +374,7 @@ export async function createStoryOrVideo(input: unknown): Promise<{ ok: true; id
     await db.insert(memoryPeople).values(validPeople.map((personId) => ({ memoryId: id, personId })));
   }
   translateLater(memoryRefs(id), viewer.id);
+  alertLater();
   refresh();
   return { ok: true, id };
 }
@@ -441,6 +444,7 @@ export async function createRecording(input: unknown): Promise<{ ok: true; id: s
     await db.insert(memoryPeople).values(validPeople.map((personId) => ({ memoryId: data.id, personId })));
   }
   translateLater(memoryRefs(data.id), viewer.id);
+  alertLater();
   refresh();
   return { ok: true, id: data.id };
 }
@@ -1122,6 +1126,7 @@ export async function addNote(body: string, personal: unknown = false): Promise<
   const id = newId();
   await db.insert(notes).values({ id, memberId: viewer.id, text: value, personal: personal === true });
   translateLater([{ kind: "note", id }], viewer.id);
+  alertLater();
   refresh();
   return { ok: true };
 }
@@ -1165,6 +1170,7 @@ export async function requestAccess(_: RequestState, formData: FormData): Promis
     path: "/",
     maxAge: 365 * 24 * 60 * 60,
   });
+  alertLater();
   return { status: "sent" };
 }
 

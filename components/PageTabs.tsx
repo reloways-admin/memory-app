@@ -3,6 +3,9 @@ import Link from "next/link";
 /**
  * Tabs across the whole width of a page (Manage, My settings): each tab is its own address
  * (?tab=…), so going back returns to it. Marked data-nav="tab", so the page doesn't slide.
+ * Each tab is as wide as its name, and what is left is shared, so a long name ("Sprache &
+ * Aussehen") isn't cut on a phone while a short one has room to spare. When the names don't all
+ * fit (German on a phone), the open tab keeps its whole name and only the others are cut.
  */
 export function PageTabs({
   label,
@@ -17,7 +20,7 @@ export function PageTabs({
     <nav
       aria-label={label}
       className="mt-6 grid gap-1 rounded-full bg-card p-1 ring-1 ring-line"
-      style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
+      style={{ gridTemplateColumns: tabs.map((tab) => (tab.key === active ? "max-content" : "minmax(0, auto)")).join(" ") }}
     >
       {tabs.map((tab) => {
         const on = tab.key === active;

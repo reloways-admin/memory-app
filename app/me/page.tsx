@@ -1,4 +1,5 @@
 import { googleEnabled } from "@/lib/google";
+import { isAdmin } from "@/lib/auth";
 import { GoogleLogo } from "@/components/GoogleLogo";
 import { eq } from "drizzle-orm";
 import { members } from "@/lib/db/schema";
@@ -17,19 +18,21 @@ import { ThemeChoice } from "@/components/ThemeSwitch";
 import { THEME_COOKIE, themeOf } from "@/lib/theme";
 import { cookies } from "next/headers";
 
-const TABS = ["me", "language", "signin"] as const;
+const TABS = ["me", "language", "emails", "signin"] as const;
 type Tab = (typeof TABS)[number];
 
 /**
  * My settings, in tabs across the width as on Manage: me (my photo, my name, who I am to the
- * person remembered), the language of the interface, and my ways in (email, Google, signing out).
+ * person remembered), the language of the interface, the emails I get (a switch for each), and my
+ * ways in (email, Google, signing out).
  */
 export default async function MePage({ searchParams }: PageProps<"/me">) {
   const params = await searchParams;
   const googleResult = params.google;
   const tab: Tab = TABS.find((name) => name === params.tab) ?? (googleResult ? "signin" : "me");
   const { db, viewer, settings, lang, t } = await pageContext({ quiet: true });
-  const me = (await db.select({ email: members.email, newsEmail: members.newsEmail }).from(members).where(eq(members.id, viewer.id)).limit(1))[0];
+  const admin = isAdmin(viewer);
+  const me = (await db.select({ email: members.email, newsEmail: members.newsEmail, alertEmail: members.alertEmail }).from(members).where(eq(members.id, viewer.id)).limit(1))[0];
   return (
     <div className="mx-auto max-w-xl px-4 py-8 md:px-8">
       <TitleRow title={t.me.title} className="font-display text-5xl" back={{ href: "/", label: t.common.back }} />
@@ -55,10 +58,43 @@ export default async function MePage({ searchParams }: PageProps<"/me">) {
         </>
       )}
 
+      {tab === "emails" &&
+        (me?.email ? (
+          <>
+            <p className="mt-8 text-sm text-soft">{t.me.emailsTo(me.email)}</p>
+            <section className="mt-3 divide-y divide-line rounded-[22px] bg-card px-5 ring-1 ring-line">
+              <NewsToggle
+                lang={lang}
+                on={me.newsEmail}
+                note={
+                  !settings.newsOn &&
+                  (admin ? (
+                    <p className="mt-2 text-sm text-soft">
+                      {t.me.newsNotYetAdmin}{" "}
+                      <a href="/family?tab=place" className="font-medium text-ink underline underline-offset-4">
+                        {t.me.newsTurnOn}
+                      </a>
+                    </p>
+                  ) : (
+                    <p className="mt-2 text-sm text-soft">{t.me.newsNotYetMember}</p>
+                  ))
+                }
+              />
+              {admin && <NewsToggle lang={lang} on={me.alertEmail} what="alerts" />}
+            </section>
+          </>
+        ) : (
+          <section className="mt-8">
+            <p className="text-soft">{t.me.emailsNone}</p>
+            <a href="/me?tab=signin" className="mt-3 inline-block rounded-full bg-card px-5 py-2.5 font-medium ring-1 ring-line hover:ring-ink/40">
+              {t.me.emailsAdd}
+            </a>
+          </section>
+        ))}
+
       {tab === "signin" && (
         <>
           <MySettings lang={lang} name={viewer.name} email={me?.email ?? ""} show={["email"]} />
-          {me?.email && <NewsToggle lang={lang} on={me.newsEmail} />}
           {googleEnabled() && (
             <section className="mt-10">
               <h2 className="text-lg font-semibold">{t.me.google}</h2>

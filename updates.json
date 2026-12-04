@@ -2,6 +2,39 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.21",
+      "date": "2026-12-04",
+      "notes": {
+        "he": [
+          "מנהלים מקבלים מייל כשמשהו חדש נכנס: זיכרונות, פתקים בקיר הפתקים ובקשות להצטרף. המייל נשלח מיד, ואחר כך לכל היותר פעם בשעה, ואף פעם לא על מה שהמנהל הוסיף בעצמו. אפשר לכבות אותו ב„ההגדרות שלי” או מהקישור שבמייל.",
+          "הריצה המתוזמנת פועלת עכשיו כל יום ושולחת את מה שהשעה עיכבה. המייל השבועי עדיין יוצא רק בימי ראשון.",
+          "ב„ההגדרות שלי” יש לשונית חדשה, „מיילים”, עם מתג לכל מייל: המייל השבועי לכולם, ולמנהלים גם המייל כשמשהו חדש נכנס. אם המייל השבועי עוד כבוי במקום, הלשונית אומרת את זה.",
+          "המייל השבועי מספר עכשיו על כל מה שנוסף לאלבום המשותף: תמונות וסרטונים בנפרד, הקלטות, סיפורים, פתקים בקיר, תגובות ולבבות. כל אחד מקבל רק על מה שהוא יכול לראות, ואף מייל לא מספר על מה שמישהו שיתף כאישי.",
+          "במייל השבועי יש עכשיו הצצה לכל דבר וקישור ישר אליו: המילים הראשונות של סיפורים, פתקים ותגובות, ותמונות קטנות ממה שמנהל בחר למבחר. כל תמונה נפתחת מכתובת שעובדת 30 יום, ורק כל עוד היא במבחר.",
+          "מי שלא בחר שפה מקבל את המיילים בשפה שהאתר הראה לו לאחרונה, כמו בטלפון או בדפדפן שלו, ולא בשפה של המקום.",
+          "בדמו יש עכשיו את כל 60 התמונות של רות, עם כיתובים בשלוש שפות ופנים שכבר נמצאו."
+        ],
+        "de": [
+          "Admins bekommen eine E-Mail, wenn etwas Neues dazukommt: Erinnerungen, Notizen an der Pinnwand und Anfragen zum Beitreten. Sie kommt sofort, danach höchstens einmal pro Stunde, und nie für das, was ein Admin selbst hinzufügt. Abschalten in den Einstellungen oder über den Link in der E-Mail.",
+          "Der geplante Lauf läuft jetzt täglich und schickt, was die Stunde zurückgehalten hat. Die wöchentliche E-Mail geht weiter nur sonntags hinaus.",
+          "In den Einstellungen gibt es einen neuen Reiter, „E-Mails“, mit einem Schalter für jede E-Mail: die wöchentliche für alle, für Admins auch die bei Neuem. Ist die wöchentliche E-Mail für den Ort noch aus, steht das dort.",
+          "Die wöchentliche E-Mail erzählt jetzt alles, was im gemeinsamen Album dazugekommen ist: Fotos und Videos getrennt, Aufnahmen, Geschichten, Notizen an der Pinnwand, Kommentare und Herzen. Alle bekommen nur, was sie sehen können, nie, was jemand als persönlich geteilt hat.",
+          "Die wöchentliche E-Mail zeigt jetzt jedes Neue mit einem Link direkt dorthin: die ersten Worte von Geschichten, Notizen und Kommentaren und kleine Fotos aus der Auswahl. Jedes Foto lädt von einer Adresse, die 30 Tage gilt, solange es in der Auswahl ist.",
+          "Wer keine Sprache gewählt hat, bekommt die E-Mails in der Sprache, die der Ort zuletzt gezeigt hat, wie auf dem Handy oder im Browser, nicht in der des Ortes.",
+          "Die Demo hat jetzt alle 60 Fotos von Ruth, mit Worten in drei Sprachen und schon gefundenen Gesichtern."
+        ],
+        "en": [
+          "Admins get an email when something new comes in: memories, notes on the wall and requests to join. It comes right away, then at most once an hour, and never for what an admin added themselves. Turn it off in My settings or from the link in the email.",
+          "The schedule now runs daily and sends what the hour held back. The weekly email still goes out on Sundays only.",
+          "My settings has a new tab, Emails, with a switch for each email: the weekly one for everyone, and for admins also the one when something new comes in. If the weekly email is still off for the place, the tab says so.",
+          "The weekly email now tells everything added to the shared album: photos and videos apart, recordings, stories, notes on the wall, comments and hearts. Each member gets only what they can see, and no email tells what someone shared as personal.",
+          "The weekly email now shows each new thing with a link straight to it: the first words of stories, notes and comments, and small photos from the selection. Each photo loads from an address that works for 30 days, while it is in the selection.",
+          "Members who never chose a language get the emails in the one the place last showed them, as on their phone or browser, not in the place's language.",
+          "The demo now has all 60 of Ruth's photos, with words in three languages and faces already found."
+        ]
+      }
+    },
+    {
       "version": "0.6.20",
       "date": "2026-12-04",
       "notes": {

@@ -310,6 +310,31 @@ const memories: DemoMemory[] = [
     en: "Her parents' wedding, a print from the drawer. There is no date anywhere.",
     he: "החתונה של ההורים שלה, הדפסה מהמגירה. אין תאריך בשום מקום.",
   }, { guess: 1934 }),
+  photo(56, "1985-09", L, [RUTH, KARL], BY_DANIEL, {
+    de: "Auf einer Familienhochzeit. Papa konnte eigentlich nicht tanzen – mit ihr hat er es trotzdem jedes Mal versucht.",
+    en: "At a family wedding. Dad couldn't really dance, but with her he tried every single time.",
+    he: "בחתונה משפחתית. אבא לא ממש ידע לרקוד, אבל איתה הוא ניסה בכל פעם מחדש.",
+  }),
+  photo(57, "1963", L, [RUTH], BY_DANIEL, {
+    de: "An der Ausleihe der Stadtbibliothek. Sie kannte jedes Buch – und wusste genau, wer es zu spät zurückbrachte.",
+    en: "At the lending desk of the town library. She knew every book, and exactly who brought it back late.",
+    he: "בדלפק ההשאלה של הספרייה העירונית. היא הכירה כל ספר, וידעה בדיוק מי החזיר אותו באיחור.",
+  }, { approx: true }),
+  photo(58, "1993-07", TRAVE, [RUTH, LENA], BY_LENA, {
+    de: "Mein erster Sommer an der Ostsee, auf Omas Arm. Sie hat mir jedes Schiff einzeln gezeigt.",
+    en: "My first summer by the Baltic, on Grandma's arm. She showed me every single ship.",
+    he: "הקיץ הראשון שלי ליד הים הבלטי, על הידיים של סבתא. היא הראתה לי כל אונייה בנפרד.",
+  }, { calm: "in" }),
+  photo(59, "2002-02", L, [RUTH], BY_LENA, {
+    de: "Jeden Monat ein Brief nach Haifa, auf dünnem blauem Luftpostpapier. Miriam hat jeden einzelnen aufgehoben.",
+    en: "A letter to Haifa every month, on thin blue airmail paper. Miriam kept every single one.",
+    he: "מכתב לחיפה בכל חודש, על נייר דואר אוויר כחול ודק. מרים שמרה כל אחד מהם.",
+  }),
+  photo(60, "2011-05", L, [RUTH, LENA], BY_LENA, {
+    de: "Mit 73 noch einmal aufs Rad, an der Trave entlang. Sie war schneller als ich – und hat mich das nie vergessen lassen.",
+    en: "Back on a bike at 73, along the Trave. She was faster than me, and never let me forget it.",
+    he: "בגיל 73 שוב על אופניים, לאורך הטראווה. היא הייתה מהירה ממני, ולא נתנה לי לשכוח את זה אף פעם.",
+  }, { calm: "in" }),
 
   // Words only.
   {

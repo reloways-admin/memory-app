@@ -129,6 +129,7 @@ export default async function FamilyPage({ searchParams }: PageProps<"/family">)
           on={settings.newsOn}
           readers={readers}
           week={news.total}
+          more={news.more}
           last={settings.newsSentAt ? new Intl.DateTimeFormat(lang, { day: "numeric", month: "long", year: "numeric" }).format(settings.newsSentAt) : null}
           scheduled={!!process.env.CRON_SECRET}
           mail={!!mailConfig() || !process.env.VERCEL}

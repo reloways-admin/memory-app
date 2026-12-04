@@ -9,12 +9,14 @@ import { getDb, type Db } from "@/lib/db/client";
 import type { Settings } from "@/lib/db/schema";
 import type { Lang } from "@/lib/dates";
 import { messagesFor, viewerLang } from "@/lib/i18n";
+import { isLang } from "@/lib/i18n/messages";
 import type { Messages } from "@/lib/i18n/messages";
 import { getSettings } from "@/lib/memories";
 import { setNamesLang } from "@/lib/local-names";
 import { namesLater } from "@/lib/translate-run";
 import { onlyCalm, type CalmAccess } from "@/lib/calm";
 import { calmState } from "@/lib/calm-access";
+import { rememberSeenLang } from "@/lib/seen-lang";
 
 export type PageContext = {
   db: Db;
@@ -41,6 +43,8 @@ export async function pageContext(options: { quiet?: boolean } = {}): Promise<Pa
   const calm = await calmState(db, settings, viewer);
   if (onlyCalm(calm.ready, calm.access) && !options.quiet) redirect("/");
   const lang = await viewerLang(viewer.lang, settings.defaultLang);
+  // Someone who never chose a language: their emails come in the one shown now (lib/seen-lang.ts), after the page has gone out.
+  if (!isLang(viewer.lang) && !isDemo()) after(() => rememberSeenLang(db, viewer.id, lang).catch(() => undefined));
   // Names of people and places in the reader's language (lib/local-names.ts); older ones filled in now and then.
   setNamesLang(lang);
   namesLater(null, false);

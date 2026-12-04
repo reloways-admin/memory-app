@@ -17,6 +17,7 @@ export function NewsSettings({
   on,
   readers,
   week,
+  more,
   last,
   scheduled,
   mail,
@@ -26,6 +27,8 @@ export function NewsSettings({
   on: boolean;
   readers: number;
   week: number;
+  /** Notes on the wall, comments and hearts this week: the email goes out for them too. */
+  more: number;
   last: string | null;
   scheduled: boolean;
   mail: boolean;
@@ -41,7 +44,7 @@ export function NewsSettings({
       <p className={`mt-4 font-medium ${on ? "" : "text-soft"}`}>{on ? m.isOn : m.isOff}</p>
       <ul className="mt-2 space-y-1 text-sm text-soft">
         <li>{m.readers(readers)}</li>
-        <li>{m.week(week)}</li>
+        <li>{m.week(week, more)}</li>
         {last && <li>{m.last(last)}</li>}
         {!mail && <li className="text-red-600">{m.noMail}</li>}
         {!scheduled && <li className="text-red-600">{m.noSchedule}</li>}
