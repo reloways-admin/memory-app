@@ -1,4 +1,5 @@
 "use server";
+import { isSubjectCard, nameFromSubjectCard, nameSubjectCard } from "@/lib/subject-name";
 import { mayTouch, reachOf, requireArchive } from "@/lib/calm-access";
 import { freshIds } from "@/lib/media-access";
 import { isDoorMember, isPublicDemo } from "@/lib/demo";
@@ -814,15 +815,18 @@ export async function updatePerson(input: unknown): Promise<{ ok: boolean }> {
   // account, or an admin may change it. Anyone else's change of it is ignored.
   const own = (await db.select({ personId: members.personId }).from(members).where(eq(members.id, viewer.id)).limit(1))[0]?.personId === parsed.data.id;
   const relation = isAdmin(viewer) || own ? parsed.data.relation : before[0].relation;
+  // The name of the person remembered is the place's name (lib/subject-name.ts): an admin's change
+  // here changes it there too, and no one else changes it.
+  const subject = await isSubjectCard(db, parsed.data.id);
+  const named = subject && !isAdmin(viewer) ? {} : { name: parsed.data.name, ...namesAfterEdit(before[0].name, parsed.data.name, parsed.data.names) };
   await db
     .update(people)
-    .set({
-      name: parsed.data.name,
-      relation,
-      about: parsed.data.about,
-      ...namesAfterEdit(before[0].name, parsed.data.name, parsed.data.names),
-    })
+    .set({ relation, about: parsed.data.about, ...named })
     .where(eq(people.id, parsed.data.id));
+  if (subject && isAdmin(viewer)) {
+    const card = (await db.select({ name: people.name, names: people.names }).from(people).where(eq(people.id, parsed.data.id)).limit(1))[0];
+    if (card) await nameFromSubjectCard(db, card.name, card.names);
+  }
   namesLater(viewer.id);
   translateLater(personRefs(parsed.data.id), viewer.id);
   refresh();
@@ -1014,6 +1018,8 @@ export async function updateSettings(input: unknown): Promise<{ ok: boolean }> {
   if (!parsed.success) return { ok: false };
   const db = await getDb();
   await db.update(settings).set({ ...parsed.data, updatedAt: new Date() }).where(eq(settings.id, 1));
+  // One place for their name: the card on the People page follows (lib/subject-name.ts).
+  await nameSubjectCard(db, parsed.data.name, parsed.data.names);
   refresh();
   return { ok: true };
 }

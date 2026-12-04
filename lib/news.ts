@@ -17,10 +17,11 @@ import { dueForNews, newsCount, newsEmail, newsTotal, type News, type NewsPrevie
  * new came in. Nothing goes out until an admin turns it on (Manage → The place). An admin can
  * send it to themselves first, to see it.
  *
- * Only the shared album, as each reader can see it: never what someone shared as personal (a
- * memory, a comment, a note), never what is hidden, and for someone who sees only the quiet
- * selection (lib/calm.ts), only what it shows (and no wall or named days: those pages don't open
- * for them).
+ * Never what someone shared as personal (a memory, a comment, a note), never what is hidden. While
+ * the quiet selection is on (lib/calm.ts), everyone but the admins gets only what it shows, also
+ * those let see everything on the site (an email can be passed on, so it holds only what was
+ * chosen for everyone): its memories, their comments and hearts, and the notes on
+ * the wall the selection page shows, but no named days.
  */
 
 const WEEK = 7 * 86_400_000;
@@ -82,17 +83,17 @@ export async function mailPhotoFile(db: Db, token: string, now = new Date()): Pr
 }
 
 /**
- * What came in since then, of the shared album as this reader sees it (`selection`: they see only
- * the quiet selection): memories by kind, notes on the wall, comments and hearts on those memories,
- * who added the memories and notes, and the days that got a name. With `preview`, also a look at
+ * What came in since then, of the shared album (`selection`: only what the quiet selection shows,
+ * for everyone but the admins): memories by kind, notes on the wall, comments and hearts on those
+ * memories, who added the memories and notes, and (not with `selection`) the days that got a name. With `preview`, also a look at
  * them (lib/news-mail.ts NewsPreview): who added photos and videos, with small photos of those in
  * the selection (`photo` makes their addresses), stories with their first words, recordings,
  * chat moments, notes, comments, and the memory with the most hearts.
  */
 export async function whatsNew(db: Db, since: Date, lang: Lang, selection = false, options: { preview?: boolean; photo?: PhotoAddress } = {}): Promise<News> {
   const shared = sharedWhere(selection);
-  const wallOpen = !selection;
-  const none = Promise.resolve([] as { name: string; n: number }[]);
+  // The selection page shows the wall's notes to everyone (components/CalmHome.tsx); named days, only the archive.
+  const namedOpen = !selection;
   const [kinds, memoryAuthors, named, said, hearted, wall, noteAuthors] = await Promise.all([
     db.select({ kind: memories.kind, n: count() }).from(memories).where(and(shared, gte(memories.createdAt, since))).groupBy(memories.kind),
     db
@@ -101,7 +102,7 @@ export async function whatsNew(db: Db, since: Date, lang: Lang, selection = fals
       .innerJoin(members, eq(members.id, memories.authorId))
       .where(and(shared, gte(memories.createdAt, since)))
       .groupBy(members.name),
-    wallOpen
+    namedOpen
       ? db
           .select({ title: eventTitles.title, names: eventTitles.names })
           .from(eventTitles)
@@ -119,15 +120,13 @@ export async function whatsNew(db: Db, since: Date, lang: Lang, selection = fals
       .from(hearts)
       .innerJoin(memories, eq(memories.id, hearts.memoryId))
       .where(and(gte(hearts.createdAt, since), shared)),
-    wallOpen ? db.select({ n: count() }).from(notes).where(and(gte(notes.createdAt, since), eq(notes.personal, false))) : Promise.resolve([]),
-    wallOpen
-      ? db
-          .select({ name: members.name, n: count() })
-          .from(notes)
-          .innerJoin(members, eq(members.id, notes.memberId))
-          .where(and(gte(notes.createdAt, since), eq(notes.personal, false)))
-          .groupBy(members.name)
-      : none,
+    db.select({ n: count() }).from(notes).where(and(gte(notes.createdAt, since), eq(notes.personal, false))),
+    db
+      .select({ name: members.name, n: count() })
+      .from(notes)
+      .innerJoin(members, eq(members.id, notes.memberId))
+      .where(and(gte(notes.createdAt, since), eq(notes.personal, false)))
+      .groupBy(members.name),
   ]);
   const of = (...wanted: string[]) => kinds.filter((row) => wanted.includes(row.kind)).reduce((sum, row) => sum + Number(row.n), 0);
   const authors = new Map<string, number>();
@@ -143,7 +142,7 @@ export async function whatsNew(db: Db, since: Date, lang: Lang, selection = fals
     wall: Number(wall[0]?.n ?? 0),
     authors: [...authors].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n),
     named: named.map((row) => row.names?.[lang] || row.title),
-    ...(options.preview ? { preview: await previewOf(db, since, shared, wallOpen, options.photo) } : {}),
+    ...(options.preview ? { preview: await previewOf(db, since, shared, options.photo) } : {}),
   };
 }
 
@@ -153,7 +152,7 @@ const FEW = 3;
 const SHOTS = 3;
 
 /** The look at what came in, for the weekly email (whatsNew with `preview`). */
-async function previewOf(db: Db, since: Date, shared: SQL, wallOpen: boolean, photo?: PhotoAddress): Promise<NewsPreview> {
+async function previewOf(db: Db, since: Date, shared: SQL, photo?: PhotoAddress): Promise<NewsPreview> {
   const recent = and(shared, gte(memories.createdAt, since));
   const albumKinds = inArray(memories.kind, ["photo", "video"]);
   const [byAuthor, stories, voices, moments, wall, said, loved] = await Promise.all([
@@ -184,15 +183,13 @@ async function previewOf(db: Db, since: Date, shared: SQL, wallOpen: boolean, ph
       .where(and(recent, eq(memories.kind, "chat")))
       .orderBy(desc(memories.createdAt))
       .limit(FEW),
-    wallOpen
-      ? db
-          .select({ text: notes.text, author: members.name })
-          .from(notes)
-          .leftJoin(members, eq(members.id, notes.memberId))
-          .where(and(gte(notes.createdAt, since), eq(notes.personal, false)))
-          .orderBy(desc(notes.createdAt))
-          .limit(FEW)
-      : Promise.resolve([]),
+    db
+      .select({ text: notes.text, author: members.name })
+      .from(notes)
+      .leftJoin(members, eq(members.id, notes.memberId))
+      .where(and(gte(notes.createdAt, since), eq(notes.personal, false)))
+      .orderBy(desc(notes.createdAt))
+      .limit(FEW),
     db
       .select({ id: memories.id, title: memories.title, kind: memories.kind, text: comments.text, author: members.name })
       .from(comments)
@@ -253,7 +250,7 @@ async function previewOf(db: Db, since: Date, shared: SQL, wallOpen: boolean, ph
   };
 }
 
-/** Whether the quiet selection is on with something in it: then a reader who isn't an admin or let see everything sees only it. */
+/** Whether the quiet selection is on with something in it: then the weekly email of everyone but the admins holds only it. */
 async function selectionReady(db: Db, calmOn: boolean): Promise<boolean> {
   if (!calmOn) return false;
   return (await db.select({ id: memories.id }).from(memories).where(eq(memories.calm, "in")).limit(1)).length > 0;
@@ -301,7 +298,7 @@ export async function sendNews(db: Db, options: { now?: Date; testTo?: { email: 
     return { ok: true, sent: 0, reason: "nothing" };
   }
   const readers = await db
-    .select({ id: members.id, email: members.email, lang: members.lang, seenLang: members.seenLang, token: members.newsToken, role: members.role, fullView: members.fullView })
+    .select({ id: members.id, email: members.email, lang: members.lang, seenLang: members.seenLang, token: members.newsToken, role: members.role })
     .from(members)
     .where(and(isNotNull(members.email), isNull(members.revokedAt), eq(members.newsEmail, true)));
   const ready = await selectionReady(db, s.calmOn);
@@ -309,7 +306,7 @@ export async function sendNews(db: Db, options: { now?: Date; testTo?: { email: 
   for (const reader of readers) {
     if (!reader.email) continue;
     const lang = mailLang(reader, fallback);
-    const selection = ready && !["owner", "admin"].includes(reader.role) && !reader.fullView;
+    const selection = ready && !["owner", "admin"].includes(reader.role);
     const news = await newsIn(lang, selection);
     if (newsCount(news) === 0) continue;
     let token = reader.token;

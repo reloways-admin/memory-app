@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.22",
+      "date": "2026-12-04",
+      "notes": {
+        "he": [
+          "השם של מי שזוכרים כאן נקבע במקום אחד: „ניהול” → „על המקום”, בכל שפה. הכרטיס שלו בעמוד „אנשים” מקבל את אותו שם, ושינוי של מנהל בכרטיס משנה גם את שם המקום. רק מנהלים יכולים לשנות אותו.",
+          "כשהמבחר פועל, המייל השבועי של מי שאינו מנהל מכיל רק את מה שבמבחר, יחד עם הפתקים בקיר, גם אצל מי שרואה הכול באתר. מייל אפשר להעביר הלאה."
+        ],
+        "de": [
+          "Der Name der Person, an die hier erinnert wird, steht an einem Ort: Verwalten → Über den Ort, in jeder Sprache. Ihre Karte unter „Menschen“ übernimmt ihn, und ändert ein Admin ihn auf der Karte, ändert sich auch der Name des Ortes. Nur Admins können ihn ändern.",
+          "Ist die Auswahl an, enthält die wöchentliche E-Mail für alle außer den Admins nur die Auswahl und die Notizen an der Pinnwand, auch für alle, die auf der Seite alles sehen. Eine E-Mail kann weitergeleitet werden."
+        ],
+        "en": [
+          "The name of the person remembered lives in one place: Manage → About, in each language. Their card on the People page takes the same name, and an admin's change on the card changes the place's name too. Only admins can change it.",
+          "While the selection is on, the weekly email of everyone but the admins holds only the selection and the notes on the wall, also for those who see everything on the site. An email can be passed on."
+        ]
+      }
+    },
+    {
       "version": "0.6.21",
       "date": "2026-12-04",
       "notes": {

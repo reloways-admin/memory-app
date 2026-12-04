@@ -175,7 +175,7 @@ describe("only the shared album, as each reader can see it (lib/news.ts)", () =>
     ]);
   });
 
-  it("for someone who sees only the selection: only what it shows, and no wall", async () => {
+  it("from the selection: only what it shows, with the wall's notes the selection page shows too", async () => {
     const news = await whatsNew(db, since, "de", true);
     expect({ photos: news.photos, videos: news.videos, voices: news.voices, stories: news.stories, comments: news.comments, hearts: news.hearts, wall: news.wall }).toEqual({
       photos: 1,
@@ -185,38 +185,43 @@ describe("only the shared album, as each reader can see it (lib/news.ts)", () =>
       stories: 1,
       comments: 1,
       hearts: 1,
-      wall: 0,
+      wall: 1,
     });
   });
 
-  it("sends each reader their own week; with the selection on, the family gets only what it shows", async () => {
+  it("with the selection on, everyone but the admins gets only what it shows, also whoever sees everything on the site", async () => {
     await db.update(settings).set({ calmOn: true }).where(eq(settings.id, 1));
     outbox.length = 0;
     expect(await sendNews(db, { now: at("20:00") })).toEqual({ ok: true, sent: 4 });
     const to = (email: string) => outbox.find((mail) => mail.to === email)!;
     expect(outbox.map((mail) => mail.to)).not.toContain("karl@example.org");
-    // Miriam (owner, Hebrew) and Daniel (sees everything): the whole shared album.
+    // Miriam (owner, Hebrew): the whole shared album.
+    const miriam = to("miriam@example.org").html;
     expect(to("miriam@example.org").subject).toBe("השבוע נוספו 5 זיכרונות · Ruth");
-    const daniel = to("daniel@example.org").html;
-    expect(to("daniel@example.org").subject).toBe("Diese Woche 5 neue Erinnerungen · Ruth");
     // A look at each, with a link straight to it.
-    expect(daniel).toContain("<b>Lena</b> · 1 Foto und 1 Video");
-    expect(daniel).toContain('href="https://example.org/m/newsphoto0001"');
-    expect(daniel).toContain("<b>Der Morgen am See</b>");
-    expect(daniel).toContain("„Wir sind vor Sonnenaufgang aufgestanden");
-    expect(daniel).toContain('href="https://example.org/m/newsstory0001"');
-    expect(daniel).toContain("„Danke“");
-    expect(daniel).toContain('href="https://example.org/wall"');
-    expect(daniel).toContain("„Schön“");
-    expect(daniel).toContain("♥ 2 neue Herzen");
+    expect(miriam).toContain("<b>Lena</b> · תמונה אחת וסרטון אחד");
+    expect(miriam).toContain('href="https://example.org/m/newsphoto0001"');
+    expect(miriam).toContain("<b>Der Morgen am See</b>");
+    expect(miriam).toContain("„Wir sind vor Sonnenaufgang aufgestanden");
+    expect(miriam).toContain('href="https://example.org/m/newsstory0001"');
+    expect(miriam).toContain("„Danke”");
+    expect(miriam).toContain('href="https://example.org/wall"');
+    expect(miriam).toContain("„Schön”");
+    expect(miriam).toContain("♥ 2 לבבות חדשים");
     // A small photo only of what is in the selection, at its own address.
-    const shots = [...daniel.matchAll(/<img src="https:\/\/example\.org\/p\/w\/([A-Za-z0-9_-]{43})\.jpg"/g)].map((match) => match[1]);
+    const shots = [...miriam.matchAll(/<img src="https:\/\/example\.org\/p\/w\/([A-Za-z0-9_-]{43})\.jpg"/g)].map((match) => match[1]);
     expect(shots).toHaveLength(1);
-    expect(daniel).toContain('height="63"');
-    // Lena sees only the selection: one photo, the story, a comment and a heart; no wall.
+    expect(miriam).toContain('height="63"');
+    // Daniel sees everything on the site, but the email holds only the selection: it can be passed on.
+    const daniel = to("daniel@example.org");
+    expect(daniel.subject).toBe("Diese Woche 2 neue Erinnerungen · Ruth");
+    expect(daniel.html).not.toContain("Schön");
+    expect(daniel.html).not.toContain("newsphoto0001");
+    expect(daniel.html).toContain("„Danke“");
+    // Lena sees only the selection: one photo, the story, a comment, a heart and the wall's note.
     const lena = to("lena@example.org");
     expect(lena.subject).toBe("Diese Woche 2 neue Erinnerungen · Ruth");
-    expect(lena.html).not.toContain("Pinnwand");
+    expect(lena.html).toContain("„Danke“");
     expect(lena.html).toContain("„Ja“");
     expect(lena.html).not.toContain("Schön");
     expect(lena.html).not.toContain("newsphoto0001");
@@ -231,7 +236,7 @@ describe("only the shared album, as each reader can see it (lib/news.ts)", () =>
   });
 
   it("opens an email's small photo only while it is shown, in the selection and not expired", async () => {
-    const html = outbox.find((mail) => mail.to === "daniel@example.org")!.html;
+    const html = outbox.find((mail) => mail.to === "miriam@example.org")!.html;
     const token = html.match(/\/p\/w\/([A-Za-z0-9_-]{43})\.jpg/)![1];
     expect(await mailPhotoFile(db, token, at("21:00"))).toBe("m/newsphoto0002/thumb.jpg");
     expect(await mailPhotoFile(db, "x".repeat(43), at("21:00"))).toBeNull();

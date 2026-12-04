@@ -259,7 +259,8 @@ export function FamilyAdmin({
 
       {show === "settings" && (
       <section>
-        <h2 className="mb-5 text-lg font-medium">{t.family.settings}</h2>
+        <h2 className="text-lg font-medium">{t.family.settings}</h2>
+        <p className="mb-5 mt-1 text-sm text-soft">{t.family.personNameHelp}</p>
         <form
           onSubmit={(event) => {
             event.preventDefault();
