@@ -1,4 +1,5 @@
 import { currentMember } from "@/lib/auth";
+import { isPublicDemo } from "@/lib/demo";
 import { boundedRange } from "@/lib/byte-range";
 import { getDb } from "@/lib/db/client";
 import { mayOpen } from "@/lib/media-access";
@@ -23,7 +24,8 @@ export async function GET(request: Request, { params }: RouteContext<"/media/[..
   if (!media) return new Response("Not found", { status: 404 });
   const headers: Record<string, string> = {
     "Content-Type": media.type,
-    "Cache-Control": "private, max-age=31536000, immutable",
+    // In the public demo one device may switch between who it is (lib/demo.ts): each look asks again.
+    "Cache-Control": isPublicDemo() ? "private, no-cache" : "private, max-age=31536000, immutable",
     "Content-Disposition": "inline",
     "Accept-Ranges": "bytes",
   };

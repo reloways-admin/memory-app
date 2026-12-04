@@ -1,6 +1,7 @@
 "use server";
 import { mayTouch, reachOf, requireArchive } from "@/lib/calm-access";
 import { freshIds } from "@/lib/media-access";
+import { isDoorMember, isPublicDemo } from "@/lib/demo";
 
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
@@ -85,7 +86,8 @@ export async function setLanguage(lang: string): Promise<void> {
   if (!isLang(lang)) return;
   (await cookies()).set(LANG_COOKIE, lang, { path: "/", maxAge: 365 * 24 * 60 * 60, sameSite: "lax" });
   const viewer = await (await import("@/lib/auth")).currentMember();
-  if (viewer) {
+  // In the public demo many visitors share one member: the language stays on the device (lib/demo.ts).
+  if (viewer && !isPublicDemo()) {
     const db = await getDb();
     await db.update(members).set({ lang }).where(eq(members.id, viewer.id));
   }
@@ -111,6 +113,8 @@ export async function setupPlace(
   _: unknown,
   formData: FormData,
 ): Promise<{ error: "secret" | "already" | "missing" | "email" } | void> {
+  // The public demo sets itself up (lib/demo-reset.ts): nobody makes themselves its owner.
+  if (isPublicDemo()) return { error: "already" };
   const db = await getDb();
   const existing = await db.select({ id: members.id }).from(members).limit(1);
   if (existing.length > 0) return { error: "already" };
@@ -179,6 +183,7 @@ export async function dismissOnboarding(): Promise<void> {
 /** Ids and file paths for photos about to be uploaded. */
 export async function prepareUploads(n: number): Promise<{ id: string; full: string; thumb: string }[]> {
   await requireMember();
+  if (isPublicDemo()) return []; // The public demo takes no uploads (lib/demo.ts).
   const total = Math.max(0, Math.min(50, Math.floor(n)));
   return Array.from({ length: total }, () => {
     const id = newId();
@@ -268,6 +273,7 @@ function cameraTime(value: string | null | undefined): Date | null {
 
 export async function createPhotoMemories(input: unknown): Promise<{ ok: true; count: number } | { ok: false }> {
   const viewer = await requireMember();
+  if (isPublicDemo()) return { ok: false }; // The public demo takes no uploads (lib/demo.ts).
   const parsed = z.object({ items: z.array(photoItem).min(1).max(50) }).and(shared).safeParse(input);
   if (!parsed.success) return { ok: false };
   const { items, personIds, placeId, placeName, spot, where } = parsed.data;
@@ -334,6 +340,8 @@ export async function createStoryOrVideo(input: unknown): Promise<{ ok: true; id
   const data = parsed.data;
   let videoUrl: string | null = null;
   if (data.kind === "video") {
+    // The public demo takes no videos either, not even links (lib/demo.ts).
+    if (isPublicDemo()) return { ok: false, error: "video" };
     const link = parseVideoUrl(data.videoUrl);
     if (!link) return { ok: false, error: "video" };
     videoUrl = data.videoUrl;
@@ -371,6 +379,7 @@ export async function createStoryOrVideo(input: unknown): Promise<{ ok: true; id
 /** Where a recording about to be uploaded will be kept: a new memory id and its path. */
 export async function prepareRecording(ext: string): Promise<{ id: string; path: string } | null> {
   await requireMember();
+  if (isPublicDemo()) return null; // The public demo takes no uploads (lib/demo.ts).
   if (!AUDIO_EXTS.includes(ext as AudioExt)) return null;
   const id = newId();
   return { id, path: audioPathFor(id, ext as AudioExt) };
@@ -397,6 +406,7 @@ const recording = dateInput.and(shared).and(
  */
 export async function createRecording(input: unknown): Promise<{ ok: true; id: string } | { ok: false }> {
   const viewer = await requireMember();
+  if (isPublicDemo()) return { ok: false }; // The public demo takes no uploads (lib/demo.ts).
   const parsed = recording.safeParse(input);
   if (!parsed.success) return { ok: false };
   const data = parsed.data;
@@ -633,6 +643,7 @@ export async function setCover(id: string): Promise<void> {
  */
 export async function setInvitePhoto(memoryId: string, form: FormData): Promise<{ ok: boolean }> {
   await requireAdmin();
+  if (isPublicDemo()) return { ok: false }; // The public demo takes no uploads (lib/demo.ts).
   const file = form.get("photo");
   if (!(file instanceof File) || file.type !== "image/jpeg" || file.size === 0 || file.size > MAX_FACE_BYTES) return { ok: false };
   const body = await file.arrayBuffer();
@@ -929,6 +940,8 @@ export async function inviteMember(
 
 /** Who may get a new link or be blocked: nobody touches the owner but the owner; only the owner touches admins. */
 async function manageable(db: Db, viewer: Viewer, memberId: string): Promise<boolean> {
+  // The public demo's door members stay as they are (lib/demo.ts), for every visitor after.
+  if (isPublicDemo() && isDoorMember(memberId)) return false;
   const rows = await db.select({ role: members.role }).from(members).where(eq(members.id, memberId)).limit(1);
   const target = rows[0];
   if (!target) return false;
@@ -1200,6 +1213,7 @@ export async function decideRequest(id: string, approve: boolean): Promise<void>
 
 export async function updateMyName(name: string): Promise<{ ok: boolean }> {
   const viewer = await requireMember();
+  if (isPublicDemo() && isDoorMember(viewer.id)) return { ok: false }; // The door's members keep their names (lib/demo.ts).
   const clean = name.trim().slice(0, 80);
   if (!clean) return { ok: false };
   const db = await getDb();
@@ -1268,6 +1282,7 @@ const MAX_FACE_BYTES = 400_000;
  */
 export async function setMyPhoto(form: FormData): Promise<{ ok: boolean }> {
   const viewer = await requireMember();
+  if (isPublicDemo()) return { ok: false }; // The public demo takes no uploads (lib/demo.ts).
   const file = form.get("photo");
   if (!(file instanceof File) || file.type !== "image/jpeg" || file.size === 0 || file.size > MAX_FACE_BYTES) return { ok: false };
   const body = await file.arrayBuffer();
@@ -1408,6 +1423,7 @@ export async function enterWithEmailLink(formData: FormData): Promise<void> {
 /** My own email address: lets me sign in with Google or an email link too. */
 export async function updateMyEmail(email: string): Promise<{ ok: boolean; error?: "email" | "taken" }> {
   const viewer = await requireMember();
+  if (isPublicDemo()) return { ok: false, error: "email" }; // No email in the public demo (lib/demo.ts).
   const db = await getDb();
   if (!email.trim()) {
     await db.update(members).set({ email: null }).where(eq(members.id, viewer.id));
@@ -1431,6 +1447,7 @@ export async function previewGoogleAlbum(
   link: string,
 ): Promise<{ ok: true; title: string | null; items: { id: string; baseUrl: string; width: number; height: number; date: string | null; clock: string | null }[] } | { ok: false; error: "link" | "empty" | "failed" }> {
   await requireArchive();
+  if (isPublicDemo()) return { ok: false, error: "failed" }; // The public demo takes no uploads (lib/demo.ts).
   if (!isGoogleAlbumUrl(link)) return { ok: false, error: "link" };
   try {
     const album = await fetchAlbum(link);
@@ -1478,6 +1495,7 @@ const googleItem = dateInput.extend({
  */
 export async function bringGoogleItems(input: unknown): Promise<{ ok: true; ids: string[] } | { ok: false }> {
   const viewer = await requireArchive();
+  if (isPublicDemo()) return { ok: false }; // The public demo takes no uploads (lib/demo.ts).
   const parsed = z.object({ items: z.array(googleItem).min(1).max(4) }).and(shared).safeParse(input);
   if (!parsed.success) return { ok: false };
   const { items, personIds, placeId, placeName, spot } = parsed.data;
@@ -1531,6 +1549,7 @@ export async function aiSuggestGoogle(
   lang: Lang,
 ): Promise<{ ok: true; suggestions: PhotoSuggestion[] } | { ok: false; error: string }> {
   const viewer = await requireArchive();
+  if (isPublicDemo()) return { ok: false, error: "off" }; // The public demo takes no uploads (lib/demo.ts).
   if (!aiEnabled()) return { ok: false, error: "off" };
   if (!isLang(lang) || photos.length === 0 || photos.length > 8 || photos.some((photo) => !isGoogleImageUrl(photo.baseUrl))) {
     return { ok: false, error: "invalid" };

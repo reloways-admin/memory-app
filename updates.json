@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.18",
+      "date": "2026-12-04",
+      "notes": {
+        "he": [
+          "דמו חי: מקום לדוגמה שכל אחד יכול להיכנס אליו ולנסות, כמנהל, כמשפחה שרואה הכול או כמשפחה שרואה רק את המבחר. אי אפשר להעלות בו כלום, ה-AI נותן בו תשובות מוכנות, וכל שעה הוא חוזר להיות כמו שהיה. במקום שלכם שום דבר לא משתנה."
+        ],
+        "de": [
+          "Eine Live-Demo: ein Beispiel-Ort, den jeder ausprobieren kann, als Admin, als Familie, die alles sieht, oder als Familie, die nur die Auswahl sieht. Hochladen geht dort nicht, die KI gibt vorbereitete Antworten, und jede Stunde wird alles wieder wie vorher. An eurem Ort ändert sich nichts."
+        ],
+        "en": [
+          "A live demo: a sample place anyone can try, as an admin, as family who see everything, or as family who see only the selection. Nothing can be uploaded there, the AI gives prepared answers, and every hour it goes back to how it was. Nothing changes in your place."
+        ]
+      }
+    },
+    {
       "version": "0.6.17",
       "date": "2026-12-04",
       "notes": {

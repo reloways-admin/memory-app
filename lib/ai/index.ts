@@ -6,7 +6,8 @@ import { aiCalls, settings } from "@/lib/db/schema";
 import type { Lang } from "@/lib/dates";
 import { claudeGenerate } from "./claude";
 import { openaiGenerate } from "./openai";
-import { AiError, aiEnabled, availableProviders, fakeAi, pickProvider, PROVIDER_NAME, type GenerateInput, type Provider } from "./provider";
+import { AiError, aiEnabled, availableProviders, demoAi, fakeAi, pickProvider, PROVIDER_NAME, type GenerateInput, type Provider } from "./provider";
+import { demoAsk, demoCalm, demoNames, demoPhotoSuggestions, demoShowIdeas, demoTranslate, demoYears } from "./demo";
 import { claudeModel } from "./claude";
 import { openaiModel } from "./openai";
 import { guessLang } from "@/lib/lang-guess";
@@ -114,6 +115,7 @@ export async function suggestForPhotos(
   lang: Lang,
   memberId: string | null,
 ): Promise<PhotoSuggestion[]> {
+  if (demoAi()) return demoPhotoSuggestions(photos, lang);
   const system = `You help a family keep the memories of ${context.name} in a private memorial album.
 ${about(context)}
 For each photo you get its index, the words the family already wrote (maybe none) and its date (maybe none).
@@ -159,6 +161,7 @@ export async function askMemories(
   lang: Lang,
   memberId: string | null,
 ): Promise<AskAnswer> {
+  if (demoAi()) return demoAsk(question, corpus, lang);
   // The instructions and the memories go first and are cached: the next questions within a few
   // minutes read them at a fraction of the price. The question comes last.
   const system = `You answer questions from family and friends about the memories of ${context.name}, kept in a private album.
@@ -205,6 +208,7 @@ export async function translateBatch(
   memberId: string | null,
 ): Promise<Translated[]> {
   if (items.length === 0) return [];
+  if (demoAi()) return demoTranslate(items, guessLang);
   if (fakeAi()) {
     // The demo on your own computer: no translation, only the language it would be in, to try the screens.
     return items.map((item) => ({ key: item.key, sourceLang: guessLang(item.text) ?? "de", text: `(${LANG_NAME[lang]}) ${item.text}` }));
@@ -239,6 +243,7 @@ export async function localizeNames(
   memberId: string | null,
 ): Promise<LocalNames[]> {
   if (items.length === 0) return [];
+  if (demoAi()) return demoNames(items);
   const system = `You write the names of people and places from a private family memorial album in Hebrew, German and English.
 A place: the name that language usually uses for it (München: Munich in English, מינכן in Hebrew; Lübeck: ליבק in Hebrew). A place with no usual name in a language is written as it sounds, in that language's letters.
 A person: never a different name and never a translation of its meaning. Only the same name written as it sounds in that language's letters (Lena: לנה in Hebrew; שירה: Shira in German and English). German and English both use Latin letters, so a name already in Latin letters stays exactly as written in both.
@@ -465,6 +470,8 @@ export type EventToName = {
 
 export async function nameEvents(db: Db, items: EventToName[], context: PlaceContext, memberId: string | null): Promise<LocalNames[]> {
   if (items.length === 0) return [];
+  // The demo's days come named (demo/content.ts); others stay unnamed, for the family to name.
+  if (demoAi()) return [];
   const system = `You name groups of photos in a private family memorial album for ${context.name}, in Hebrew, German and English.
 ${about(context)}
 Each group is a few days that belong together: a trip, a wedding, a holiday. You get its dates, its place when known, the holidays or family days that fall on them, and the words the family wrote under its photos.
@@ -532,6 +539,7 @@ export async function suggestForShow(
   lang: Lang,
   memberId: string | null,
 ): Promise<ShowIdeas> {
+  if (demoAi()) return demoShowIdeas(show, lang);
   const system = `You help a family make a slideshow in a private memorial album for ${context.name}.
 ${about(context)}
 You get the slideshow's title, its slides in order, and other memories it could use (photos and stories).
@@ -785,6 +793,8 @@ const dateGuessSchema = z.object({
 
 export type DateGuessInput = {
   index: number;
+  /** The memory, for the public demo's prepared guesses (lib/ai/demo.ts). */
+  id?: string;
   /** A small JPEG, base64, no "data:" prefix. */
   jpegBase64: string;
   words: string;
@@ -803,6 +813,11 @@ export async function guessYears(db: Db, photos: DateGuessInput[], context: Plac
   const bornYear = Number(context.born?.slice(0, 4)) || null;
   const diedYear = Number(context.died?.slice(0, 4)) || null;
   const last = diedYear ?? new Date().getFullYear();
+  if (demoAi()) {
+    const { DEMO } = await import("@/demo/content");
+    const prepared = Object.fromEntries((DEMO.memories as { id: string; guess?: number }[]).flatMap((memory) => (memory.guess ? [[memory.id, memory.guess]] : [])));
+    return demoYears(photos, prepared);
+  }
   if (fakeAi()) {
     // The demo on your own computer: a made-up year in the middle of the life, to try the screens.
     const year = bornYear ? Math.min(last, bornYear + 30) : 2000;
@@ -859,6 +874,7 @@ export type CalmGroup = { key: string; name: string | null; days: string; pick: 
 export async function chooseCalm(db: Db, groups: CalmGroup[], context: PlaceContext, lang: Lang, memberId: string | null, chooser = ""): Promise<{ id: string; why: CalmWhy }[]> {
   const filled = groups.filter((group) => group.candidates.length > 0 && group.pick > 0);
   if (filled.length === 0) return [];
+  if (demoAi()) return demoCalm(filled);
   if (fakeAi()) {
     // The demo on your own computer: the first ones of each group, to try the screens.
     const why = { he: "הדגמה, בלי AI.", de: "Demo, ohne KI.", en: "Demo, without AI." };

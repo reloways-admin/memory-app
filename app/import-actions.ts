@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { sortedDate } from "@/lib/import/sorted-date";
 import { reachOf, requireArchive, visibleWhere } from "@/lib/calm-access";
+import { isPublicDemo } from "@/lib/demo";
 import { freshIds } from "@/lib/media-access";
 import { getDb } from "@/lib/db/client";
 import { inbox, memories, memoryPeople, people, places } from "@/lib/db/schema";
@@ -74,6 +75,7 @@ const incoming = z.object({
 /** Photos already uploaded to their final paths join the bringer's "To review" list. */
 export async function addToInbox(items: unknown): Promise<{ ok: boolean }> {
   const viewer = await requireArchive();
+  if (isPublicDemo()) return { ok: false }; // The public demo takes no uploads (lib/demo.ts).
   const parsed = z.array(incoming).min(1).max(20).safeParse(items);
   if (!parsed.success) return { ok: false };
   for (const item of parsed.data) {

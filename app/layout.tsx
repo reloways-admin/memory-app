@@ -5,7 +5,7 @@ import { getDb } from "@/lib/db/client";
 import { messagesFor, viewerLang } from "@/lib/i18n";
 import { getSettings } from "@/lib/memories";
 import { Shell } from "@/components/Shell";
-import { isDemo } from "@/lib/demo";
+import { isDemo, isPublicDemo, roleOf } from "@/lib/demo";
 import { nameFor } from "@/lib/names";
 import { isAdmin } from "@/lib/auth";
 import { pendingRequestCount } from "@/lib/wall";
@@ -85,7 +85,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     <html lang={lang} dir={t.dir} data-theme={theme} className={googleSans.variable}>
       <body className="bg-paper text-ink antialiased">
         {viewer && settings ? (
-          <Shell t={t} lang={lang} theme={theme} calm={calm} calmReady={calmInfo.ready} canLeave={calmInfo.access !== "family"} name={nameFor(settings, lang)} viewer={viewer} pendingRequests={pending} waiting={waiting} demo={isDemo()}>
+          <Shell t={t} lang={lang} theme={theme} calm={calm} calmReady={calmInfo.ready} canLeave={calmInfo.access !== "family"} name={nameFor(settings, lang)} viewer={viewer} pendingRequests={pending} waiting={waiting} demo={isDemo()} demoRole={isPublicDemo() ? roleOf(viewer.id) : null}>
             {children}
           </Shell>
         ) : (

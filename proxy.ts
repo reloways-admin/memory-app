@@ -15,15 +15,16 @@ export function proxy(request: NextRequest) {
   if (OPEN.some((path) => pathname.startsWith(path))) {
     return NextResponse.next();
   }
-  // Demo mode: everyone may look around (lib/demo.ts).
-  if (process.env.DEMO_MODE === "1") return NextResponse.next();
+  // Demo mode: everyone may look around (lib/demo.ts); the public demo first asks who you are, at its door.
+  if (process.env.DEMO_MODE === "1" && process.env.DEMO_PUBLIC !== "1") return NextResponse.next();
+  if (process.env.DEMO_MODE === "1" && (pathname === "/demo" || pathname.startsWith("/api/demo/"))) return NextResponse.next();
   if (request.cookies.has("memory_session")) return NextResponse.next();
   if (pathname.startsWith("/api/") || pathname.startsWith("/media/")) {
     return new NextResponse("Not found", { status: 404 });
   }
   // Server actions post to the page they're on; let them through to answer for themselves.
   if (request.method !== "GET" && request.method !== "HEAD") return NextResponse.next();
-  return NextResponse.redirect(new URL("/signin", request.url));
+  return NextResponse.redirect(new URL(process.env.DEMO_MODE === "1" ? "/demo" : "/signin", request.url));
 }
 
 export const config = {

@@ -52,6 +52,7 @@ export async function guessDateBatch(ids: unknown): Promise<{ ok: true; guessed:
     inputs.push({
       index,
       jpegBase64: bytes.toString("base64"),
+      id: card.id,
       words: [card.title, card.text].filter((part) => part?.trim()).join(" · "),
       people: card.people.map((person) => person.name),
       place: card.placeName,

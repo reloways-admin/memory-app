@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { isAdmin } from "@/lib/auth";
 import { onlyCalm } from "@/lib/calm";
+import { isPublicDemo } from "@/lib/demo";
 import { allPeopleAndPlaces } from "@/lib/memories";
 import { pageContext } from "@/lib/page";
 import { aiEnabled } from "@/lib/ai";
@@ -36,7 +37,9 @@ export default async function AddPage({ searchParams }: PageProps<"/add">) {
   const share = settings.calmOn ? { admin: isAdmin(viewer) } : null;
   const query = await searchParams;
   const raw = query.kind;
-  const kind = KINDS.find((k) => k === raw && !(closed && k === "google"));
+  // The public demo takes no uploads (lib/demo.ts): only a story, and a note on the wall.
+  const demoOnly = isPublicDemo();
+  const kind = KINDS.find((k) => k === raw && !(closed && k === "google") && (!demoOnly || k === "story"));
   // A recording: recorded here or a file; "voice" when it was chosen before (their voice page).
   const how = query.how === "file" ? "file" : "record";
   const voice = query.voice === "own" ? "own" : query.voice === "told" ? "told" : null;
@@ -79,14 +82,18 @@ export default async function AddPage({ searchParams }: PageProps<"/add">) {
       <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
         <h1 className="font-display text-4xl font-medium md:text-5xl">{t.add.chooseTitle}</h1>
         <p className="mt-2 max-w-xl text-base text-soft md:text-lg">{t.add.reassure}</p>
-        {groups.map((group) => (
+        {demoOnly && <p className="mt-4 max-w-xl rounded-2xl bg-glow-soft px-4 py-3 text-sm font-medium">{t.demo.noUploads}</p>}
+        {groups
+          .map((group) => ({ ...group, choices: group.choices.filter((choice) => (!closed || !CLOSED_WAYS.has(choice.key)) && (!demoOnly || choice.key === "story" || choice.key === "note")) }))
+          .filter((group) => group.choices.length > 0)
+          .map((group) => (
           <section key={group.key} aria-labelledby={`add-${group.key}`} className="mt-10">
             <h2 id={`add-${group.key}`} className="mb-4 text-sm font-semibold text-soft">
               {group.title}
             </h2>
             {/* Rows (the drawing beside the words) until there is room for all three side by side: never a gap. */}
             <ul className="grid gap-4 lg:grid-cols-3">
-              {group.choices.filter((choice) => !closed || !CLOSED_WAYS.has(choice.key)).map((choice) => (
+              {group.choices.map((choice) => (
                 <li key={choice.key} className="flex">
                   {/* One tap starts it: the drawing, what it is, and where it goes. */}
                   <Link

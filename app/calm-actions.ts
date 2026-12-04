@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { z } from "zod";
+import { isDoorMember, isPublicDemo } from "@/lib/demo";
 import { isAdmin, requireMember } from "@/lib/auth";
 import { getDb, type Db } from "@/lib/db/client";
 import { members, memories, people, places, settings as settingsTable } from "@/lib/db/schema";
@@ -169,6 +170,8 @@ export async function setFullView(memberId: unknown, on: unknown): Promise<{ ok:
   await requireAdmin();
   const parsed = z.string().regex(ID).safeParse(memberId);
   if (!parsed.success || typeof on !== "boolean") return { ok: false };
+  // The public demo's door members keep their roles, for every visitor after (lib/demo.ts).
+  if (isPublicDemo() && isDoorMember(parsed.data)) return { ok: false };
   const db = await getDb();
   await db.update(members).set({ fullView: on }).where(eq(members.id, parsed.data));
   refresh();

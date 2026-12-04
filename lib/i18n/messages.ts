@@ -893,6 +893,20 @@ const en = {
   },
   demo: {
     banner: "A sample place: the person and everything here are made up, to show how it works.",
+    doorTitle: (name: string) => `Look around ${name}'s place`,
+    doorLead: "A sample place for a made-up person and her made-up family. Choose who you are: everything works, except uploading. Every hour it goes back to how it was.",
+    roles: {
+      admin: { title: "An admin", help: "Runs the place: sees everything, chooses the selection, invites, hides, turns finding faces on." },
+      family: { title: "Family who see everything", help: "Daniel, her son: the whole archive, and the selection." },
+      selection: { title: "Family who see only the selection", help: "Miriam, her friend from Haifa: only the chosen memories, and a place to write." },
+    },
+    enter: "Come in",
+    youAre: "You are",
+    roleShort: { admin: "an admin", family: "family (everything)", selection: "family (the selection)" },
+    change: "Change",
+    noUploads: "In the demo nothing can be uploaded: no photos, videos, recordings or chats. Everything else works.",
+    resets: "Every hour the demo goes back to how it was.",
+    aiPrepared: "In the demo the AI gives prepared answers.",
   },
   shows: {
     ai: {
@@ -2203,6 +2217,20 @@ const de: Messages = {
   },
   demo: {
     banner: "Ein Beispiel-Ort: die Person und alles hier sind erfunden, um zu zeigen, wie es funktioniert.",
+    doorTitle: (name: string) => `Schau dich bei ${name} um`,
+    doorLead: "Ein Beispiel-Ort für einen erfundenen Menschen und ihre erfundene Familie. Wähle, wer du bist: alles funktioniert, nur Hochladen nicht. Jede Stunde wird alles wieder wie vorher.",
+    roles: {
+      admin: { title: "Als Admin", help: "Kümmert sich um den Ort: sieht alles, wählt die Auswahl, lädt ein, versteckt, schaltet das Finden von Gesichtern ein." },
+      family: { title: "Familie, die alles sieht", help: "Daniel, ihr Sohn: das ganze Archiv und die Auswahl." },
+      selection: { title: "Familie, die nur die Auswahl sieht", help: "Miriam, ihre Freundin aus Haifa: nur die ausgewählten Erinnerungen, und ein Ort zum Schreiben." },
+    },
+    enter: "Hinein",
+    youAre: "Du bist",
+    roleShort: { admin: "Admin", family: "Familie (alles)", selection: "Familie (die Auswahl)" },
+    change: "Wechseln",
+    noUploads: "In der Demo kann nichts hochgeladen werden: keine Fotos, Videos, Aufnahmen oder Chats. Alles andere funktioniert.",
+    resets: "Jede Stunde wird die Demo wieder wie vorher.",
+    aiPrepared: "In der Demo gibt die KI vorbereitete Antworten.",
   },
   shows: {
     ai: {
@@ -3517,6 +3545,20 @@ const he: Messages = {
   },
   demo: {
     banner: "מקום לדוגמה: האדם וכל מה שכאן בדויים, כדי להראות איך זה עובד.",
+    doorTitle: (name: string) => `להסתכל במקום של ${name}`,
+    doorLead: "מקום לדוגמה לאדם בדוי ולמשפחה בדויה שלה. בוחרים מי אתם: הכול עובד, חוץ מהעלאה. כל שעה הכול חוזר להיות כמו שהיה.",
+    roles: {
+      admin: { title: "מנהל/ת", help: "מנהלים את המקום: רואים הכול, בוחרים את המבחר, מזמינים, מסתירים, מדליקים מציאת פנים." },
+      family: { title: "משפחה שרואה הכול", help: "דניאל, הבן שלה: כל הארכיון, וגם המבחר." },
+      selection: { title: "משפחה שרואה רק את המבחר", help: "מרים, החברה שלה מחיפה: רק הזיכרונות שנבחרו, ומקום לכתוב." },
+    },
+    enter: "להיכנס",
+    youAre: "אתם",
+    roleShort: { admin: "מנהל/ת", family: "משפחה (הכול)", selection: "משפחה (המבחר)" },
+    change: "להחליף",
+    noUploads: "בדמו אי אפשר להעלות כלום: לא תמונות, סרטונים, הקלטות או צ'אטים. כל השאר עובד.",
+    resets: "כל שעה הדמו חוזר להיות כמו שהיה.",
+    aiPrepared: "בדמו ה-AI נותן תשובות מוכנות מראש.",
   },
   shows: {
     ai: {

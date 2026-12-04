@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { getDb, type Db } from "@/lib/db/client";
 import { members, sessions, type Member } from "@/lib/db/schema";
 import { hashToken, newId, newToken } from "@/lib/ids";
-import { DEMO_MEMBER_ID, isDemo } from "@/lib/demo";
+import { DEMO_MEMBER_ID, isDemo, isPublicDemo } from "@/lib/demo";
 
 /**
  * Sign-in with personal links. An admin makes a link for a member (/join/TOKEN); opening it and
@@ -29,7 +29,9 @@ export function isAdmin(viewer: Pick<Member, "role">): boolean {
 export async function currentMember(): Promise<Viewer | null> {
   await connection();
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (!token) return isDemo() ? demoMember() : null;
+  // The demo on your own computer lets anyone in as its owner; the public demo asks who you are first (app/demo).
+  const openDemo = isDemo() && !isPublicDemo();
+  if (!token) return openDemo ? demoMember() : null;
   const db = await getDb();
   const rows = await db
     .select({
@@ -48,7 +50,7 @@ export async function currentMember(): Promise<Viewer | null> {
     .limit(1);
   const row = rows[0];
   // In demo mode, a cookie from another app on the same address (another port) means nothing here.
-  if (!row) return isDemo() ? demoMember() : null;
+  if (!row) return openDemo ? demoMember() : null;
   // Remember when a device was last here, at most once an hour.
   if (Date.now() - row.lastSeenAt.getTime() > 60 * 60 * 1000) {
     const now = new Date();

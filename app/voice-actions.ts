@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireMember } from "@/lib/auth";
 import { reachOf, requireArchive, visibleWhere } from "@/lib/calm-access";
+import { isPublicDemo } from "@/lib/demo";
 import { freshIds } from "@/lib/media-access";
 import { getDb } from "@/lib/db/client";
 import { getSettings } from "@/lib/memories";
@@ -55,6 +56,7 @@ export async function knownVoiceFiles(hashes: unknown): Promise<{ hash: string; 
 /** Ids and paths for voice messages about to be uploaded, one per file type given. */
 export async function prepareVoices(exts: unknown): Promise<{ id: string; path: string }[] | null> {
   await requireArchive();
+  if (isPublicDemo()) return null; // The public demo takes no uploads (lib/demo.ts).
   const parsed = z.array(z.string()).min(1).max(50).safeParse(exts);
   if (!parsed.success || parsed.data.some((ext) => !AUDIO_EXTS.includes(ext as AudioExt))) return null;
   return parsed.data.map((ext) => {
@@ -81,6 +83,7 @@ const incoming = z.object({
 /** Voice messages already uploaded to their final paths join the bringer's "To review" list. */
 export async function addVoicesToInbox(items: unknown): Promise<{ ok: boolean }> {
   const viewer = await requireArchive();
+  if (isPublicDemo()) return { ok: false }; // The public demo takes no uploads (lib/demo.ts).
   const parsed = z.array(incoming).min(1).max(50).safeParse(items);
   if (!parsed.success) return { ok: false };
   if (parsed.data.some((item) => !isAudioPath(item.audioPath, item.id))) return { ok: false };

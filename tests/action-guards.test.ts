@@ -29,6 +29,8 @@ const OPEN: Record<string, string[]> = {
     "sendLoginLink", "sendInviteEmailLink", "enterWithEmailLink", "forgetRequest", "nameEvent",
   ],
   "app/news-actions.ts": ["newsOffByToken"],
+  // The demo's door: in demo mode only, it makes this device one of the demo's members (lib/demo.ts).
+  "app/demo-actions.ts": ["enterDemo"],
 };
 
 const ROOT = process.cwd();
@@ -61,7 +63,7 @@ const GUARD = /^(?:const \w+ = )?await (requireAdmin|requireArchive|requireMembe
 describe("every server action checks who is calling", () => {
   it("finds the action files, and only those", () => {
     expect(serverFiles.sort()).toEqual(
-      ["actions", "calm-actions", "connect-actions", "date-guess-actions", "face-actions", "find-actions", "holiday-actions", "import-actions", "link-actions", "moment-actions", "news-actions", "subject-actions", "voice-actions"]
+      ["actions", "calm-actions", "connect-actions", "date-guess-actions", "demo-actions", "face-actions", "find-actions", "holiday-actions", "import-actions", "link-actions", "moment-actions", "news-actions", "subject-actions", "voice-actions"]
         .map((name) => `app/${name}.ts`)
         .sort(),
     );

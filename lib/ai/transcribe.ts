@@ -2,7 +2,7 @@ import "server-only";
 import type { Db } from "@/lib/db/client";
 import { aiCalls } from "@/lib/db/schema";
 import { readMedia } from "@/lib/storage";
-import { AiError, fakeAi } from "./provider";
+import { demoAi, AiError, fakeAi } from "./provider";
 
 /**
  * Writing down what is said in a recording: OpenAI's speech-to-text with the family's own
@@ -17,7 +17,7 @@ const MAX_BYTES = 25 * 1024 * 1024;
 
 
 export function transcriptionAvailable(): boolean {
-  return fakeAi() || !!process.env.OPENAI_API_KEY;
+  return fakeAi() || demoAi() || !!process.env.OPENAI_API_KEY;
 }
 
 async function bytesOf(path: string): Promise<Buffer | null> {
@@ -30,6 +30,12 @@ async function bytesOf(path: string): Promise<Buffer | null> {
 /** What is said in the stored recording at `path`, or an AiError saying why not. */
 export async function transcribe(db: Db, path: string, memberId: string | null): Promise<string> {
   if (!transcriptionAvailable()) throw new AiError("Transcription is not connected.");
+  // The public demo: the recording's prepared words (demo/content.ts), never a provider (lib/ai/demo.ts).
+  if (demoAi()) {
+    const { DEMO } = await import("@/demo/content");
+    const id = path.split("/")[1];
+    return (DEMO.memories as { id: string; transcript?: string }[]).find((memory) => memory.id === id)?.transcript ?? "";
+  }
   if (fakeAi()) return "(Demo) Here the words said in the recording appear, written down by the AI.";
   const body = await bytesOf(path);
   if (!body) throw new AiError("The recording could not be read.");

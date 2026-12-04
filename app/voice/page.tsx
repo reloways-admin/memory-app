@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isPublicDemo } from "@/lib/demo";
 import { and, eq, sql } from "drizzle-orm";
 import { memories } from "@/lib/db/schema";
 import { loadCards } from "@/lib/memories";
@@ -52,6 +53,8 @@ export default async function VoicePage({ searchParams }: PageProps<"/voice">) {
           <TitleRow title={t.voice.title(name)} className="font-display text-4xl md:text-5xl" back={{ href: "/", label: t.common.back }} />
           <p className="mt-2 max-w-md text-soft">{t.voice.intro(name)}</p>
         </div>
+        {/* The public demo takes no recordings (lib/demo.ts). */}
+        {!isPublicDemo() && (
         <div className="flex flex-wrap gap-2">
           <Link href={`/add?kind=audio&how=file&voice=${voice}`} className="inline-flex items-center gap-2 rounded-full bg-card px-4 py-2.5 text-[15px] font-medium ring-1 ring-line hover:ring-ink/30">
             <PlusIcon size={18} />
@@ -62,6 +65,7 @@ export default async function VoicePage({ searchParams }: PageProps<"/voice">) {
             {t.voice.record}
           </Link>
         </div>
+        )}
       </header>
 
       {tab === "own" && (

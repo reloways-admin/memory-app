@@ -16,6 +16,7 @@ import { googleEnabled } from "@/lib/google";
 import { emailSignInAvailable } from "@/lib/mail";
 import { productUrl } from "@/lib/product";
 import { LangChoice } from "@/components/LangSwitch";
+import { isPublicDemo } from "@/lib/demo";
 
 /**
  * The door, for a device that isn't signed in: who this place is for and who set it up, the
@@ -23,6 +24,7 @@ import { LangChoice } from "@/components/LangSwitch";
  * request stands instead.
  */
 export default async function SigninPage({ searchParams }: PageProps<"/signin">) {
+  if (isPublicDemo()) redirect("/demo");
   const googleFailed = (await searchParams).google === "failed";
   const db = await getDb();
   const [settings, viewer] = await Promise.all([getSettings(db), currentMember()]);

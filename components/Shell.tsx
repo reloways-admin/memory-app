@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { RouteTransition } from "./RouteTransition";
 import { ScrollBars } from "./ScrollBars";
 import type { Viewer } from "@/lib/auth";
+import type { DemoRole } from "@/lib/demo";
 import { isAdmin } from "@/lib/auth";
 import type { Lang } from "@/lib/dates";
 import type { Messages } from "@/lib/i18n/messages";
@@ -28,6 +29,7 @@ export function Shell({
   pendingRequests = 0,
   waiting = 0,
   demo = false,
+  demoRole = null,
   children,
 }: {
   t: Messages;
@@ -46,11 +48,28 @@ export function Shell({
   /** Photos this member brought in that wait for their review. */
   waiting?: number;
   demo?: boolean;
+  /** In the public demo: which door the visitor came in by (lib/demo.ts), to change it. */
+  demoRole?: DemoRole | null;
   children: React.ReactNode;
 }) {
   return (
     <div className={`min-h-dvh min-[1120px]:pb-0 ${calm ? "" : "pb-28"}`}>
-      {demo && <p className="bg-glow-soft px-4 py-2 text-center text-xs font-medium text-ink">{t.demo.banner}</p>}
+      {demo && (
+        <p className="bg-glow-soft px-4 py-2 text-center text-xs font-medium text-ink">
+          {t.demo.banner}
+          {demoRole && (
+            <>
+              {" "}
+              <span className="whitespace-nowrap">
+                {t.demo.youAre}: {t.demo.roleShort[demoRole]} ·{" "}
+                <a href="/demo" className="underline underline-offset-2">
+                  {t.demo.change}
+                </a>
+              </span>
+            </>
+          )}
+        </p>
+      )}
       <header className="site-header glass sticky top-0 z-30 border-b border-line/60">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 md:px-8">
           <Link href="/" title={name} className="min-w-0 max-w-[60vw] truncate font-display text-lg min-[1120px]:max-w-[13rem] xl:max-w-[20rem]">

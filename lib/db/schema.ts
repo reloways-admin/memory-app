@@ -791,3 +791,13 @@ export const geoCache = pgTable("geo_cache", {
   spot: jsonb("spot").$type<Spot | null>(),
   createdAt: createdAt(),
 });
+
+/**
+ * The public demo's own state (lib/demo-reset.ts): when it last went back to its first state, and
+ * which demo files are stored. One row; used only in demo mode, empty everywhere else.
+ */
+export const demoState = pgTable("demo_state", {
+  id: integer("id").primaryKey(),
+  resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
+  filesKey: text("files_key"),
+});

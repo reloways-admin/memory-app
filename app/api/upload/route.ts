@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { currentMember } from "@/lib/auth";
+import { isPublicDemo } from "@/lib/demo";
 import { AUDIO_MAX_BYTES, isSafeMediaPath, saveLocal, storageMode, VIDEO_MAX_BYTES } from "@/lib/storage";
 import { AUDIO_PATH, AUDIO_UPLOAD_TYPES } from "@/lib/audio";
 
@@ -14,6 +15,8 @@ const MAX_BYTES = 25 * 1024 * 1024;
  * (m/<id>/audio.m4a and the like, lib/audio.ts).
  */
 export async function POST(request: Request) {
+  // The public demo takes no uploads (lib/demo.ts).
+  if (isPublicDemo()) return NextResponse.json({ error: "Not available" }, { status: 403 });
   if (storageMode() !== "blob") return NextResponse.json({ error: "Not available" }, { status: 404 });
   const body = (await request.json()) as HandleUploadBody;
   try {
@@ -43,6 +46,7 @@ export async function POST(request: Request) {
 
 /** On your own computer: the photo is written to data/media. */
 export async function PUT(request: Request) {
+  if (isPublicDemo()) return NextResponse.json({ error: "Not available" }, { status: 403 });
   if (storageMode() !== "local") return NextResponse.json({ error: "Not available" }, { status: 404 });
   const viewer = await currentMember();
   if (!viewer) return NextResponse.json({ error: "Not signed in." }, { status: 401 });

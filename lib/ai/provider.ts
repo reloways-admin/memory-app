@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { isPublicDemo } from "@/lib/demo";
 
 /**
  * The AI is optional and the family picks who runs it: Claude (Anthropic) or GPT (OpenAI),
@@ -42,7 +43,12 @@ export function availableProviders(env: Record<string, string | undefined> = pro
 }
 
 export function aiEnabled(): boolean {
-  return availableProviders().length > 0;
+  return availableProviders().length > 0 || demoAi();
+}
+
+/** The public demo (lib/demo.ts): prepared answers instead of a provider (lib/ai/demo.ts). */
+export function demoAi(): boolean {
+  return isPublicDemo();
 }
 
 /** MEMORY_AI=fake (on your own computer only): made-up answers instead of a provider, to try the screens. */

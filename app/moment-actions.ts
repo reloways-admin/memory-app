@@ -4,6 +4,7 @@ import { and, desc, eq, inArray, isNull, like, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { mayTouch, requireArchive } from "@/lib/calm-access";
+import { isPublicDemo } from "@/lib/demo";
 import { freshIds } from "@/lib/media-access";
 import { getDb } from "@/lib/db/client";
 import { memories, momentInbox, translations } from "@/lib/db/schema";
@@ -102,6 +103,7 @@ export async function chatReadUntil(chatApp: unknown, chatName: unknown): Promis
 /** An id for a moment about to be saved (its files go to m/<id>/…). */
 export async function prepareMoments(n: unknown): Promise<string[]> {
   await requireArchive();
+  if (isPublicDemo()) return []; // The public demo takes no uploads (lib/demo.ts).
   const count = Math.max(0, Math.min(200, Math.floor(Number(n) || 0)));
   return Array.from({ length: count }, () => newId());
 }
@@ -137,6 +139,7 @@ function ownFiles(id: string, thread: z.infer<typeof threadItem>[]): boolean {
 /** A moment whose files are already uploaded joins the bringer's "To review". */
 export async function addMomentToInbox(input: unknown): Promise<{ ok: boolean }> {
   const viewer = await requireArchive();
+  if (isPublicDemo()) return { ok: false }; // The public demo takes no uploads (lib/demo.ts).
   const parsed = incoming.safeParse(input);
   if (!parsed.success || !ownFiles(parsed.data.id, parsed.data.thread)) return { ok: false };
   const { thread, ...rest } = parsed.data;

@@ -7,6 +7,11 @@ const nextConfig: NextConfig = {
   outputFileTracingExcludes: {
     "*": ["data/**", ".env*"],
   },
+  // The demo's door stores the demo's photos and recordings when it starts (lib/demo-reset.ts):
+  // only that page carries them.
+  outputFileTracingIncludes: {
+    "/demo": ["./demo/photos/**", "./demo/audio/**"],
+  },
   poweredByHeader: false,
   experimental: {
     // The AI suggestions send small photos (about 50 KB each, up to 12) to a server action.
