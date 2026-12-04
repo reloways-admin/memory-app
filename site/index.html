@@ -6,9 +6,8 @@
 <title>Erinnerungen · ein Ort für die Erinnerungen an einen Menschen</title>
 <meta name="description" content="Fotos mit ein paar Worten, Geschichten und Videos – auf einer Zeitleiste, die man zoomt wie die Galerie im Handy. Familie und Freunde schreiben mit.">
 <meta name="theme-color" content="#f7f7f5">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Google+Sans:wght@400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="preload" href="fonts/google-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts/fonts.css">
 <style>
 /*
  * The product's home page: what it is, and how to make one of your own (free).
@@ -170,6 +169,8 @@ h2 { font-family: var(--display); font-weight: 700; font-size: clamp(32px, 4.4vw
 .deploy { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 28px; }
 .deploy small { color: var(--faint); font-size: 14px; }
 .local { margin-top: 28px; padding: 18px 20px; border-radius: 18px; background: #ececea; font-size: 15px; color: var(--soft); }
+.ready-note { margin: 18px 0 0; font-size: 16px; color: var(--soft); }
+.ready-note a { color: var(--ink); font-weight: 500; text-underline-offset: 4px; }
 .local code { display: block; margin-top: 8px; font: 400 13.5px/1.6 var(--mono); color: var(--ink); white-space: pre-wrap; direction: ltr; text-align: left; }
 @media (max-width: 860px) { .steps { grid-template-columns: 1fr; } }
 
@@ -185,6 +186,7 @@ h2 { font-family: var(--display); font-weight: 700; font-size: clamp(32px, 4.4vw
 
 footer { margin-top: 110px; padding: 32px 0 48px; border-top: 1px solid var(--line); color: var(--faint); font-size: 14px; }
 footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; }
+footer .links { display: flex; flex-wrap: wrap; gap: 8px 20px; }
 footer .love-row { justify-content: center; margin-top: 22px; }
 footer .love { margin: 0; text-align: center; color: var(--soft); }
 footer .love .brand { color: var(--ink); font-weight: 600; text-decoration: none; }
@@ -211,6 +213,7 @@ footer .love .brand:hover { text-decoration: underline; text-underline-offset: 4
       <a href="https://memory-app-demo-eight.vercel.app" target="_blank" rel="noopener" data-t="nav.demo">Live-Demo</a>
       <a href="#how" data-t="nav.how">So funktioniert es</a>
       <a href="#start" data-t="nav.start">Einrichten</a>
+      <a href="ready" data-t="nav.ready">Fertig für euch</a>
       <a href="#" data-repo data-t="nav.code">Quellcode</a>
     </nav>
     <div class="langs" role="group" aria-label="Sprache · Language · שפה">
@@ -287,7 +290,7 @@ footer .love .brand:hover { text-decoration: underline; text-underline-offset: 4
     <div class="free">
       <h2 data-t="free.title">Kostenlos. Offen. Eure Erinnerungen.</h2>
       <ul>
-        <li><b data-t="free.a">Keine Werbung, kein Abo.</b><span data-t="free.aText">Es gibt nichts zu kaufen. Die App läuft auf den kostenlosen Angeboten von Vercel.</span></li>
+        <li><b data-t="free.a">Keine Werbung, keine Kosten.</b><span data-t="free.aText">Die App läuft auf den kostenlosen Angeboten von Vercel. Wer sie lieber nicht selbst einrichtet: Bald richten wir den Ort für euch ein.</span></li>
         <li><b data-t="free.b">Quelloffen, unter MIT-Lizenz.</b><span data-t="free.bText">Herunterladen, anpassen, weitergeben. Der Code ist für alle da.</span></li>
         <li><b data-t="free.c">Die Erinnerungen gehören euch.</b><span data-t="free.cText">Fotos und Worte liegen in euren eigenen Konten, privat. Niemand sonst sieht sie.</span></li>
       </ul>
@@ -319,12 +322,13 @@ footer .love .brand:hover { text-decoration: underline; text-underline-offset: 4
       <code><span data-clone>git clone https://github.com/reloways-admin/memory-app</span>
 cd memory-app && npm install && npm run demo</code>
     </div>
+    <p class="ready-note"><span data-t="start.ready">Lieber nicht selbst einrichten?</span> <a href="ready" data-t="start.readyLink">Bald richten wir den Ort für euch ein →</a></p>
   </section>
 
   <section class="block wrap" id="faq">
     <h2 data-t="faq.title">Fragen.</h2>
     <div class="faq">
-      <details><summary data-t="faq.q1">Kostet das etwas?</summary><p data-t="faq.a1">Nein. Die App ist kostenlos und läuft für die meisten Familien auf den kostenlosen Angeboten von Vercel. Nur die freiwillige KI kostet bei Anthropic etwas: ein paar Cent pro Frage, und etwa einen Cent pro Foto, das sie ansieht.</p></details>
+      <details><summary data-t="faq.q1">Kostet das etwas?</summary><p data-t="faq.a1">Nein. Die App ist kostenlos und läuft für die meisten Familien auf den kostenlosen Angeboten von Vercel. Nur die freiwillige KI kostet bei Anthropic etwas: ein paar Cent pro Frage, und etwa einen Cent pro Foto, das sie ansieht. Bald könnt ihr euch den Ort auch fertig einrichten lassen, gegen Bezahlung: siehe „Fertig für euch“.</p></details>
       <details><summary data-t="faq.q2">Wie viele Fotos passen hinein?</summary><p data-t="faq.a2">Im kostenlosen Speicher von Vercel (1 GB) etwa 1.500 Fotos: die App verkleinert sie vor dem Hochladen, die Originale bleiben bei euch. Videos und Live Photos brauchen mehr Platz; wer viele davon hat, nimmt Vercel Pro (20 $ im Monat). Achtung: wird die Grenze überschritten, sperrt Vercel den Speicher für 30 Tage. Videos können auch auf YouTube bleiben.</p></details>
       <details><summary data-t="faq.q3">Wer kann die Erinnerungen sehen?</summary><p data-t="faq.a3">Nur Menschen, die ihr einladet oder deren Anfrage ihr bestätigt. Nichts ist öffentlich, und Suchmaschinen bleiben draußen.</p></details>
       <details><summary data-t="faq.q4">Kann ich mehrere Menschen erinnern?</summary><p data-t="faq.a4">Ja: für jeden Menschen einen eigenen Ort. Jeder Ort hat seine eigene Adresse, seine eigenen Einladungen und seine eigenen Daten.</p></details>
@@ -337,7 +341,12 @@ cd memory-app && npm install && npm run demo</code>
 <footer>
   <div class="wrap">
     <span data-t="foot.a">Quelloffen unter MIT-Lizenz.</span>
-    <a href="#" data-repo data-t="foot.b">GitHub</a>
+    <span class="links">
+      <a href="ready" data-t="foot.ready">Fertig für euch</a>
+      <a href="https://www.redigma.com/impressum/" target="_blank" rel="noopener" data-t="foot.impressum">Impressum</a>
+      <a href="datenschutz" data-t="foot.privacy">Datenschutz</a>
+      <a href="#" data-repo data-t="foot.b">GitHub</a>
+    </span>
   </div>
   <div class="wrap love-row">
     <p class="love" data-t="foot.love" data-html>Mit Liebe gestaltet und entwickelt <span role="img" aria-label="♥">❤️</span> von <a href="https://redigma.com" target="_blank" rel="noopener noreferrer" dir="ltr" class="brand">Redigma</a></p>
@@ -355,7 +364,7 @@ document.querySelectorAll("[data-clone]").forEach((el) => (el.textContent = "git
 const T = {
   en: {
     "title": "Memories · a place for the memories of someone you love",
-    "name": "Memories", "nav.demo": "Live demo", "nav.how": "How it works", "nav.start": "Set up", "nav.code": "Source code",
+    "name": "Memories", "nav.demo": "Live demo", "nav.how": "How it works", "nav.start": "Set up", "nav.ready": "Ready for you", "nav.code": "Source code",
     "cta.demo": "Try the live demo", "cta.demoNote": "A made-up place to try – as an admin or as family, no sign-up.",
     "eyebrow": "Free · open source · private",
     "h1": "A place for the memories of someone you <em>love</em>.",
@@ -381,7 +390,7 @@ const T = {
     "in.google": "From Google Photos", "in.googleText": "Paste the link to a shared album: the photos come with their dates, to look at before anyone sees them.",
     "in.phone": "Like an app on your phone", "in.phoneText": "Add it to your home screen and it opens like an app. No app store.",
     "free.title": "Free. Open. Your memories.",
-    "free.a": "No ads, no subscription.", "free.aText": "There is nothing to buy. The app runs on Vercel's free plans.",
+    "free.a": "No ads, nothing to pay.", "free.aText": "The app runs on Vercel's free plans. If you would rather not set it up yourself: soon we will set the place up for you.",
     "free.b": "Open source, MIT license.", "free.bText": "Download it, change it, pass it on. The code is there for everyone.",
     "free.c": "The memories are yours.", "free.cText": "Photos and words stay in your own accounts, private. Nobody else sees them.",
     "start.title": "Make a place of your own.",
@@ -392,19 +401,20 @@ const T = {
     "start.s4": "Open it and invite", "start.s4Text": "Enter the setup code, the person's name and the main language. Then, under “Manage”, send personal links by WhatsApp or email.",
     "start.fork": "Copy on GitHub (Fork)", "start.vercel": "Open Vercel", "start.note": "Free. You can change everything later.",
     "start.local": "Want to look first? On your own computer, with Node.js 20 and a sample place:",
+    "start.ready": "Rather not set it up yourself?", "start.readyLink": "Soon we will set the place up for you →",
     "faq.title": "Questions.",
-    "faq.q1": "Does it cost anything?", "faq.a1": "No. The app is free and, for most families, runs on Vercel's free plans. Only the optional AI costs something at Anthropic: a few cents per question, and about a cent per photo it looks at.",
+    "faq.q1": "Does it cost anything?", "faq.a1": "No. The app is free and, for most families, runs on Vercel's free plans. Only the optional AI costs something at Anthropic: a few cents per question, and about a cent per photo it looks at. Soon you can also have the place set up for you, for a fee: see “Ready for you”.",
     "faq.q2": "How many photos fit?", "faq.a2": "About 1,500 photos in Vercel's free storage (1 GB): the app shrinks them before uploading; the originals stay with you. Videos and Live Photos take more room; for many of them, use Vercel Pro ($20 a month). Note: past the limit, Vercel blocks the storage for 30 days. Videos can also stay on YouTube.",
     "faq.q3": "Who can see the memories?", "faq.a3": "Only people you invite or whose request you approve. Nothing is public, and search engines stay out.",
     "faq.q4": "Can I remember more than one person?", "faq.a4": "Yes: a place of its own for each person. Each place has its own address, its own invitations and its own data.",
     "faq.q6": "How do new versions arrive?", "faq.a6": "When there's a new version, “Manage” shows what's new and a button to your copy on GitHub. There, press “Sync fork”, and Vercel builds the new version in a few minutes. The memories stay as they are; if something fails, the current version stays up.",
     "faq.q5": "What if I want to change the app?", "faq.a5": "Please do. The code is under the MIT license: copy it, change it, pass it on.",
-    "foot.a": "Open source under the MIT license.", "foot.b": "GitHub",
+    "foot.a": "Open source under the MIT license.", "foot.b": "GitHub", "foot.ready": "Ready for you", "foot.impressum": "Legal notice", "foot.privacy": "Privacy",
     "foot.love": 'Designed and developed with love <span role="img" aria-label="♥">❤️</span> by <a href="https://redigma.com" target="_blank" rel="noopener noreferrer" dir="ltr" class="brand">Redigma</a>',
   },
   he: {
     "title": "זיכרונות · מקום לזיכרונות של אדם שאוהבים",
-    "name": "זיכרונות", "nav.demo": "דמו חי", "nav.how": "איך זה עובד", "nav.start": "להקים", "nav.code": "קוד המקור",
+    "name": "זיכרונות", "nav.demo": "דמו חי", "nav.how": "איך זה עובד", "nav.start": "להקים", "nav.ready": "מוכן בשבילכם", "nav.code": "קוד המקור",
     "cta.demo": "לנסות את הדמו החי", "cta.demoNote": "מקום בדוי לנסות – כמנהלים או כמשפחה, בלי הרשמה.",
     "eyebrow": "חינם · קוד פתוח · פרטי",
     "h1": "מקום לזיכרונות של אדם <em>שאוהבים</em>.",
@@ -430,7 +440,7 @@ const T = {
     "in.google": "מ־Google Photos", "in.googleText": "מדביקים קישור לאלבום משותף, והתמונות מגיעות עם התאריכים שלהן לבדיקה, לפני שמישהו רואה אותן.",
     "in.phone": "כמו אפליקציה בטלפון", "in.phoneText": "מוסיפים למסך הבית, וזה נפתח כמו אפליקציה. בלי חנות אפליקציות.",
     "free.title": "חינם. פתוח. הזיכרונות שלכם.",
-    "free.a": "בלי פרסומות, בלי מנוי.", "free.aText": "אין מה לקנות. האפליקציה רצה על החבילות החינמיות של Vercel.",
+    "free.a": "בלי פרסומות, בלי לשלם.", "free.aText": "האפליקציה רצה על החבילות החינמיות של Vercel. מי שמעדיף לא להקים לבד: בקרוב נקים את המקום בשבילכם.",
     "free.b": "קוד פתוח, ברישיון MIT.", "free.bText": "להוריד, לשנות, להעביר הלאה. הקוד שייך לכולם.",
     "free.c": "הזיכרונות שלכם.", "free.cText": "התמונות והמילים נשמרות בחשבונות שלכם, באופן פרטי. אף אחד אחר לא רואה אותן.",
     "start.title": "להקים מקום משלכם.",
@@ -441,14 +451,15 @@ const T = {
     "start.s4": "לפתוח ולהזמין", "start.s4Text": "מזינים את קוד ההקמה, את שם האדם ואת השפה הראשית. ואז ב„ניהול” שולחים קישורים אישיים בווטסאפ או במייל.",
     "start.fork": "להעתיק ב־GitHub ‏(Fork)", "start.vercel": "לפתוח את Vercel", "start.note": "חינם. אפשר לשנות הכול אחר כך.",
     "start.local": "רוצים קודם להציץ? על המחשב שלכם, עם Node.js 20 ומקום לדוגמה:",
+    "start.ready": "מעדיפים לא להקים לבד?", "start.readyLink": "בקרוב נקים את המקום בשבילכם ←",
     "faq.title": "שאלות.",
-    "faq.q1": "זה עולה משהו?", "faq.a1": "לא. האפליקציה חינמית, ורוב המשפחות מסתדרות עם החבילות החינמיות של Vercel. רק ה־AI (לא חובה) עולה משהו ב־Anthropic: כמה סנטים לשאלה, ובערך סנט לכל תמונה שהוא בודק.",
+    "faq.q1": "זה עולה משהו?", "faq.a1": "לא. האפליקציה חינמית, ורוב המשפחות מסתדרות עם החבילות החינמיות של Vercel. רק ה־AI (לא חובה) עולה משהו ב־Anthropic: כמה סנטים לשאלה, ובערך סנט לכל תמונה שהוא בודק. בקרוב אפשר יהיה גם לקבל את המקום מוכן, בתשלום: ראו „מוכן בשבילכם“.",
     "faq.q2": "כמה תמונות נכנסות?", "faq.a2": "באחסון החינמי של Vercel (1GB) בערך 1,500 תמונות: האפליקציה מקטינה אותן לפני ההעלאה, והמקור נשאר אצלכם. סרטונים ותמונות Live תופסים יותר מקום, ולהרבה מהם צריך את Vercel Pro (20$ לחודש). שימו לב: מעבר למגבלה, Vercel חוסם את האחסון ל־30 יום. סרטונים יכולים גם להישאר ביוטיוב.",
     "faq.q3": "מי יכול לראות את הזיכרונות?", "faq.a3": "רק מי שהזמנתם, או שאישרתם את הבקשה שלו. שום דבר לא ציבורי, ומנועי חיפוש נשארים בחוץ.",
     "faq.q4": "אפשר לזכור יותר מאדם אחד?", "faq.a4": "כן: מקום נפרד לכל אדם. לכל מקום כתובת משלו, הזמנות משלו ונתונים משלו.",
     "faq.q6": "איך מגיעות גרסאות חדשות?", "faq.a6": "כשיש גרסה חדשה, ב„ניהול” רואים מה חדש וכפתור לעותק שלכם ב־GitHub. שם לוחצים “Sync fork”, ו־Vercel בונה את הגרסה החדשה תוך כמה דקות. הזיכרונות נשארים כמו שהם, ואם משהו נכשל, הגרסה הנוכחית נשארת באוויר.",
     "faq.q5": "ואם אני רוצה לשנות את האפליקציה?", "faq.a5": "בבקשה. הקוד ברישיון MIT: להעתיק, לשנות, להעביר הלאה.",
-    "foot.a": "קוד פתוח ברישיון MIT.", "foot.b": "GitHub",
+    "foot.a": "קוד פתוח ברישיון MIT.", "foot.b": "GitHub", "foot.ready": "מוכן בשבילכם", "foot.impressum": "פרטי ספק השירות", "foot.privacy": "פרטיות",
     "foot.love": 'עוצב ופותח באהבה <span role="img" aria-label="♥">❤️</span> על ידי <a href="https://redigma.com" target="_blank" rel="noopener noreferrer" dir="ltr" class="brand">Redigma</a>',
   },
 };

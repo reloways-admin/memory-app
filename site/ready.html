@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="de" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fertig für euch · Erinnerungen</title>
+<meta name="description" content="Wir richten den Ort für die Erinnerungen an einen Menschen für euch ein und betreuen ihn. Bald – tragt euch auf die Warteliste ein.">
+<meta name="theme-color" content="#f7f7f5">
+<link rel="preload" href="fonts/google-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="pages.css">
+<style>
+/*
+ * "Ready for you": the place set up and looked after for a family, coming later; for now a waitlist.
+ * Nothing is sold here yet, and the page says so. The form sends the address to /api/waitlist,
+ * which hands it to Brevo as a double opt-in (api/waitlist.js).
+ */
+.dawn { background: linear-gradient(180deg, #fdeee4 0%, #f9e6ee 48%, #efe6f6 78%, rgba(247, 247, 245, 0) 100%); }
+.hero { padding: 72px 0 32px; }
+.hero .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+.art { margin: 40px 0 0; border-radius: 28px; overflow: hidden; box-shadow: 0 24px 60px -28px rgb(120 70 90 / 0.45); background: linear-gradient(160deg, #f6d9c8, #e9d3ea); }
+.art img { display: block; width: 100%; height: auto; }
+@media (min-width: 960px) {
+  .hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 56px; align-items: center; }
+  .art { margin-top: 0; }
+}
+
+.block { padding: 88px 0 0; }
+.plan { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 56px; margin-top: 28px; }
+.plan div { padding: 22px 0; border-top: 1px solid var(--line); }
+.plan h3 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+.plan p { margin: 4px 0 0; color: var(--soft); font-size: 16px; }
+@media (max-width: 760px) { .plan { grid-template-columns: 1fr; } }
+.price p { color: var(--soft); max-width: 56ch; margin: 12px 0 0; }
+.price a { font-weight: 500; text-underline-offset: 4px; }
+
+/* The waitlist: one card, with the home page's warm light as its mark. */
+.list { margin-top: 88px; border-radius: 32px; background: var(--ink); color: var(--paper); padding: clamp(28px, 6vw, 64px); display: grid; grid-template-columns: 1fr 1.1fr; gap: 40px; align-items: start; }
+.list h2 { color: var(--paper); display: flex; align-items: center; gap: 14px; }
+.list h2::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--light); box-shadow: 0 0 16px 3px color-mix(in srgb, var(--light) 70%, transparent); }
+.list .why { color: #d6d6d2; margin: 14px 0 0; max-width: 40ch; }
+@media (max-width: 860px) { .list { grid-template-columns: 1fr; } }
+form { display: grid; gap: 18px; }
+label.field { display: grid; gap: 8px; font-weight: 500; }
+input[type="email"] { font: 400 17px var(--body); color: var(--ink); background: var(--card); border: 0; border-radius: 14px; padding: 14px 16px; width: 100%; }
+input[type="email"]::placeholder { color: var(--faint); }
+/* An address reads left to right in every language; in Hebrew it sits on the right. */
+input[type="email"] { direction: ltr; }
+html[dir="rtl"] input[type="email"] { text-align: right; }
+#list { scroll-margin-top: 80px; }
+fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
+legend { font-weight: 500; margin-bottom: 8px; padding: 0; }
+.choice { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: #1f1f1d; cursor: pointer; color: #e6e6e2; }
+.choice:has(input:checked) { background: #2b2722; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--light) 70%, transparent); color: var(--paper); }
+.choice input { accent-color: var(--light); margin: 4px 0 0; flex: none; }
+.hp { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.small { font-size: 14px; color: #b9b9b4; margin: 0; }
+.small a { color: var(--paper); text-underline-offset: 3px; }
+.list .btn-ink { background: var(--light); color: #1b1203; justify-self: start; }
+.status { margin: 0; min-height: 1.5em; font-size: 15px; }
+.status.ok { color: #f3d9a8; }
+.status.bad { color: #ffb4a6; }
+.done { margin: 0 0 18px; padding: 14px 16px; border-radius: 14px; background: #2b2722; color: #f3d9a8; }
+.done[hidden] { display: none; }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="mark" href="/" aria-label="Erinnerungen">
+      <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#14110d"/><circle cx="14" cy="14" r="5" fill="#f0b44a"/><circle cx="14" cy="14" r="8" fill="#f0b44a" opacity=".22"/><circle cx="20.5" cy="7.5" r="1.8" fill="#f0b44a"/><circle cx="7.5" cy="20" r="1.3" fill="#f0b44a"/></svg>
+      <span data-t="name">Erinnerungen</span>
+    </a>
+    <nav aria-label="Seite">
+      <a href="/" data-t="nav.home">Die App</a>
+      <a href="https://memory-app-demo-eight.vercel.app" target="_blank" rel="noopener" data-t="nav.demo">Live-Demo</a>
+    </nav>
+    <div class="langs" role="group" aria-label="Sprache · Language · שפה">
+      <button type="button" data-lang="de" aria-pressed="true">DE</button>
+      <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      <button type="button" data-lang="he" aria-pressed="false">עב</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="dawn">
+    <section class="hero wrap">
+      <div>
+        <p class="eyebrow" data-t="eyebrow">Bald · Warteliste</p>
+        <h1 data-t="h1" data-html>Wir richten den Ort <em>für euch</em> ein.</h1>
+        <p class="lede" data-t="lede">Für Familien, die sich nicht mit Technik beschäftigen möchten: Wir richten den Ort ein, kümmern uns um neue Versionen und Sicherungen und helfen, die Fotos hereinzuholen. Ihr ladet nur noch ein.</p>
+        <div class="cta">
+          <a class="btn btn-ink" href="#list" data-t="cta.list">Auf die Warteliste</a>
+        </div>
+      </div>
+      <figure class="art">
+        <img src="img/together-1600.webp" srcset="img/together-900.webp 900w, img/together-1600.webp 1536w" sizes="(min-width: 960px) 46vw, 92vw" width="1536" height="1024" alt="" fetchpriority="high">
+      </figure>
+    </section>
+  </div>
+
+  <section class="block wrap">
+    <h2 data-t="plan.title">Was dazugehören soll.</h2>
+    <div class="plan">
+      <div><h3 data-t="plan.a">Fertig eingerichtet</h3><p data-t="plan.aText">Eine eigene Adresse, der Name und ein Foto des Menschen, die ersten Einladungen. Ohne GitHub, ohne Vercel.</p></div>
+      <div><h3 data-t="plan.b">Betreut</h3><p data-t="plan.bText">Neue Versionen und Sicherungen übernehmen wir. Die KI ist dabei, ohne eigenen Schlüssel.</p></div>
+      <div><h3 data-t="plan.c">Hilfe beim Hereinholen</h3><p data-t="plan.cText">Fotos vom Handy, aus Google Fotos, WhatsApp oder Telegram, und auf Wunsch alte Abzüge, eingescannt.</p></div>
+      <div><h3 data-t="plan.d">Alles bleibt eures</h3><p data-t="plan.dText">Nur eingeladene Menschen sehen etwas. Bevor wir etwas verkaufen, kommt ein Knopf, mit dem ihr jederzeit alle Fotos und Worte herunterladen könnt.</p></div>
+    </div>
+  </section>
+
+  <section class="block wrap price">
+    <h2 data-t="price.title">Und der Preis?</h2>
+    <p data-t="price.text">Den legen wir fest, nachdem wir mit den ersten Familien gesprochen haben. Wer auf der Warteliste steht, hört als Erstes davon.</p>
+    <p data-t="price.free" data-html>Die App selbst bleibt kostenlos und quelloffen. Wer mag, richtet sie weiter selbst ein: <a href="/#start">So geht es</a>.</p>
+  </section>
+
+  <section class="wrap" id="list">
+    <div class="list">
+      <div>
+        <h2 data-t="list.title">Auf die Warteliste</h2>
+        <p class="why" data-t="list.why">Wir melden uns, sobald es losgeht, und vielleicht schon vorher, um zu fragen, was euch wichtig ist.</p>
+      </div>
+      <div>
+        <p class="done" data-confirmed hidden data-t="list.confirmed">Danke! Ihr steht auf der Warteliste. Wir melden uns.</p>
+        <form data-waitlist novalidate>
+          <label class="field">
+            <span data-t="list.email">E-Mail-Adresse</span>
+            <input type="email" name="email" required maxlength="254" autocomplete="email" inputmode="email" placeholder="name@beispiel.de" data-t-placeholder="list.emailHint">
+          </label>
+          <fieldset>
+            <legend data-t="list.want">Was interessiert euch am meisten?</legend>
+            <label class="choice"><input type="radio" name="want" value="ready" checked><span data-t="want.ready">Ein fertiger Ort, von euch betreut</span></label>
+            <label class="choice"><input type="radio" name="want" value="help"><span data-t="want.help">Hilfe beim Hereinholen der Fotos</span></label>
+            <label class="choice"><input type="radio" name="want" value="self"><span data-t="want.self">Ich richte es selbst ein und möchte Neuigkeiten</span></label>
+            <label class="choice"><input type="radio" name="want" value="others"><span data-t="want.others">Ich möchte Orte für andere einrichten</span></label>
+          </fieldset>
+          <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+          <p class="small" data-t="list.consent" data-html>Ihr bekommt eine E-Mail zur Bestätigung. Wir schreiben nur zu diesem Angebot, und ihr könnt euch jederzeit abmelden. Mehr dazu im <a href="datenschutz">Datenschutz</a>.</p>
+          <button class="btn btn-ink" type="submit" data-t="list.send">Eintragen</button>
+          <p class="status" role="status" aria-live="polite" data-status></p>
+        </form>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span data-t="foot.a">Quelloffen unter MIT-Lizenz.</span>
+    <span class="links">
+      <a href="ready" data-t="foot.ready" aria-current="page">Fertig für euch</a>
+      <a href="https://www.redigma.com/impressum/" target="_blank" rel="noopener" data-t="foot.impressum">Impressum</a>
+      <a href="datenschutz" data-t="foot.privacy">Datenschutz</a>
+      <a href="#" data-repo>GitHub</a>
+    </span>
+  </div>
+  <div class="wrap love-row">
+    <p class="love" data-t="foot.love" data-html>Mit Liebe gestaltet und entwickelt <span role="img" aria-label="♥">❤️</span> von <a href="https://redigma.com" target="_blank" rel="noopener noreferrer" dir="ltr" class="brand">Redigma</a></p>
+  </div>
+</footer>
+
+<script>
+window.PAGE_T = {
+  en: {
+    "title": "Ready for you · Memories",
+    "eyebrow": "Coming · waitlist",
+    "h1": "We set the place up <em>for you</em>.",
+    "lede": "For families who would rather not deal with technology: we set the place up, take care of new versions and backups, and help bring the photos in. All you do is invite.",
+    "cta.list": "Join the waitlist",
+    "plan.title": "What it should include.",
+    "plan.a": "Set up for you", "plan.aText": "An address of its own, the person's name and a photo, the first invitations. No GitHub, no Vercel.",
+    "plan.b": "Looked after", "plan.bText": "We take care of new versions and backups. The AI is included, with no key of your own.",
+    "plan.c": "Help bringing photos in", "plan.cText": "Photos from a phone, Google Photos, WhatsApp or Telegram, and old prints scanned if you like.",
+    "plan.d": "Everything stays yours", "plan.dText": "Only people you invite see anything. Before we sell anything, there will be a button to download all photos and words at any time.",
+    "price.title": "And the price?",
+    "price.text": "We will set it after talking with the first families. People on the waitlist hear first.",
+    "price.free": 'The app itself stays free and open source. If you like, keep setting it up yourself: <a href="/#start">here is how</a>.',
+    "list.title": "Join the waitlist",
+    "list.why": "We will get in touch when it starts, and maybe before, to ask what matters to you.",
+    "list.confirmed": "Thank you! You are on the waitlist. We will be in touch.",
+    "list.email": "Email address", "list.emailHint": "name@example.com",
+    "list.want": "What interests you most?",
+    "want.ready": "A ready place, looked after by you",
+    "want.help": "Help bringing the photos in",
+    "want.self": "I will set it up myself and would like news",
+    "want.others": "I would like to set up places for others",
+    "list.consent": 'You will get an email to confirm. We write only about this offer, and you can unsubscribe at any time. More in the <a href="datenschutz">privacy policy</a>.',
+    "list.send": "Sign up",
+    "msg.sending": "One moment …",
+    "msg.ok": "Thank you! If you are not on the list yet, an email to confirm is on its way.",
+    "msg.invalid": "This email address does not look right.",
+    "msg.busy": "Too many requests right now. Please try again later.",
+    "msg.off": "The waitlist opens soon. Please come back in a little while.",
+    "msg.failed": "That did not work. Please try again later.",
+  },
+  he: {
+    "title": "מוכן בשבילכם · זיכרונות",
+    "eyebrow": "בקרוב · רשימת המתנה",
+    "h1": "אנחנו מקימים את המקום <em>בשבילכם</em>.",
+    "lede": "למשפחות שלא רוצות להתעסק בטכנולוגיה: אנחנו מקימים את המקום, דואגים לגרסאות חדשות ולגיבויים, ועוזרים להכניס את התמונות. אתם רק מזמינים.",
+    "cta.list": "להצטרף לרשימת ההמתנה",
+    "plan.title": "מה אמור להיות בפנים.",
+    "plan.a": "מוקם בשבילכם", "plan.aText": "כתובת משלו, השם ותמונה של האדם, וההזמנות הראשונות. בלי GitHub ובלי Vercel.",
+    "plan.b": "מטופל", "plan.bText": "גרסאות חדשות וגיבויים עלינו. ה־AI כלול, בלי מפתח משלכם.",
+    "plan.c": "עזרה בהכנסת התמונות", "plan.cText": "תמונות מהטלפון, מ־Google Photos, מוואטסאפ או מטלגרם, ואם תרצו גם תמונות מודפסות ישנות, סרוקות.",
+    "plan.d": "הכול נשאר שלכם", "plan.dText": "רק מי שהזמנתם רואה משהו. לפני שנמכור משהו, יהיה כפתור שמוריד את כל התמונות והמילים, בכל רגע.",
+    "price.title": "ומה המחיר?",
+    "price.text": "נקבע אותו אחרי שנדבר עם המשפחות הראשונות. מי שברשימת ההמתנה ישמע ראשון.",
+    "price.free": 'האפליקציה עצמה נשארת חינמית וקוד פתוח. מי שרוצה ממשיך להקים אותה לבד: <a href="/#start">ככה עושים את זה</a>.',
+    "list.title": "להצטרף לרשימת ההמתנה",
+    "list.why": "ניצור קשר כשזה יתחיל, ואולי עוד לפני, כדי לשאול מה חשוב לכם.",
+    "list.confirmed": "תודה! אתם ברשימת ההמתנה. ניצור קשר.",
+    "list.email": "כתובת מייל", "list.emailHint": "name@example.com",
+    "list.want": "מה הכי מעניין אתכם?",
+    "want.ready": "מקום מוכן, שאתם מטפלים בו",
+    "want.help": "עזרה בהכנסת התמונות",
+    "want.self": "אקים לבד ורוצה לשמוע חדשות",
+    "want.others": "רוצה להקים מקומות בשביל אחרים",
+    "list.consent": 'יגיע אליכם מייל לאישור. נכתוב רק על ההצעה הזו, ואפשר להסיר את עצמכם בכל עת. עוד ב<a href="datenschutz">מדיניות הפרטיות</a>.',
+    "list.send": "להצטרף",
+    "msg.sending": "רק רגע …",
+    "msg.ok": "תודה! אם עוד לא הייתם ברשימה, מייל לאישור כבר בדרך.",
+    "msg.invalid": "כתובת המייל הזו לא נראית נכונה.",
+    "msg.busy": "יש עכשיו יותר מדי בקשות. נסו שוב מאוחר יותר.",
+    "msg.off": "רשימת ההמתנה תיפתח בקרוב. כדאי לחזור בעוד זמן מה.",
+    "msg.failed": "זה לא הצליח. נסו שוב מאוחר יותר.",
+  },
+};
+</script>
+<script src="pages.js"></script>
+<script>
+// German messages of the form (the others are in PAGE_T above).
+const DE_MSG = {
+  "msg.sending": "Einen Moment …",
+  "msg.ok": "Danke! Wenn ihr noch nicht auf der Liste steht, kommt gleich eine E-Mail zur Bestätigung.",
+  "msg.invalid": "Diese E-Mail-Adresse sieht nicht richtig aus.",
+  "msg.busy": "Gerade sind es zu viele Anfragen. Bitte versucht es später noch einmal.",
+  "msg.off": "Die Warteliste öffnet in Kürze. Bitte schaut bald wieder vorbei.",
+  "msg.failed": "Das hat nicht geklappt. Bitte versucht es später noch einmal.",
+};
+const say = (key) => (window.pageLang() === "de" ? DE_MSG[key] : window.pageWord(key));
+
+// Back from the confirmation email (Brevo sends people to ready?confirmed=1).
+if (new URLSearchParams(location.search).get("confirmed") === "1") {
+  document.querySelector("[data-confirmed]").hidden = false;
+}
+
+const form = document.querySelector("[data-waitlist]");
+const status = document.querySelector("[data-status]");
+const button = form.querySelector("button[type=submit]");
+let last = null;
+function show(key, tone) {
+  last = key ? { key, tone } : null;
+  status.textContent = key ? say(key) : "";
+  status.className = "status" + (tone ? " " + tone : "");
+}
+document.addEventListener("pagelang", () => last && show(last.key, last.tone));
+
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const email = form.email.value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { show("msg.invalid", "bad"); form.email.focus(); return; }
+  button.disabled = true;
+  show("msg.sending");
+  try {
+    const response = await fetch("/api/waitlist", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, want: form.want.value, language: window.pageLang(), website: form.website.value }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (response.ok && body.ok) { show("msg.ok", "ok"); form.reset(); }
+    else if (body.error === "invalid") show("msg.invalid", "bad");
+    else if (body.error === "busy") show("msg.busy", "bad");
+    else if (body.error === "off") show("msg.off", "bad");
+    else show("msg.failed", "bad");
+  } catch {
+    show("msg.failed", "bad");
+  } finally {
+    button.disabled = false;
+  }
+});
+</script>
+</body>
+</html>

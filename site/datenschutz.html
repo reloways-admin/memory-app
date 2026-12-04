@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="de" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Datenschutz · Erinnerungen</title>
+<meta name="theme-color" content="#f7f7f5">
+<link rel="preload" href="fonts/google-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="pages.css">
+<style>
+/* The privacy policy of the product site: plain reading, one column. German is the binding version. */
+.legal { padding: 64px 0 0; }
+.legal .note:empty { display: none; }
+.legal .note { margin: 14px 0 0; color: var(--soft); font-size: 15px; }
+.legal section { padding: 28px 0 0; }
+/* German has long words: the title wraps instead of running off a phone's screen. */
+.legal h1 { font-size: clamp(30px, 8.5vw, 60px); max-width: none; hyphens: auto; overflow-wrap: break-word; }
+.legal h2 { font-size: 22px; letter-spacing: -0.02em; }
+.legal p, .legal li { color: #2e2e2c; }
+.legal p { margin: 10px 0 0; }
+.legal ul { margin: 10px 0 0; padding-inline-start: 22px; display: grid; gap: 8px; }
+.legal a { text-underline-offset: 3px; }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="mark" href="/" aria-label="Erinnerungen">
+      <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#14110d"/><circle cx="14" cy="14" r="5" fill="#f0b44a"/><circle cx="14" cy="14" r="8" fill="#f0b44a" opacity=".22"/><circle cx="20.5" cy="7.5" r="1.8" fill="#f0b44a"/><circle cx="7.5" cy="20" r="1.3" fill="#f0b44a"/></svg>
+      <span data-t="name">Erinnerungen</span>
+    </a>
+    <nav aria-label="Seite">
+      <a href="/" data-t="nav.home">Die App</a>
+      <a href="ready" data-t="nav.ready">Fertig für euch</a>
+    </nav>
+    <div class="langs" role="group" aria-label="Sprache · Language · שפה">
+      <button type="button" data-lang="de" aria-pressed="true">DE</button>
+      <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      <button type="button" data-lang="he" aria-pressed="false">עב</button>
+    </div>
+  </div>
+</header>
+
+<main class="legal narrow">
+  <h1 data-t="h1">Datenschutzerklärung</h1>
+  <p class="note" data-t="note"></p>
+
+  <section>
+    <h2 data-t="s1.t">Verantwortlicher</h2>
+    <p data-t="s1.p" data-html>Verantwortlich für diese Website im Sinne der DSGVO ist der Anbieter, der im <a href="https://www.redigma.com/impressum/" target="_blank" rel="noopener">Impressum</a> genannt ist. Dort stehen auch die Anschrift und die E-Mail-Adresse für Fragen zum Datenschutz.</p>
+  </section>
+
+  <section>
+    <h2 data-t="s2.t">Welche Daten wir verarbeiten</h2>
+    <ul>
+      <li data-t="s2.a">Beim Aufruf der Website: Unser Hoster verarbeitet die dafür nötigen Daten, etwa die IP-Adresse, den Zeitpunkt, die aufgerufene Adresse und den Browser (Server-Logs).</li>
+      <li data-t="s2.b">Warteliste: Wenn Sie sich eintragen, Ihre E-Mail-Adresse, die Sprache der Seite und Ihre Auswahl, wofür Sie sich interessieren. Bestätigen Sie die Eintragung, werden der Zeitpunkt und die dabei übermittelte IP-Adresse als Nachweis Ihrer Einwilligung gespeichert.</li>
+      <li data-t="s2.c">Ihre Sprachwahl: Sie wird nur in Ihrem Browser gespeichert und nicht an uns übertragen.</li>
+    </ul>
+    <p data-t="s2.p">Wir verwenden keine Analyse-, Tracking- oder Werbewerkzeuge. Die Schriften werden von dieser Website selbst geladen, nicht von Google.</p>
+  </section>
+
+  <section>
+    <h2 data-t="s3.t">Zwecke und Rechtsgrundlagen</h2>
+    <ul>
+      <li data-t="s3.a">Bereitstellung und Sicherheit der Website: Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse an einer sicheren, funktionierenden Website).</li>
+      <li data-t="s3.b">Warteliste: Art. 6 Abs. 1 lit. a DSGVO (Einwilligung, mit Bestätigung per E-Mail). Wir schreiben Ihnen nur zu dem Angebot, für das Sie sich eingetragen haben. Sie können die Einwilligung jederzeit für die Zukunft widerrufen, über den Abmeldelink in jeder E-Mail oder per E-Mail an uns.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2 data-t="s4.t">Empfänger und Auftragsverarbeiter</h2>
+    <p data-t="s4.p">Wir verkaufen keine Daten. Wir setzen folgende Dienstleister ein, jeweils nur für ihre Aufgabe:</p>
+    <ul>
+      <li data-t="s4.a">Vercel Inc., USA: Hosting der Website.</li>
+      <li data-t="s4.b">Sendinblue GmbH (Brevo), Berlin: die Warteliste und der Versand ihrer E-Mails.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2 data-t="s5.t">Übermittlung in Drittländer</h2>
+    <p data-t="s5.p">Vercel sitzt in den USA. Die Übermittlung erfolgt auf Grundlage des EU-US Data Privacy Framework, soweit der Anbieter danach zertifiziert ist, oder auf Grundlage der Standardvertragsklauseln der EU-Kommission.</p>
+  </section>
+
+  <section>
+    <h2 data-t="s6.t">Cookies und Speicher im Browser</h2>
+    <p data-t="s6.p">Diese Website setzt keine Cookies. Nur die gewählte Sprache wird im Speicher Ihres Browsers (localStorage) abgelegt, damit die Seiten in Ihrer Sprache erscheinen. Das ist für diese von Ihnen gewünschte Funktion erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG).</p>
+  </section>
+
+  <section>
+    <h2 data-t="s7.t">Speicherdauer</h2>
+    <ul>
+      <li data-t="s7.a">Warteliste: bis Sie sich abmelden oder uns um die Löschung bitten.</li>
+      <li data-t="s7.b">Server-Logs: nach den Fristen des Hosters.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2 data-t="s8.t">Die Live-Demo und eigene Orte</h2>
+    <p data-t="s8.p">Die Live-Demo ist eine eigene Website mit eigener Datenschutzseite. Wer die App für einen Menschen selbst einrichtet, betreibt einen eigenen Ort: Die Fotos und Worte liegen in den eigenen Konten der Familie, und wir sehen sie nicht.</p>
+  </section>
+
+  <section>
+    <h2 data-t="s9.t">Ihre Rechte</h2>
+    <p data-t="s9.a">Sie haben das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung der Verarbeitung (Art. 18), Datenübertragbarkeit (Art. 20) und Widerspruch (Art. 21). Eine Einwilligung können Sie jederzeit für die Zukunft widerrufen (Art. 7 Abs. 3). Schreiben Sie uns dazu an die E-Mail-Adresse im Impressum.</p>
+    <p data-t="s9.b">Sie können sich außerdem bei einer Datenschutz-Aufsichtsbehörde beschweren (Art. 77 DSGVO), zum Beispiel bei der Berliner Beauftragten für Datenschutz und Informationsfreiheit.</p>
+  </section>
+
+  <section>
+    <h2 data-t="s10.t">Stand</h2>
+    <p data-t="s10.p">Diese Datenschutzerklärung gilt ab Dezember 2026. Wenn sich die Website ändert, passen wir sie an.</p>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span data-t="foot.a">Quelloffen unter MIT-Lizenz.</span>
+    <span class="links">
+      <a href="ready" data-t="foot.ready">Fertig für euch</a>
+      <a href="https://www.redigma.com/impressum/" target="_blank" rel="noopener" data-t="foot.impressum">Impressum</a>
+      <a href="datenschutz" data-t="foot.privacy" aria-current="page">Datenschutz</a>
+      <a href="#" data-repo>GitHub</a>
+    </span>
+  </div>
+  <div class="wrap love-row">
+    <p class="love" data-t="foot.love" data-html>Mit Liebe gestaltet und entwickelt <span role="img" aria-label="♥">❤️</span> von <a href="https://redigma.com" target="_blank" rel="noopener noreferrer" dir="ltr" class="brand">Redigma</a></p>
+  </div>
+</footer>
+
+<script>
+window.PAGE_T = {
+  en: {
+    "title": "Privacy · Memories",
+    "h1": "Privacy policy",
+    "note": "The German version is the binding one.",
+    "s1.t": "Controller",
+    "s1.p": 'The controller of this website under the GDPR is the provider named in the <a href="https://www.redigma.com/impressum/" target="_blank" rel="noopener">legal notice (Impressum)</a>. The address and the email address for privacy questions are there too.',
+    "s2.t": "What data we process",
+    "s2.a": "When you open the website: our host processes the data needed for that, such as the IP address, the time, the address opened and the browser (server logs).",
+    "s2.b": "Waitlist: when you sign up, your email address, the page's language and what you chose you are interested in. When you confirm, the time and the IP address sent with it are kept as proof of your consent.",
+    "s2.c": "Your choice of language: it is kept only in your browser and not sent to us.",
+    "s2.p": "We use no analytics, tracking or advertising tools. The fonts are loaded from this website itself, not from Google.",
+    "s3.t": "Purposes and legal bases",
+    "s3.a": "Providing the website and keeping it secure: Art. 6(1)(f) GDPR (legitimate interest in a secure, working website).",
+    "s3.b": "Waitlist: Art. 6(1)(a) GDPR (consent, confirmed by email). We write to you only about the offer you signed up for. You can withdraw your consent at any time for the future, through the unsubscribe link in every email or by writing to us.",
+    "s4.t": "Recipients and processors",
+    "s4.p": "We sell no data. We use these service providers, each only for its task:",
+    "s4.a": "Vercel Inc., USA: hosting the website.",
+    "s4.b": "Sendinblue GmbH (Brevo), Berlin: the waitlist and sending its emails.",
+    "s5.t": "Transfers outside the EU",
+    "s5.p": "Vercel is based in the USA. Transfers rely on the EU-US Data Privacy Framework where the provider is certified under it, or on the European Commission's standard contractual clauses.",
+    "s6.t": "Cookies and storage in the browser",
+    "s6.p": "This website sets no cookies. Only the chosen language is kept in your browser's storage (localStorage), so the pages appear in your language. This is needed for a function you asked for (§ 25(2) no. 2 TDDDG).",
+    "s7.t": "How long we keep data",
+    "s7.a": "Waitlist: until you unsubscribe or ask us to delete it.",
+    "s7.b": "Server logs: according to the host's periods.",
+    "s8.t": "The live demo and your own places",
+    "s8.p": "The live demo is a website of its own, with its own privacy page. Anyone who sets the app up for someone runs a place of their own: the photos and words are in the family's own accounts, and we do not see them.",
+    "s9.t": "Your rights",
+    "s9.a": "You have the right of access (Art. 15 GDPR), rectification (Art. 16), erasure (Art. 17), restriction of processing (Art. 18), data portability (Art. 20) and objection (Art. 21). You can withdraw a consent at any time for the future (Art. 7(3)). Write to us at the email address in the legal notice.",
+    "s9.b": "You can also complain to a data protection authority (Art. 77 GDPR), for example the Berlin Commissioner for Data Protection and Freedom of Information.",
+    "s10.t": "Date",
+    "s10.p": "This privacy policy applies from December 2026. When the website changes, we update it.",
+  },
+  he: {
+    "title": "פרטיות · זיכרונות",
+    "h1": "מדיניות פרטיות",
+    "note": "הנוסח הגרמני הוא המחייב.",
+    "s1.t": "האחראי על המידע",
+    "s1.p": 'האחראי על האתר הזה לפי ה־GDPR הוא ספק השירות ששמו מופיע ב<a href="https://www.redigma.com/impressum/" target="_blank" rel="noopener">פרטי ספק השירות (Impressum)</a>. שם מופיעים גם הכתובת וכתובת המייל לשאלות על פרטיות.',
+    "s2.t": "איזה מידע אנחנו מעבדים",
+    "s2.a": "כשפותחים את האתר: ספק האחסון מעבד את המידע שנדרש לכך, כמו כתובת ה־IP, השעה, הכתובת שנפתחה והדפדפן (יומני שרת).",
+    "s2.b": "רשימת ההמתנה: כשנרשמים, כתובת המייל, שפת העמוד ומה שבחרתם שמעניין אתכם. כשמאשרים את ההרשמה, נשמרים השעה וכתובת ה־IP שנשלחה איתה, כהוכחה להסכמה.",
+    "s2.c": "השפה שבחרתם: נשמרת רק בדפדפן שלכם ולא נשלחת אלינו.",
+    "s2.p": "אנחנו לא משתמשים בכלי ניתוח, מעקב או פרסום. הגופנים נטענים מהאתר הזה עצמו, לא מגוגל.",
+    "s3.t": "מטרות ובסיס חוקי",
+    "s3.a": "הפעלת האתר ושמירה על אבטחתו: סעיף \u20666(1)(f)\u2069 ל־GDPR (אינטרס לגיטימי באתר בטוח ועובד).",
+    "s3.b": "רשימת ההמתנה: סעיף \u20666(1)(a)\u2069 ל־GDPR (הסכמה, עם אישור במייל). נכתוב לכם רק על ההצעה שנרשמתם אליה. אפשר לבטל את ההסכמה בכל עת, דרך קישור ההסרה בכל מייל או במייל אלינו.",
+    "s4.t": "למי המידע מועבר",
+    "s4.p": "אנחנו לא מוכרים מידע. אנחנו עובדים עם נותני השירות האלה, כל אחד רק לתפקיד שלו:",
+    "s4.a": "\u2066Vercel Inc.\u2069, ארה״ב: אחסון האתר.",
+    "s4.b": "\u2066Sendinblue GmbH (Brevo)\u2069, ברלין: רשימת ההמתנה ושליחת המיילים שלה.",
+    "s5.t": "העברה מחוץ לאיחוד האירופי",
+    "s5.p": "Vercel נמצאת בארה״ב. ההעברה נעשית על בסיס מסגרת פרטיות המידע בין האיחוד האירופי לארה״ב (\u2066EU-US Data Privacy Framework\u2069), אם הספק מוסמך לפיה, או על בסיס הסעיפים החוזיים התקניים של הנציבות האירופית.",
+    "s6.t": "עוגיות ואחסון בדפדפן",
+    "s6.p": "האתר לא שומר עוגיות (Cookies). רק השפה שבחרתם נשמרת באחסון של הדפדפן (localStorage), כדי שהעמודים יופיעו בשפה שלכם. זה נחוץ לפעולה שביקשתם (סעיף \u206625(2)\u2069 מס׳ 2 לחוק TDDDG).",
+    "s7.t": "כמה זמן המידע נשמר",
+    "s7.a": "רשימת ההמתנה: עד שתסירו את עצמכם או תבקשו שנמחק.",
+    "s7.b": "יומני שרת: לפי התקופות של ספק האחסון.",
+    "s8.t": "הדמו החי ומקומות משלכם",
+    "s8.p": "הדמו החי הוא אתר נפרד, עם דף פרטיות משלו. מי שמקים את האפליקציה בעצמו בשביל אדם יקר מפעיל מקום משלו: התמונות והמילים נמצאות בחשבונות של המשפחה עצמה, ואנחנו לא רואים אותן.",
+    "s9.t": "הזכויות שלכם",
+    "s9.a": "יש לכם זכות לעיון (סעיף 15 ל־GDPR), לתיקון (16), למחיקה (17), להגבלת העיבוד (18), לניוד המידע (20) ולהתנגדות (21). אפשר לבטל הסכמה בכל עת מכאן והלאה (סעיף \u20667(3)\u2069). כתבו לנו לכתובת המייל שבפרטי ספק השירות.",
+    "s9.b": "אפשר גם להגיש תלונה לרשות להגנת המידע (סעיף 77 ל־GDPR), למשל לממונה על הגנת המידע וחופש המידע של ברלין.",
+    "s10.t": "תאריך",
+    "s10.p": "המדיניות הזו בתוקף מדצמבר 2026. כשהאתר משתנה, נעדכן אותה.",
+  },
+};
+</script>
+<script src="pages.js"></script>
+</body>
+</html>

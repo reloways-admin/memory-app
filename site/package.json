@@ -1,0 +1,6 @@
+{
+  "name": "memory-app-site",
+  "private": true,
+  "description": "The product's home page (static) and the waitlist function in api/.",
+  "type": "module"
+}
