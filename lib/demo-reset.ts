@@ -23,7 +23,8 @@ export async function demoReady(db: Db, options: { files?: boolean } = {}): Prom
   if (!isDemo()) return;
   const [state] = await db.select().from(demoState).where(eq(demoState.id, 1)).limit(1);
   const key = demoFilesKey();
-  if (options.files !== false && state?.filesKey !== key) {
+  const fresh = options.files !== false && state?.filesKey !== key;
+  if (fresh) {
     await storeDemoFiles();
     await db
       .insert(demoState)
@@ -31,7 +32,8 @@ export async function demoReady(db: Db, options: { files?: boolean } = {}): Prom
       .onConflictDoUpdate({ target: demoState.id, set: { filesKey: key } });
   }
   const place = await db.select({ id: settings.id }).from(settings).limit(1);
-  if (place.length === 0) {
+  // An empty place, or a new version of the demo (new photos or words): it starts over at once.
+  if (place.length === 0 || fresh) {
     await claimReset(db, true);
     await resetDemo(db);
     return;

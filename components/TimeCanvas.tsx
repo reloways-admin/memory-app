@@ -265,6 +265,7 @@ export function TimeCanvas({
   demo,
   simulate,
   faces = null,
+  menu = true,
 }: {
   lang: Lang;
   /** The remembered person's name, in the reader's language. */
@@ -282,6 +283,11 @@ export function TimeCanvas({
   /** The demo place: offers the simulation of many photos. */
   demo: boolean;
   simulate: boolean;
+  /**
+   * Whether a phone shows the site's menu at the bottom (components/Shell.tsx): the distances and the
+   * ruler stand above it. The selection has no menu (lib/calm.ts), so they go down to the screen's edge.
+   */
+  menu?: boolean;
 }) {
   const t = MESSAGES[lang];
   const rtl = lang === "he";
@@ -850,7 +856,7 @@ export function TimeCanvas({
       <div
         ref={railRef}
         aria-hidden={!showTools}
-        className={`pointer-events-none fixed bottom-[124px] end-0 top-[84px] z-20 w-11 select-none transition-opacity duration-300 min-[1120px]:bottom-10 md:w-16 ${
+        className={`pointer-events-none fixed end-0 top-[84px] z-20 w-11 select-none transition-opacity duration-300 min-[1120px]:bottom-10 md:w-16 ${menu ? "bottom-[124px]" : "bottom-[72px]"} ${
           showTools ? "opacity-100" : "opacity-0"
         }`}
       >
@@ -915,7 +921,7 @@ export function TimeCanvas({
 
       {/* The distances. */}
       <div
-        className={`hide-on-scroll safe-bottom fixed bottom-[92px] left-1/2 z-30 -translate-x-1/2 transition-[opacity,transform] duration-300 min-[1120px]:bottom-6 ${
+        className={`hide-on-scroll safe-bottom fixed left-1/2 z-30 -translate-x-1/2 transition-[opacity,transform] duration-300 min-[1120px]:bottom-6 ${menu ? "bottom-[92px]" : "bottom-3"} ${
           showTools ? "opacity-100" : "pointer-events-none translate-y-3 opacity-0"
         }`}
         aria-hidden={!showTools}

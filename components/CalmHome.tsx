@@ -155,6 +155,7 @@ export async function CalmHome({
         demo={isDemo()}
         simulate={false}
         faces={faces}
+        menu={false}
       />
 
       <div className="px-4 md:px-0">

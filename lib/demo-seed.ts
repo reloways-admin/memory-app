@@ -96,10 +96,15 @@ export function demoFiles(): { target: string; source: string; type: string }[] 
   return out;
 }
 
-/** A fingerprint of the demo's files: when it changes (new photos in a new version), they are stored again. */
+/**
+ * A fingerprint of the demo as this version ships it, its files and its content: when it changes (a
+ * new version with new photos or words), the files are stored again and the place starts over with it.
+ */
 export function demoFilesKey(): string {
   return createHash("sha1")
     .update(demoFiles().map((file) => `${file.target}<${path.basename(file.source)}`).join("\n"))
+    .update(JSON.stringify(DEMO))
+    .update(JSON.stringify(FACES))
     .digest("hex");
 }
 

@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.20",
+      "date": "2026-12-04",
+      "notes": {
+        "he": [
+          "בטלפון, בתצוגת המבחר, סרגל הזום של ציר הזמן יושב עכשיו בתחתית המסך, בלי רווח ריק מתחתיו."
+        ],
+        "de": [
+          "Auf dem Handy sitzt die Zoom-Leiste der Zeitleiste in der Auswahl jetzt unten am Rand, ohne leeren Platz darunter."
+        ],
+        "en": [
+          "On a phone, in the selection, the timeline's zoom bar now sits at the bottom of the screen, with no empty space below it."
+        ]
+      }
+    },
+    {
       "version": "0.6.19",
       "date": "2026-12-04",
       "notes": {
