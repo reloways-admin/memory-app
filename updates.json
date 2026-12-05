@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.25",
+      "date": "2026-12-06",
+      "notes": {
+        "he": [
+          "אפשר לשמור עכשיו עד 500 תמונות בבת אחת. התמונות נשמרות בקבוצות, ואם משהו נכשל באמצע, מה שכבר נשמר נשאר שמור, והשאר מחכות בדף לניסיון נוסף."
+        ],
+        "de": [
+          "Jetzt lassen sich bis zu 500 Fotos auf einmal speichern. Sie werden in Gruppen gespeichert: Geht unterwegs etwas schief, bleibt das Gespeicherte gespeichert, und die übrigen warten auf der Seite auf einen neuen Versuch."
+        ],
+        "en": [
+          "Up to 500 photos can now be saved at once. They are saved in groups: if something fails on the way, what was saved stays saved, and the rest wait on the page for another try."
+        ]
+      }
+    },
+    {
       "version": "0.6.24",
       "date": "2026-12-05",
       "notes": {

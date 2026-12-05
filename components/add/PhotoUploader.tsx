@@ -7,6 +7,7 @@ import { aiSuggestPhotos, createPhotoMemories, prepareUploads, uploadMode } from
 import { ShareWhere } from "@/components/ShareWhere";
 import { formatDate, parseDate, type Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
+import { eachAtMost, groupsOf } from "@/lib/in-groups";
 import { DateField, type DateState } from "../DateField";
 import { AskIcon, CameraIcon } from "../Icons";
 import { PeoplePicker, type Option } from "../PeoplePicker";
@@ -31,6 +32,13 @@ type Item = {
 };
 
 const NONE: DateState = { precision: "none", value: "", approx: false };
+
+/** How many photos one page holds: each waits in the browser, ready to go, until it is saved. */
+const PHOTOS_AT_ONCE = 500;
+/** Photos go up and become memories this many at a time (the server takes at most 50 a call). */
+const SAVE_GROUP = 20;
+/** How many photos go up side by side. */
+const SIDE_BY_SIDE = 3;
 
 let counter = 0;
 
@@ -74,8 +82,11 @@ export function PhotoUploader({
   }
 
   async function addFiles(files: FileList | File[]) {
-    const images = Array.from(files).filter((file) => file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name));
-    const fresh: Item[] = images.slice(0, 50).map((file) => {
+    const chosen = Array.from(files).filter((file) => file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name));
+    const room = Math.max(0, PHOTOS_AT_ONCE - items.length);
+    const images = chosen.slice(0, room);
+    setError(chosen.length > room ? t.add.tooMany(PHOTOS_AT_ONCE) : null);
+    const fresh: Item[] = images.map((file) => {
       const preview = URL.createObjectURL(file);
       previews.current.push(preview);
       return {
@@ -99,8 +110,12 @@ export function PhotoUploader({
       try {
         const photo = await preparePhoto(images[i]);
         const camera = photo.takenAt ? parseDate(photo.takenAt.slice(0, 10)) : null;
+        // From now on the small copy is shown: hundreds of full-size originals would fill a phone's memory.
+        const small = URL.createObjectURL(photo.thumb);
+        previews.current.push(small);
         update(fresh[i].key, {
           status: "ready",
+          preview: small,
           photo,
           fromCamera: !!camera && camera.precision === "day",
           date: camera && camera.precision === "day" ? { precision: "day", value: photo.takenAt!.slice(0, 10), approx: false } : NONE,
@@ -149,62 +164,69 @@ export function PhotoUploader({
 
   async function save() {
     if (ready.length === 0) return;
+    const all = ready;
     setError(null);
-    setSaving({ done: 0, all: ready.length });
+    setSaving({ done: 0, all: all.length });
+    let saved = 0;
+    let sent = 0;
+    const dates: (string | null)[] = [];
     try {
-      const [mode, slots] = await Promise.all([uploadMode(), prepareUploads(ready.length)]);
-      const done: Parameters<typeof createPhotoMemories>[0] extends never ? never : unknown[] = [];
-      let count = 0;
-      for (let i = 0; i < ready.length; i++) {
-        const item = ready[i];
-        const slot = slots[i];
-        const photo = item.photo!;
-        await uploadFile(slot.full, photo.full, mode);
-        await uploadFile(slot.thumb, photo.thumb, mode);
-        const phash = await fingerprint(photo.thumb);
-        const own = item.date.precision !== "none" && item.date.value ? item.date : null;
-        const fallback = sharedDate.precision !== "none" && sharedDate.value ? sharedDate : null;
-        const date = own ?? fallback;
-        done.push({
-          id: slot.id,
-          fullPath: slot.full,
-          thumbPath: slot.thumb,
-          width: photo.width,
-          height: photo.height,
-          bytes: photo.full.size + photo.thumb.size,
-          takenAt: item.fromCamera ? photo.takenAt : null,
-          lat: photo.lat,
-          lng: photo.lng,
-          text: item.text.trim(),
-          tags: item.tags,
-          aiNote: item.aiNote,
-          phash,
-          date: date?.value ?? null,
-          approx: date?.approx ?? false,
+      const mode = await uploadMode();
+      // A group at a time: its photos go up, become memories and leave the list. When something
+      // fails, what was saved stays saved, and the rest wait here for another try.
+      for (const group of groupsOf(all, SAVE_GROUP)) {
+        const slots = await prepareUploads(group.length);
+        if (slots.length < group.length) throw new Error("slots");
+        const entries = await eachAtMost(group, SIDE_BY_SIDE, async (item, i) => {
+          const slot = slots[i];
+          const photo = item.photo!;
+          await uploadFile(slot.full, photo.full, mode);
+          await uploadFile(slot.thumb, photo.thumb, mode);
+          const phash = await fingerprint(photo.thumb);
+          const own = item.date.precision !== "none" && item.date.value ? item.date : null;
+          const fallback = sharedDate.precision !== "none" && sharedDate.value ? sharedDate : null;
+          const date = own ?? fallback;
+          sent++;
+          setSaving({ done: sent, all: all.length });
+          return {
+            id: slot.id,
+            fullPath: slot.full,
+            thumbPath: slot.thumb,
+            width: photo.width,
+            height: photo.height,
+            bytes: photo.full.size + photo.thumb.size,
+            takenAt: item.fromCamera ? photo.takenAt : null,
+            lat: photo.lat,
+            lng: photo.lng,
+            text: item.text.trim(),
+            tags: item.tags,
+            aiNote: item.aiNote,
+            phash,
+            date: date?.value ?? null,
+            approx: date?.approx ?? false,
+          };
         });
-        count++;
-        setSaving({ done: count, all: ready.length });
-      }
-      // Saved in groups, so one bad photo doesn't hold up the rest for long.
-      for (let start = 0; start < done.length; start += 20) {
-        const result = await createPhotoMemories({ items: done.slice(start, start + 20), personIds, placeId: where.placeId, placeName: where.placeName, spot: where.spot, where: share ? shareTo : undefined });
+        const result = await createPhotoMemories({ items: entries, personIds, placeId: where.placeId, placeName: where.placeName, spot: where.spot, where: share ? shareTo : undefined });
         if (!result.ok) throw new Error("save");
+        saved += group.length;
+        dates.push(...entries.map((entry) => entry.date));
+        const keys = new Set(group.map((item) => item.key));
+        setItems((list) => list.filter((item) => !keys.has(item.key)));
       }
       // Off to where they now live: their month, if they share one.
-      const first = done[0] as { date: string | null };
-      const months = new Set(
-        (done as { date: string | null }[]).map((entry) => (entry.date && entry.date.length >= 7 ? entry.date.slice(0, 7) : "")),
-      );
+      const first = dates[0];
+      const months = new Set(dates.map((date) => (date && date.length >= 7 ? date.slice(0, 7) : "")));
       setItems([]);
-      if (months.size === 1 && first.date && first.date.length >= 7) {
-        router.push(`/year/${Number(first.date.slice(0, 4))}/${Number(first.date.slice(5, 7))}`);
+      if (months.size === 1 && first && first.length >= 7) {
+        router.push(`/year/${Number(first.slice(0, 4))}/${Number(first.slice(5, 7))}`);
       } else {
         router.push("/");
       }
       router.refresh();
     } catch {
-      setError(t.common.error);
+      setError(saved > 0 ? t.add.partSaved(saved) : t.common.error);
       setSaving(null);
+      if (saved > 0) router.refresh();
     }
   }
 
@@ -303,7 +325,7 @@ export function PhotoUploader({
                 <li key={item.key} className="flex gap-4">
                   <div className="print h-fit w-32 shrink-0 sm:w-40">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={item.preview} alt="" className={`w-full object-cover ${item.status === "reading" ? "opacity-50" : ""}`} />
+                    <img src={item.preview} alt="" loading="lazy" decoding="async" className={`w-full object-cover ${item.status === "reading" ? "opacity-50" : ""}`} />
                   </div>
                   <div className="min-w-0 flex-1 space-y-2.5">
                     {item.status === "error" ? (
