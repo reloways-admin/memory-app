@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { openLocalDb, type Db } from "@/lib/db/client";
 import { comments, linkInbox, members, memories, momentInbox, notes, people } from "@/lib/db/schema";
-import { cachedTranslations, personRefs, readableRefs, sourceTexts, threadRefs, translateMissing, type TextRef, type Translator } from "@/lib/translate";
+import { cachedTranslations, memoryRefs, personRefs, readableRefs, sourceTexts, tagsFrom, tagsText, threadRefs, translateMissing, type TextRef, type Translator } from "@/lib/translate";
 import { googleMapsUrl } from "@/lib/maps";
 import type { Lang } from "@/lib/dates";
 
@@ -182,5 +182,59 @@ describe("a published chat moment", () => {
     const done = await translateMissing(db, refs, "he", fake.translate);
     expect(done.get("memory.message:chat0001-0")).toBe("[he] Bist du schon da?");
     expect(done.get("memory.message:chat0001-2")).toBe("[he] Gleich!");
+  });
+});
+
+describe("a memory's keywords", () => {
+  beforeAll(async () => {
+    await db.insert(memories).values({
+      id: "tags0001",
+      kind: "photo",
+      title: "בגינה של סבתא",
+      text: "",
+      tags: ["גינה", " קיץ ", "", "ארוחה"],
+      precision: "none",
+      approx: false,
+      authorId: "owner1",
+    });
+  });
+
+  it("are translated as one list with the memory's other words", async () => {
+    expect(memoryRefs("tags0001").map((ref) => ref.kind)).toContain("memory.tags");
+    const sources = await sourceTexts(db, [{ kind: "memory.tags", id: "tags0001" }]);
+    expect(sources.get("memory.tags:tags0001")).toBe("גינה, קיץ, ארוחה");
+    const fake = fakeTranslator();
+    const done = await translateMissing(db, memoryRefs("tags0001"), "de", fake.translate);
+    expect(fake.calls).toHaveLength(1);
+    expect(fake.calls[0].keys.sort()).toEqual(["memory.tags:tags0001", "memory.title:tags0001"]);
+    expect(done.get("memory.tags:tags0001")).toBe("[de] גינה, קיץ, ארוחה");
+  });
+
+  it("already in the reader's language, need no call", async () => {
+    const fake = fakeTranslator();
+    const done = await translateMissing(db, [{ kind: "memory.tags", id: "tags0001" }], "he", fake.translate);
+    expect(fake.calls).toHaveLength(0);
+    expect(done.get("memory.tags:tags0001")).toBe("גינה, קיץ, ארוחה");
+  });
+
+  it("are translated again when they change", async () => {
+    await db.update(memories).set({ tags: ["גינה", "ים"] }).where(eq(memories.id, "tags0001"));
+    const fake = fakeTranslator();
+    await translateMissing(db, [{ kind: "memory.tags", id: "tags0001" }], "de", fake.translate);
+    expect(fake.calls[0].keys).toEqual(["memory.tags:tags0001"]);
+  });
+
+  it("are split again to show, each once", () => {
+    expect(tagsText([" Garten ", "", "Sommer"])).toBe("Garten, Sommer");
+    expect(tagsFrom("Garten, Sommer, Essen, Kuchen")).toEqual(["Garten", "Sommer", "Essen", "Kuchen"]);
+    expect(tagsFrom("garden,  summer., Summer、dinner\ncake")).toEqual(["garden", "summer", "dinner", "cake"]);
+    expect(tagsFrom(" , ")).toEqual([]);
+    expect(tagsFrom("a, b, c, d, e, f, g, h, i, j")).toHaveLength(8);
+  });
+
+  it("a viewer who may not see the memory may not have them translated", async () => {
+    await db.update(memories).set({ calm: "personal" }).where(eq(memories.id, "tags0001"));
+    const reach = { id: "member2", admin: false, closed: true };
+    expect(await readableRefs(db, [{ kind: "memory.tags", id: "tags0001" }], "member2", reach)).toEqual([]);
   });
 });

@@ -711,6 +711,7 @@ export const translations = pgTable(
         "memory.text",
         "memory.transcript",
         "memory.message",
+        "memory.tags",
         "comment",
         "note",
         "person.relation",

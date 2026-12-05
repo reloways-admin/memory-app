@@ -18,7 +18,8 @@ export { guessLang };
  */
 /** memory.transcript: what is said in a recording, written down (shown with its original a tap away). */
 /** memory.message: one message of a chat moment, "<memory id>-<its place in the thread>". */
-export type TextKind = "memory.title" | "memory.text" | "memory.transcript" | "memory.message" | "comment" | "note" | "person.relation" | "person.about" | "place.about" | WaitingKind;
+/** memory.tags: a memory's keywords, as one list ("garden, summer, dinner"; tagsText, tagsFrom). */
+export type TextKind = "memory.title" | "memory.text" | "memory.transcript" | "memory.message" | "memory.tags" | "comment" | "note" | "person.relation" | "person.about" | "place.about" | WaitingKind;
 export type TextRef = { kind: TextKind; id: string };
 
 /**
@@ -39,7 +40,7 @@ export const WAITING_KINDS = [
   "voice.transcript",
 ] as const;
 export type WaitingKind = (typeof WAITING_KINDS)[number];
-export const TEXT_KINDS = ["memory.title", "memory.text", "memory.transcript", "memory.message", "comment", "note", "person.relation", "person.about", "place.about", ...WAITING_KINDS] as const;
+export const TEXT_KINDS = ["memory.title", "memory.text", "memory.transcript", "memory.message", "memory.tags", "comment", "note", "person.relation", "person.about", "place.about", ...WAITING_KINDS] as const;
 
 export function isWaitingKind(kind: TextKind): kind is WaitingKind {
   return (WAITING_KINDS as readonly string[]).includes(kind);
@@ -139,7 +140,10 @@ export async function sourceTexts(db: Db, refs: TextRef[]): Promise<Map<string, 
   ]);
   const [m, c, n, pe, pl] = await Promise.all([
     memoryIds.length
-      ? db.select({ id: memories.id, title: memories.title, text: memories.text, transcript: memories.transcript, thread: memories.thread }).from(memories).where(inArray(memories.id, memoryIds))
+      ? db
+          .select({ id: memories.id, title: memories.title, text: memories.text, transcript: memories.transcript, thread: memories.thread, tags: memories.tags })
+          .from(memories)
+          .where(inArray(memories.id, memoryIds))
       : Promise.resolve([]),
     commentIds.length
       ? db.select({ id: comments.id, text: comments.text }).from(comments).where(inArray(comments.id, commentIds))
@@ -155,6 +159,8 @@ export async function sourceTexts(db: Db, refs: TextRef[]): Promise<Map<string, 
     if (row.title?.trim() && wanted.has(`memory.title:${row.id}`)) out.set(`memory.title:${row.id}`, row.title);
     if (row.text.trim() && wanted.has(`memory.text:${row.id}`)) out.set(`memory.text:${row.id}`, row.text);
     if (row.transcript?.trim() && wanted.has(`memory.transcript:${row.id}`)) out.set(`memory.transcript:${row.id}`, row.transcript);
+    const tags = tagsText(row.tags ?? []);
+    if (tags && wanted.has(`memory.tags:${row.id}`)) out.set(`memory.tags:${row.id}`, tags);
     (row.thread ?? []).forEach((message, index) => {
       const key = `memory.message:${row.id}-${index}`;
       if (message.text?.trim() && wanted.has(key)) out.set(key, message.text);
@@ -300,13 +306,38 @@ export async function translateMissing(db: Db, refs: TextRef[], lang: Lang, tran
   return done;
 }
 
-/** The refs of a memory's words (title, text, and what is said in it, written down). */
+/** The refs of a memory's words (title, text, what is said in it, written down, and its keywords). */
 export function memoryRefs(id: string): TextRef[] {
   return [
     { kind: "memory.title", id },
     { kind: "memory.text", id },
     { kind: "memory.transcript", id },
+    { kind: "memory.tags", id },
   ];
+}
+
+/**
+ * A memory's keywords are written in the language of whoever brought it (the AI's suggestions, or
+ * typed by hand). They are translated as one list, joined by commas, and split again to show.
+ */
+export function tagsText(tags: string[]): string {
+  return tags
+    .map((tag) => tag.trim())
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** The keywords of a translated list (tagsText), each once, at most eight. */
+export function tagsFrom(text: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of text.split(/[,،、，\n]/)) {
+    const tag = part.trim().replace(/[.;]+$/, "").trim();
+    if (!tag || seen.has(tag.toLowerCase())) continue;
+    seen.add(tag.toLowerCase());
+    out.push(tag);
+  }
+  return out.slice(0, 8);
 }
 
 /** The refs of what is written about a person (relation, about) or a place (about). */

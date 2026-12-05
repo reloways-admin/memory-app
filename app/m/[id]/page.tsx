@@ -30,7 +30,7 @@ import { faceUrl } from "@/lib/face";
 import { googleMapsUrl } from "@/lib/maps";
 import { spotLabel } from "@/lib/geo-shape";
 import { keptTranslations } from "@/lib/translate-run";
-import { threadRefs } from "@/lib/translate";
+import { tagsFrom, threadRefs } from "@/lib/translate";
 import type { TextRef } from "@/lib/translate";
 import { UpClose, type UpClosePeer } from "@/components/UpClose";
 import { ChatMoment, Expandable, ShareButton, UpCloseVideo, WhenWasThis } from "@/components/UpCloseParts";
@@ -103,11 +103,15 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
     ...(card.title?.trim() ? [{ kind: "memory.title" as const, id: card.id }] : []),
     ...(card.text.trim() ? [{ kind: "memory.text" as const, id: card.id }] : []),
     ...(card.transcript?.trim() ? [{ kind: "memory.transcript" as const, id: card.id }] : []),
+    ...(card.tags.some((tag) => tag.trim()) ? [{ kind: "memory.tags" as const, id: card.id }] : []),
     ...notes.filter((note) => note.text.trim()).map((note) => ({ kind: "comment" as const, id: note.id })),
     // A chat moment's messages (made into all three languages when it was published).
     ...(card.kind === "chat" ? threadRefs(card.id, card.thread) : []),
   ];
   const kept = await keptTranslations(db, textRefs, lang, viewer.id);
+  // The keywords in the reader's language once a translation is kept; until then as written.
+  const keptTags = kept[`memory.tags:${card.id}`];
+  const tags = keptTags ? tagsFrom(keptTags) : card.tags;
   const date = formatDate(card, lang);
   const video = card.kind === "video" ? parseVideoUrl(card.videoUrl) : null;
   const full = mediaUrl(card.fullPath);
@@ -406,10 +410,10 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
             </dd>
           </div>
         )}
-        {card.tags.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 text-xs text-soft">
-            {card.tags.map((tag) => (
-              <span key={tag} className="rounded-full bg-line/60 px-2 py-0.5">
+        {tags.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 text-xs text-soft" lang={keptTags ? lang : undefined}>
+            {tags.map((tag) => (
+              <span key={tag} dir="auto" className="rounded-full bg-line/60 px-2 py-0.5">
                 {tag}
               </span>
             ))}
