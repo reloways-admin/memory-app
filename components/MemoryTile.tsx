@@ -6,6 +6,7 @@ import { parseVideoUrl } from "@/lib/video";
 import { CommentIcon, PlayIcon, QuoteIcon } from "./Icons";
 import { Waveform } from "./AudioPlayer";
 import { formatDuration } from "@/lib/audio";
+import { StampMark } from "./StampMark";
 
 /** One memory in a grid: a photo with its few words, a video's still, a story's first lines, or a recording. */
 export function MemoryTile({
@@ -17,8 +18,8 @@ export function MemoryTile({
   card: MemoryCard;
   lang: Lang;
   showDate?: boolean;
-  /** A photo's stamp, small on its corner (the person's page, lib/face-fix.ts: photoStamps): "✓" or "?", and what it means. */
-  mark?: { sign: string; meaning: string; look: boolean };
+  /** A photo's stamp, small on its corner (the person's page, lib/face-fix.ts: photoStamps), and what it means. */
+  mark?: { kind: "confirmed" | "site" | "look"; meaning: string };
 }) {
   const date = showDate ? formatDate(card, lang) : null;
   const meta = <MemoryMeta card={card} date={date} />;
@@ -97,15 +98,7 @@ export function MemoryTile({
             <PlayIcon size={20} />
           </span>
         )}
-        {mark && (
-          <span
-            title={mark.meaning}
-            aria-label={mark.meaning}
-            className={`absolute start-2 top-2 grid h-6 min-w-6 place-items-center rounded-full px-1.5 text-xs font-semibold shadow-sm ${mark.look ? "bg-glow text-ink" : "bg-paper/85 text-ink/70"}`}
-          >
-            {mark.sign}
-          </span>
-        )}
+        {mark && <StampMark kind={mark.kind} meaning={mark.meaning} className="absolute start-2 top-2 shadow-sm" />}
       </div>
       {(card.title || card.text) && (
         <p dir="auto" className="words mt-2.5 line-clamp-3 text-[14.5px] leading-snug text-ink/90">

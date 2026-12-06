@@ -6,13 +6,14 @@ import { useState } from "react";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { AutoCheck } from "./AutoCheck";
+import { StampMark } from "../StampMark";
 
 /**
  * On someone's page, for admins, one card for their photos and faces: where their photos stand
  * (lib/face-fix.ts: photoStamps), and the one or two things to do next: go through what the site
  * found by itself (components/faces/AutoCheck.tsx, right here: tap the wrong ones, the rest are
- * confirmed), and answer the open questions ("Who's in the photo?", only theirs). Showing only the
- * photos that need a look is a quiet link under it.
+ * confirmed), and answer the open questions ("Who's in the photo?", only theirs); and going through
+ * their photos (components/faces/PersonScan.tsx), a mode of its own.
  */
 export function SiteFound({
   lang,
@@ -20,7 +21,7 @@ export function SiteFound({
   name,
   count,
   counts,
-  lookOnly,
+  scanning,
 }: {
   lang: Lang;
   personId: string;
@@ -28,7 +29,8 @@ export function SiteFound({
   /** Faces the site named for them by itself that nobody checked yet. */
   count: number;
   counts: { confirmed: number; site: number; look: number };
-  lookOnly: boolean;
+  /** Going through their photos now (?scan=1). */
+  scanning: boolean;
 }) {
   const f = MESSAGES[lang].faces;
   const router = useRouter();
@@ -38,7 +40,12 @@ export function SiteFound({
   return (
     <section className="mt-5 max-w-2xl rounded-[20px] bg-card p-4 ring-1 ring-line sm:p-5">
       <h2 className="text-base font-semibold">{f.photosTitle(name)}</h2>
-      <p className="mt-1 text-sm text-soft">{f.stampCounts(counts.confirmed, counts.site, counts.look)}</p>
+      {/* The counts, each beside its mark as it shows on the photos below. */}
+      <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-soft">
+        <span className="inline-flex items-center gap-1.5"><StampMark kind="confirmed" />{f.countConfirmed(counts.confirmed)}</span>
+        <span className="inline-flex items-center gap-1.5"><StampMark kind="site" />{f.countSite(counts.site)}</span>
+        <span className="inline-flex items-center gap-1.5"><StampMark kind="look" />{f.countLook(counts.look)}</span>
+      </p>
       {sorted ? (
         <p className="mt-3 text-sm font-medium">{f.allSorted}</p>
       ) : (
@@ -55,10 +62,17 @@ export function SiteFound({
           )}
         </div>
       )}
-      {(counts.look > 0 || lookOnly) && (
-        <Link href={lookOnly ? `/people/${personId}` : `/people/${personId}?look=1`} className="mt-3 inline-block text-sm text-soft underline underline-offset-2 hover:text-ink">
-          {lookOnly ? f.stampShowAll : f.stampLookOnly}
+      {/* Going through the photos is a process of its own: tapping a photo there opens its faces, and back returns there. */}
+      {scanning ? (
+        <Link href={`/people/${personId}`} replace className="mt-3 inline-block text-sm text-soft underline underline-offset-2 hover:text-ink">
+          {f.scanEnd}
         </Link>
+      ) : (
+        counts.look + counts.site > 0 && (
+          <Link href={`/people/${personId}?scan=1`} className="mt-3 inline-block rounded-full bg-card px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
+            {f.scanStart(counts.look + counts.site)}
+          </Link>
+        )
       )}
       {open && (
         <AutoCheck

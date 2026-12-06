@@ -3,17 +3,18 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { removeFromPhoto } from "@/app/actions";
-import { fixFace, keepOnPhoto, putBackOnPhoto } from "@/app/face-actions";
+import { confirmFaces, fixFace, keepOnPhoto, putBackOnPhoto } from "@/app/face-actions";
 import type { Lang } from "@/lib/dates";
 import type { FaceBox } from "@/lib/faces";
 import { MESSAGES } from "@/lib/i18n/messages";
 
-type PhotoFace = { id: string; box: FaceBox; personId: string | null; name: string | null };
+type PhotoFace = { id: string; box: FaceBox; personId: string | null; name: string | null; auto?: boolean };
 
 /**
  * One photo with a frame on every face found and the name of whoever it was named for
  * (app/m/[id]/faces). A tap on a face: "not them" takes the name back, or someone else is chosen
- * for it (app/face-actions.ts: fixFace). The photo's "Who's in it" follows.
+ * for it (app/face-actions.ts: fixFace). The photo's "Who's in it" follows. For an admin, a name the
+ * site gave by itself can be confirmed right here, one face or the whole photo (confirmFaces).
  */
 export function PhotoFaces({
   lang,
@@ -22,6 +23,7 @@ export function PhotoFaces({
   people,
   memoryId,
   extras = [],
+  canConfirm = false,
 }: {
   lang: Lang;
   src: string;
@@ -30,6 +32,8 @@ export function PhotoFaces({
   memoryId: string;
   /** In "Who's in it" without a face here, once every face is named (app/m/[id]/faces), for whoever may edit the photo. */
   extras?: { id: string; name: string }[];
+  /** An admin: the site's own names here can be confirmed. */
+  canConfirm?: boolean;
 }) {
   const f = MESSAGES[lang].faces;
   const router = useRouter();
@@ -43,6 +47,13 @@ export function PhotoFaces({
   const [kept, setKept] = useState(false);
   const nameOf = (id: string) => people.find((one) => one.id === id)?.name ?? extras.find((one) => one.id === id)?.name ?? "…";
   const list = (ids: string[]) => new Intl.ListFormat(lang, { type: "conjunction" }).format(ids.map(nameOf));
+
+  // Names the site gave by itself here, nobody checked yet: confirmed in one tap.
+  const unchecked = canConfirm ? faces.filter((one) => one.auto && one.personId && one.name) : [];
+  const confirm = (faceId: string | null) =>
+    start(async () => {
+      if ((await confirmFaces(memoryId, faceId)).ok) router.refresh();
+    });
 
   const save = (to: string | null) =>
     start(async () => {
@@ -113,6 +124,14 @@ export function PhotoFaces({
           </div>
         </div>
       )}
+      {unchecked.length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[14px] bg-raised px-4 py-3 text-sm">
+          <span className="min-w-0 flex-1">{f.siteNamedHere(new Intl.ListFormat(lang, { type: "conjunction" }).format(unchecked.map((one) => one.name!)))}</span>
+          <button type="button" disabled={pending} onClick={() => confirm(null)} className="btn-primary rounded-full px-4 py-1.5 text-sm font-medium disabled:opacity-50">
+            {f.allRight}
+          </button>
+        </div>
+      )}
       {/* On a computer the choices sit beside the photo; on a phone, under it. */}
       <div className="mt-5 md:grid md:grid-cols-[minmax(0,1fr)_300px] md:items-start md:gap-5">
       <div className="flex justify-center overflow-hidden rounded-[18px] bg-print">
@@ -142,6 +161,19 @@ export function PhotoFaces({
       {face && (
         <div ref={panel} className="mt-4 scroll-mb-28 rounded-[18px] bg-card p-4 ring-1 ring-line md:sticky md:top-24 md:mt-0">
           <p className="font-medium">{face.name ?? f.fixUnknown}</p>
+          {canConfirm && face.auto && face.personId && face.name && (
+            <>
+              <p className="mt-1 text-sm text-soft">{f.siteNamedOne}</p>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => confirm(face.id)}
+                className="btn-primary mt-3 flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium disabled:opacity-50"
+              >
+                <span aria-hidden="true">✓</span> {f.rightIs(face.name)}
+              </button>
+            </>
+          )}
           {face.personId && face.name && (
             <button
               type="button"

@@ -26,7 +26,7 @@ export default async function PhotoFacesPage({ params }: { params: Promise<{ id:
   const src = mediaUrl(card.fullPath);
   if (!src) notFound();
   const [found, everyone, who] = await Promise.all([
-    db.select({ id: faces.id, box: faces.box, personId: faces.personId, score: faces.score }).from(faces).where(eq(faces.memoryId, card.id)).orderBy(asc(faces.id)),
+    db.select({ id: faces.id, box: faces.box, personId: faces.personId, score: faces.score, auto: faces.auto }).from(faces).where(eq(faces.memoryId, card.id)).orderBy(asc(faces.id)),
     db.select({ id: people.id, name: people.name, names: people.names, out: people.faceOptOut }).from(people).orderBy(asc(people.name)),
     db.select({ id: memoryPeople.personId }).from(memoryPeople).where(eq(memoryPeople.memoryId, card.id)),
   ]);
@@ -47,10 +47,11 @@ export default async function PhotoFacesPage({ params }: { params: Promise<{ id:
       <PhotoFaces
         lang={lang}
         src={src}
-        faces={found.map((face) => ({ id: face.id, box: face.box, personId: face.personId, name: face.personId ? (names.get(face.personId) ?? null) : null }))}
+        faces={found.map((face) => ({ id: face.id, box: face.box, personId: face.personId, name: face.personId ? (names.get(face.personId) ?? null) : null, auto: face.auto }))}
         people={choices}
         memoryId={card.id}
         extras={canEdit ? extras : []}
+        canConfirm={isAdmin(viewer)}
       />
     </div>
   );

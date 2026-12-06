@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.32",
+      "date": "2026-12-06",
+      "notes": {
+        "he": [
+          "בדף של אדם יש „לעבור על התמונות”: מצב נפרד מהגלישה. תמונה שצריכה מבט נפתחת ישר בפנים, ו„חזרה” מחזירה לאותו מקום. תמונות שהאתר בדק מסומנות כנכונות: נוגעים באלה שלא בטוחים בהן, ומאשרים את השאר בלחיצה אחת.",
+          "הסימן על התמונות שונה עכשיו: ✓ כהה – אושר, ✓ בהיר – האתר בדק. ב„פנים בתמונה” אפשר לאשר את מה שהאתר סימן לבד: „נכון, זה…” לפרצוף אחד, או „הכול נכון” לכל התמונה."
+        ],
+        "de": [
+          "Auf der Seite einer Person gibt es „Fotos durchgehen“, getrennt vom Stöbern: Ein Foto, das einen Blick braucht, öffnet direkt seine Gesichter, und Zurück führt an dieselbe Stelle. Von der Seite geprüfte Fotos sind als richtig markiert: die unsicheren antippen, den Rest mit einem Tipp bestätigen.",
+          "Die Zeichen sind jetzt verschieden: ✓ dunkel – bestätigt, ✓ hell – von der Seite geprüft. Unter „Gesichter auf dem Foto“ lässt sich bestätigen, was die Seite selbst benannt hat: für ein Gesicht oder das ganze Foto."
+        ],
+        "en": [
+          "A person's page has “Go through the photos”, apart from browsing: a photo that needs a look opens straight on its faces, and Back returns to the same place. Photos the site checked are ticked as right: untap the ones you're unsure of, and confirm the rest in one tap.",
+          "The marks now differ: ✓ dark is confirmed, ✓ light is checked by the site. On a photo's faces you can confirm what the site named by itself: “Right, it's …” for one face, or “All right” for the whole photo."
+        ]
+      }
+    },
+    {
       "version": "0.6.31",
       "date": "2026-12-06",
       "notes": {

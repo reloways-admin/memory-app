@@ -453,6 +453,46 @@ export async function keepOnPhoto(memoryId: unknown, personIds: unknown): Promis
   return { ok: true };
 }
 
+/**
+ * "Right" on a photo's faces page (admins, as checkAuto on "Faces to look at"): the names the site
+ * gave by itself there, one face (`faceId`) or all of them, count as checked; the site compares with
+ * them from then on, and "Who's in the photo" follows the faces (shown on the photo, to be put back).
+ */
+export async function confirmFaces(memoryId: unknown, faceId: unknown = null): Promise<{ ok: boolean }> {
+  await requireAdmin();
+  const parsed = z.object({ memoryId: z.string().regex(ID), faceId: z.string().regex(ID).nullable() }).safeParse({ memoryId, faceId: faceId ?? null });
+  if (!parsed.success) return { ok: false };
+  const db = await getDb();
+  if (!(await facesPhoto(db, parsed.data.memoryId))) return { ok: false };
+  await db
+    .update(faces)
+    .set({ auto: false })
+    .where(and(eq(faces.memoryId, parsed.data.memoryId), eq(faces.auto, true), isNotNull(faces.personId), parsed.data.faceId ? eq(faces.id, parsed.data.faceId) : undefined));
+  await followFaces(db, parsed.data.memoryId, true);
+  revalidatePath(`/m/${parsed.data.memoryId}`);
+  revalidatePath("/people");
+  return { ok: true };
+}
+
+/**
+ * Many photos confirmed in one go (a person's page, going through their photos: components/faces/
+ * PersonScan.tsx; admins): on each, the names the site gave by itself count as checked, and "Who's
+ * in the photo" follows the faces, as with "All right" on one photo (confirmFaces).
+ */
+export async function confirmPhotos(memoryIds: unknown): Promise<{ ok: boolean; confirmed: number }> {
+  await requireAdmin();
+  const parsed = z.array(z.string().regex(ID)).min(1).max(100).safeParse(memoryIds);
+  if (!parsed.success) return { ok: false, confirmed: 0 };
+  const db = await getDb();
+  if (!(await getSettings(db))?.facesOn) return { ok: false, confirmed: 0 };
+  const here = (await db.select({ id: memories.id }).from(memories).where(and(inArray(memories.id, parsed.data), eq(memories.kind, "photo"), SHOWN))).map((row) => row.id);
+  if (!here.length) return { ok: false, confirmed: 0 };
+  await db.update(faces).set({ auto: false }).where(and(inArray(faces.memoryId, here), eq(faces.auto, true), isNotNull(faces.personId)));
+  for (const memoryId of here) await followFaces(db, memoryId, true);
+  revalidatePath("/people");
+  return { ok: true, confirmed: here.length };
+}
+
 /** A photo the faces work on, as for fixFace: faces on for the place, and the photo here and shown. */
 async function facesPhoto(db: Db, memoryId: string): Promise<boolean> {
   if (!(await getSettings(db))?.facesOn) return false;

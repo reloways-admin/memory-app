@@ -19,6 +19,7 @@ import { EntityEditor } from "@/components/EntityEditor";
 import { MergePerson } from "@/components/MergePerson";
 import { PortraitPicker } from "@/components/PortraitPicker";
 import { SiteFound } from "@/components/faces/SiteFound";
+import { PersonScan } from "@/components/faces/PersonScan";
 import { MoreMenu } from "@/components/MoreMenu";
 import { TitleRow } from "@/components/BackButton";
 import { Avatar } from "@/components/Avatar";
@@ -28,8 +29,8 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
   const { id } = await params;
   const asked = await searchParams;
   const translated = asked.tr !== "0";
-  // Only the photos that need a look (the mark "?"), for admins.
-  const lookOnly = asked.look === "1";
+  // Going through their photos (admins): a process of its own, apart from browsing (components/faces/PersonScan.tsx).
+  const scanning = asked.scan === "1";
   const { db, viewer, settings, lang, t } = await pageContext();
   const person = await getPerson(db, id);
   // Their own card: they may say who they are (lib: updatePerson allows only them or an admin).
@@ -59,10 +60,12 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
           (await db.select({ n: count() }).from(faces).innerJoin(memories, eq(memories.id, faces.memoryId)).where(and(eq(faces.personId, person.id), eq(faces.auto, true), SHOWN)))[0]?.n ?? 0,
         )
       : 0;
-  const shown = lookOnly && stamps ? cards.filter((card) => stamps.get(card.id) === "look") : cards;
+  const scan = scanning && stamps;
+  const scanItems = (kind: "look" | "site") =>
+    original.flatMap((card) => (stamps?.get(card.id) === kind && card.thumbPath && mediaUrl(card.thumbPath) ? [{ id: card.id, thumb: mediaUrl(card.thumbPath)!, label: card.title || card.text.slice(0, 80) || name }] : []));
   const markOf = (id: string) => {
     const stamp = stamps?.get(id);
-    return stamp ? { sign: stamp === "look" ? "?" : "✓", meaning: `${t.faces.stamp[stamp]}: ${t.faces.stampHelp[stamp]}`, look: stamp === "look" } : undefined;
+    return stamp ? { kind: stamp, meaning: `${t.faces.stamp[stamp]}: ${t.faces.stampHelp[stamp]}` } : undefined;
   };
 
   return (
@@ -151,7 +154,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
           </MoreMenu>
         </div>
         {/* For admins, one card for their photos and faces: where they stand, and what to do next. */}
-        {stamps && (stamps.size > 0 || unchecked > 0) && <SiteFound lang={lang} personId={person.id} name={name} count={unchecked} counts={counted} lookOnly={lookOnly} />}
+        {stamps && (stamps.size > 0 || unchecked > 0) && <SiteFound lang={lang} personId={person.id} name={name} count={unchecked} counts={counted} scanning={!!scan} />}
       </header>
 
       {together.length > 0 && (
@@ -167,11 +170,13 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
         </section>
       )}
 
-      {cards.length === 0 ? (
+      {scan ? (
+        <PersonScan lang={lang} look={scanItems("look")} site={scanItems("site")} />
+      ) : cards.length === 0 ? (
         <p className="text-soft">{t.people.noMemories}</p>
       ) : (
         <div className="masonry">
-          {shown.map((card) => (
+          {cards.map((card) => (
             <MemoryTile key={card.id} card={card} lang={lang} showDate mark={markOf(card.id)} />
           ))}
         </div>
