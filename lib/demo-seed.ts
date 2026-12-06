@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { Db } from "@/lib/db/client";
 import {
+  accessRequests,
   comments,
   eventTitles,
   faces,
@@ -22,6 +23,7 @@ import {
 import { parseDate } from "@/lib/dates";
 import { guessLang } from "@/lib/lang-guess";
 import { hashText } from "@/lib/translate";
+import { hashToken } from "@/lib/ids";
 import type { Calm } from "@/lib/calm";
 import type { ThreadItem } from "@/lib/thread";
 import { DEMO } from "@/demo/content";
@@ -142,6 +144,7 @@ export async function seedDemo(db: Db): Promise<{ memories: number }> {
       defaultLang: s.defaultLang,
       calmOn: "calmOn" in s ? Boolean(s.calmOn) : false,
       facesOn: "facesOn" in s ? Boolean(s.facesOn) : false,
+      facesAuto: "facesAuto" in s ? Boolean(s.facesAuto) : false,
       onboardingDismissed: true,
     })
     .onConflictDoNothing();
@@ -240,6 +243,16 @@ export async function seedDemo(db: Db): Promise<{ memories: number }> {
     for (let i = 0; i < found.length; i += 50) await db.insert(faces).values(found.slice(i, i + 50)).onConflictDoNothing();
   }
 
+  // Someone a member suggested to invite, waiting on Manage → Requests (app/suggest). No device waits behind it.
+  if ("suggestions" in DEMO && Array.isArray(DEMO.suggestions)) {
+    for (const one of DEMO.suggestions as { id: string; name: string; email: string; relation: string; message: string; by: string; lang: string }[]) {
+      await db
+        .insert(accessRequests)
+        .values({ id: one.id, name: one.name, email: one.email, relation: one.relation, message: one.message, suggestedBy: one.by, lang: one.lang, tokenHash: hashToken(`demo-suggestion-${one.id}`) })
+        .onConflictDoNothing();
+    }
+  }
+
   await db.update(settings).set({
     coverMemoryId: DEMO.cover,
     ...("subject" in DEMO && DEMO.subject ? { subjectPersonId: DEMO.subject as string } : {}),
@@ -248,9 +261,27 @@ export async function seedDemo(db: Db): Promise<{ memories: number }> {
   return { memories: rows.length };
 }
 
-type DemoFace = { id: string; memoryId: string; box: { x: number; y: number; w: number; h: number }; points: number[]; pattern: string; score: number | null; personId: string | null; auto: boolean };
+type DemoFace = {
+  id: string;
+  memoryId: string;
+  box: { x: number; y: number; w: number; h: number };
+  points: number[];
+  pattern: string;
+  score: number | null;
+  personId: string | null;
+  auto: boolean;
+  /** Who named it by hand (a demo member); none for what the site named by itself (auto). */
+  namedBy?: string | null;
+  /** Unknown faces the site saw in several photos, asked about once ("Who is this?", lib/face-sweep.ts). */
+  groupId?: string | null;
+};
 
-/** The faces found on the demo's photos, kept with the demo (demo/faces.json), so finding faces works from the start. */
+/**
+ * The faces found on the demo's photos, kept with the demo (demo/faces.json), so finding faces works
+ * from the start: Ruth named by hand where she is alone on a photo, then one pass of the site
+ * (lib/face-sweep.ts) as it was when the file was made: her face named by itself on more photos, and
+ * the unknown faces grouped. So "Faces to confirm" has something in each of its steps.
+ */
 async function demoFaces(): Promise<DemoFace[]> {
   return FACES as DemoFace[];
 }

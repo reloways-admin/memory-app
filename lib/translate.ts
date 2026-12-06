@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { mainBlock, readerBlock } from "./bilingual";
 import { and, eq, inArray, or } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { comments, eventInbox, inbox, linkInbox, memories, momentInbox, notes, people, places, translations, voiceInbox } from "@/lib/db/schema";
@@ -194,6 +195,9 @@ export async function sourceTexts(db: Db, refs: TextRef[]): Promise<Map<string, 
     put(`inbox.care:${row.id}`, row.care);
   }
   for (const row of vo) put(`voice.transcript:${row.id}`, row.transcript);
+  // A text its writer wrote in two languages is translated from its first part only (lib/bilingual.ts):
+  // whoever reads one of its languages sees that part as written, anyone else one translation.
+  for (const [key, text] of out) out.set(key, mainBlock(text));
   return out;
 }
 
@@ -255,11 +259,13 @@ export function cardRefs(cards: { id: string; title: string | null; text: string
 }
 
 /** Cards with their texts swapped for kept translations, where there are any. */
-export function applyToCards<T extends { id: string; title: string | null; text: string }>(cards: T[], map: Map<string, string>): T[] {
+export function applyToCards<T extends { id: string; title: string | null; text: string }>(cards: T[], map: Map<string, string>, lang?: Lang): T[] {
+  // A text written in two languages shows the reader's own part as written, when it has one (lib/bilingual.ts).
+  const own = (text: string | null) => (lang && text ? readerBlock(text, lang) : null);
   return cards.map((card) => ({
     ...card,
-    title: map.get(`memory.title:${card.id}`) ?? card.title,
-    text: map.get(`memory.text:${card.id}`) ?? card.text,
+    title: own(card.title) ?? map.get(`memory.title:${card.id}`) ?? card.title,
+    text: own(card.text) ?? map.get(`memory.text:${card.id}`) ?? card.text,
   }));
 }
 

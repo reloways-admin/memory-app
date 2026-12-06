@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
  * - requireAdmin: admins only;
  * - requireArchive: members who may see more than the selection (lib/calm-access.ts);
  * - requireMember: only the few the family uses on their own pages (a heart, a comment, adding a
- *   memory, their settings), listed here; each checks what it touches.
+ *   memory, their settings, suggesting someone to invite), listed here; each checks what it touches.
  * Only the ways in (sign-in, setup, a request to come in, the weekly email's "stop") check nothing.
  * Server actions live only in files that start with "use server", only as `export async function`.
  */
@@ -18,6 +18,7 @@ const FAMILY: Record<string, string[]> = {
     "transcribeMemory", "saveTranscript", "fillMemory", "updateMemory", "setHidden", "deleteMemory",
     "addComment", "deleteComment", "editComment", "toggleHeart", "createPerson", "aiSuggestPhotos", "aiDescribeMemory", "addNote",
     "updateMyName", "saveMyRelation", "skipMyRelation", "setMyPhoto", "removeMyPhoto", "translateRefs", "updateMyEmail", "nameEventQuietly",
+    "suggestPerson",
   ],
   "app/calm-actions.ts": ["chooseView", "setOnlyFor", "setWhere"],
   "app/news-actions.ts": ["setMyNews"],

@@ -9,7 +9,7 @@ import { MyPhoto } from "@/components/MyPhoto";
 import { MyRelation } from "@/components/MyRelation";
 import { myCard } from "@/lib/my-card";
 import { nameFor } from "@/lib/names";
-import { faceUrl } from "@/lib/face";
+import { viewerFace } from "@/lib/member-face";
 import { signOut } from "@/app/actions";
 import { TitleRow } from "@/components/BackButton";
 import { PageTabs } from "@/components/PageTabs";
@@ -44,9 +44,15 @@ export default async function MePage({ searchParams }: PageProps<"/me">) {
 
       {tab === "me" && (
         <>
-          <MyPhoto lang={lang} name={viewer.name} face={faceUrl(viewer)} own={!!viewer.photo} />
+          <MyPhoto lang={lang} name={viewer.name} face={await viewerFace(db, viewer)} own={!!viewer.photo} />
           <MySettings lang={lang} name={viewer.name} email={me?.email ?? ""} show={["name"]} />
           <MyRelation lang={lang} who={nameFor(settings, lang)} card={await myCard(db, viewer.id, viewer.name)} variant="settings" />
+          {/* Someone who should be here: suggested to the admins (app/suggest); admins invite on Manage. */}
+          {!admin && (
+            <a href="/suggest" className="mt-8 inline-block rounded-full bg-card px-5 py-2.5 font-medium ring-1 ring-line hover:ring-ink/40">
+              {t.suggest.link}
+            </a>
+          )}
         </>
       )}
 

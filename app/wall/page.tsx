@@ -9,7 +9,7 @@ import { NoteActions } from "@/components/NoteActions";
 import { Translatable } from "@/components/Translate";
 import { TitleRow } from "@/components/BackButton";
 import { Avatar } from "@/components/Avatar";
-import { faceUrl } from "@/lib/face";
+import { viewerFace } from "@/lib/member-face";
 
 const LOCALE = { he: "he-IL", de: "de-DE", en: "en-GB" } as const;
 
@@ -34,14 +34,14 @@ export default async function WallPage() {
         </div>
       </header>
 
-      <WallComposer lang={lang} me={{ name: viewer.name, face: faceUrl(viewer) }} choice={settings.calmOn} />
+      <WallComposer lang={lang} me={{ name: viewer.name, face: await viewerFace(db, viewer) }} choice={settings.calmOn} />
 
       {list.length === 0 ? (
         <p className="mt-10 text-soft">{t.wall.empty}</p>
       ) : (
         <div className="masonry mt-10">
           {list.map((note) => (
-            <article key={note.id} className={`note-${noteTone(note.id)} rounded-[var(--radius)] p-5`}>
+            <article key={note.id} id={`note-${note.id}`} className={`note-${noteTone(note.id)} scroll-mt-24 rounded-[var(--radius)] p-5`}>
               <Translatable
                 lang={lang}
                 canTranslate={aiEnabled()}

@@ -1,6 +1,7 @@
 import { and, count, desc, eq, or } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { faceUrl } from "@/lib/face";
+import { cardPortrait } from "@/lib/member-face";
 import { accessRequests, members, notes } from "@/lib/db/schema";
 
 export type NoteRow = { id: string; text: string; createdAt: Date; memberId: string | null; memberName: string | null; memberFace: string | null; personal: boolean };
@@ -20,13 +21,14 @@ export async function listNotes(db: Db, limit = 300, forSelection?: { viewerId: 
       memberName: members.name,
       memberPhoto: members.photo,
       memberPicture: members.picture,
+      memberPortrait: cardPortrait,
     })
     .from(notes)
     .leftJoin(members, eq(members.id, notes.memberId))
     .where(forSelection ? or(eq(notes.personal, false), and(eq(notes.personal, true), eq(notes.memberId, forSelection.viewerId))) : undefined)
     .orderBy(desc(notes.createdAt), desc(notes.id))
     .limit(limit);
-  return rows.map(({ memberPhoto, memberPicture, ...row }) => ({ ...row, memberFace: faceUrl({ photo: memberPhoto, picture: memberPicture }) }));
+  return rows.map(({ memberPhoto, memberPicture, memberPortrait, ...row }) => ({ ...row, memberFace: faceUrl({ photo: memberPhoto, picture: memberPicture, portrait: memberPortrait }) }));
 }
 
 export async function pendingRequestCount(db: Db): Promise<number> {
@@ -42,8 +44,13 @@ export async function pendingRequests(db: Db) {
       relation: accessRequests.relation,
       message: accessRequests.message,
       createdAt: accessRequests.createdAt,
+      // A member's suggestion (app/suggest): who suggested them, the address and the invitation's language.
+      suggestedBy: members.name,
+      email: accessRequests.email,
+      lang: accessRequests.lang,
     })
     .from(accessRequests)
+    .leftJoin(members, eq(members.id, accessRequests.suggestedBy))
     .where(eq(accessRequests.status, "pending"))
     .orderBy(desc(accessRequests.createdAt));
 }

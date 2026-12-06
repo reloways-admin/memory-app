@@ -50,6 +50,12 @@ export default async function PeoplePage({ searchParams }: PageProps<"/people">)
             {toAsk > 0 ? t.faces.hubLinkN(toAsk) : t.faces.hubLink}
           </Link>
         )}
+        {/* Someone who should be here: members suggest them to the admins (app/suggest). */}
+        {!isAdmin(viewer) && (
+          <Link href="/suggest" className="ms-2 mt-4 inline-block rounded-full bg-card px-5 py-2.5 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
+            {t.suggest.link}
+          </Link>
+        )}
         {/* The person remembered: their own card, first and apart, or for an admin the way to make it. */}
         {subject ? (
           <section aria-label={who} className="mt-6 flex flex-wrap items-center gap-5 rounded-[24px] bg-card p-5 ring-1 ring-glow/40 md:p-6">

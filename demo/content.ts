@@ -457,9 +457,10 @@ export const DEMO = {
     about:
       "Ruth hat gern gelacht, schlecht gesungen und jedem Gast etwas zu essen hingestellt. Hier sammeln wir, was wir von ihr behalten wollen.",
     defaultLang: "de" as const,
-    /** The quiet selection is on, and finding faces too (lib/calm.ts, lib/faces.ts). */
+    /** The quiet selection is on, and finding faces too, the site naming by itself the faces it is sure of (lib/calm.ts, lib/faces.ts). */
     calmOn: true,
     facesOn: true,
+    facesAuto: true,
   },
   /**
    * Who wrote: the demo's owner and three family members. In the public demo the door lets a
@@ -508,6 +509,21 @@ export const DEMO = {
     { by: BY_MIRIAM, text: "חברה שלי, אני עדיין שומרת את כל המכתבים שלך. הם בקופסה ליד המיטה.", tr: { de: "Meine Freundin, ich bewahre noch alle deine Briefe auf. Sie liegen in einer Schachtel neben dem Bett.", en: "My friend, I still keep all your letters. They're in a box by the bed." } },
     { by: BY_DANIEL, text: "Danke, dass du mir beigebracht hast, ohne Rezept zu backen. Es klappt immer noch nicht.", tr: { en: "Thank you for teaching me to bake without a recipe. It still doesn't work.", he: "תודה שלימדת אותי לאפות בלי מתכון. זה עדיין לא מצליח." } },
     { by: BY_LENA, text: "Heute habe ich jemandem einen Becher Kaffee mitgebracht, einfach so. Das hätte dir gefallen.", tr: { en: "Today I brought someone a cup of coffee, just like that. You would have liked that.", he: "היום הבאתי למישהו כוס קפה, סתם ככה. זה היה מוצא חן בעינייך." } },
+  ],
+  /**
+   * Someone a member suggested to invite, waiting for an admin (app/suggest, Manage → Requests).
+   * The address is a made-up one; the public demo never sends email.
+   */
+  suggestions: [
+    {
+      id: "demosugg0001",
+      name: "Sophie",
+      email: "sophie@example.com",
+      relation: "Lenas Freundin aus dem Chor",
+      message: "Sie hat Ruth oft besucht und hat noch Fotos vom 80. Geburtstag.",
+      by: BY_LENA,
+      lang: "de",
+    },
   ],
   /** Days the family named (lib/events.ts). */
   events: [

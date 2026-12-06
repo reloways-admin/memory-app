@@ -1353,6 +1353,44 @@ export async function requestAccess(_: RequestState, formData: FormData): Promis
   return { status: "sent" };
 }
 
+/** How many suggestions one member may have waiting at a time. */
+const MAX_SUGGESTED = 10;
+
+export type SuggestState = { status: "sent" | "error" | "email" | "taken" | "tooMany" } | undefined;
+
+/**
+ * A member suggests someone to invite (app/suggest): their name, email, the invitation's language,
+ * and who they are. It waits on Manage → Requests for an admin, who approves it (an invitation goes
+ * by email, decideRequest) or not. The same address waiting already is not added twice.
+ */
+export async function suggestPerson(input: unknown): Promise<SuggestState> {
+  const viewer = await requireMember();
+  const parsed = z
+    .object({ name: text(80).min(1), email: z.string().max(200), lang: z.string().max(5), relation: optionalText(200), message: optionalText(1000) })
+    .safeParse(input);
+  if (!parsed.success) return { status: "error" };
+  const mail = emailSchema.safeParse(parsed.data.email);
+  if (!mail.success) return { status: "email" };
+  const db = await getDb();
+  if ((await db.select({ id: members.id }).from(members).where(eq(members.email, mail.data)).limit(1))[0]) return { status: "taken" };
+  const waiting = await db.select({ id: accessRequests.id, email: accessRequests.email, by: accessRequests.suggestedBy }).from(accessRequests).where(eq(accessRequests.status, "pending")).limit(MAX_PENDING);
+  if (waiting.some((one) => one.email === mail.data)) return { status: "sent" };
+  if (waiting.length >= MAX_PENDING || waiting.filter((one) => one.by === viewer.id).length >= MAX_SUGGESTED) return { status: "tooMany" };
+  await db.insert(accessRequests).values({
+    id: newId(),
+    name: parsed.data.name,
+    email: mail.data,
+    relation: parsed.data.relation,
+    message: parsed.data.message,
+    // Nobody comes in with this one: a suggestion has no device waiting (approval sends an invitation).
+    tokenHash: hashToken(newToken()),
+    suggestedBy: viewer.id,
+    lang: isLang(parsed.data.lang) ? parsed.data.lang : null,
+  });
+  alertLater();
+  return { status: "sent" };
+}
+
 /** The device whose request was approved comes in. */
 export async function enterApproved(): Promise<void> {
   const jar = await cookies();
@@ -1380,11 +1418,34 @@ export async function decideRequest(id: string, approve: boolean): Promise<void>
   if (!request || request.status !== "pending") return;
   let memberId: string | null = null;
   if (approve) {
-    memberId = newId();
     const taken = request.email
       ? (await db.select({ id: members.id }).from(members).where(eq(members.email, request.email)).limit(1))[0]
       : undefined;
-    await db.insert(members).values({ id: memberId, name: request.name, role: "member", email: taken ? null : request.email });
+    if (request.suggestedBy && taken) {
+      // Suggested, but already here by now: nothing to send.
+      memberId = taken.id;
+    } else if (request.suggestedBy) {
+      // A member's suggestion: invited as an admin invites (inviteMember), in the language asked for, from whoever suggested them.
+      memberId = newId();
+      const settingsRow = await getSettings(db);
+      const theirs: Lang = isLang(request.lang) ? request.lang : isLang(settingsRow?.defaultLang) ? settingsRow.defaultLang : DEFAULT_LANG;
+      const by = (await db.select({ name: members.name }).from(members).where(eq(members.id, request.suggestedBy)).limit(1))[0]?.name ?? viewer.name;
+      await db.insert(members).values({ id: memberId, name: request.name, role: "member", email: request.email, lang: theirs, invitedBy: by });
+      const words = request.relation?.trim().slice(0, 120) || null;
+      const personId = await cardForInvitee(db, memberId, request.name, words, viewer.id);
+      if (personId && words) {
+        namesLater(viewer.id);
+        translateLater(personRefs(personId), viewer.id);
+      }
+      // The public demo sends no email (lib/demo.ts): the new member is there, the invitation isn't sent.
+      if (request.email && !isPublicDemo()) {
+        const token = await makeInvite(db, memberId);
+        await sendInvitation(request.email, theirs, nameFor(settingsRow, theirs), request.name, `${await appUrl()}/join/${token}`, by, await invitePhotoUrl(settingsRow)).catch(() => false);
+      }
+    } else {
+      memberId = newId();
+      await db.insert(members).values({ id: memberId, name: request.name, role: "member", email: taken ? null : request.email });
+    }
   }
   await db
     .update(accessRequests)

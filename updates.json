@@ -2,17 +2,44 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.39",
+      "date": "2026-12-06",
+      "notes": {
+        "he": [
+          "„להציע מישהו להזמנה”: כל מי שהוזמן יכול להציע אדם חדש, עם שם, מייל, שפה ומי זה. ההצעה מגיעה למנהלים ל„בקשות”, וההזמנה נשלחת במייל רק אחרי שמנהל מאשר. הכפתור בהגדרות שלי ובעמוד אנשים.",
+          "הדמו מראה עכשיו את „פנים לאישור” בכל שלושת השלבים, והצעה של לנה שמחכה למנהל. גם בדמו אפשר להציע מישהו, אבל שום מייל לא נשלח ממנו.",
+          "פתקים לקיר מופיעים עכשיו גם בציר הזמן, ביום שבו נכתבו, והחדשים גם למעלה ב„נוספו לאחרונה”. נגיעה פותחת את הפתק במקומו.",
+          "טקסט שמישהו כתב בשתי שפות, למשל עברית ואחריה גרמנית, מוצג לכל אחד רק בשפה שלו, והשאר בנגיעה. מי שקורא בשפה שלישית מקבל תרגום של חלק אחד בלבד.",
+          "מי שאין לו תמונה משלו מופיע עכשיו, ליד מה שכתב ובראש העמוד, עם התמונה של הפנים שלו מהכרטיס באנשים, שהאתר חותך מהתמונות שבהן הוא מופיע."
+        ],
+        "de": [
+          "„Jemanden zum Einladen vorschlagen“: Wer eingeladen ist, kann eine neue Person vorschlagen, mit Name, E-Mail, Sprache und wer das ist. Der Vorschlag kommt zu den Admins unter „Anfragen“, die Einladung erst nach ihrer Zustimmung.",
+          "Die Demo zeigt jetzt „Gesichter bestätigen“ in allen drei Schritten und einen Vorschlag von Lena, der auf die Admins wartet. Auch dort kann man jemanden vorschlagen, aber die Demo verschickt keine E-Mail.",
+          "Notizen an der Wand stehen jetzt auch auf der Zeitleiste, an dem Tag, an dem sie geschrieben wurden, und die neuesten oben unter „Zuletzt hinzugefügt“. Ein Tipp öffnet die Notiz an ihrem Ort.",
+          "Ein Text, den jemand in zwei Sprachen geschrieben hat, etwa Hebräisch und dann Deutsch, zeigt jedem nur seine Sprache, den Rest auf einen Tipp. Wer in einer dritten Sprache liest, bekommt eine Übersetzung nur eines Teils.",
+          "Wer kein eigenes Foto hat, erscheint jetzt neben dem, was er schreibt, und oben auf der Seite mit dem Bild seines Gesichts von seiner Karte unter Personen, das die Seite aus den Fotos schneidet, auf denen er ist."
+        ],
+        "en": [
+          "“Suggest someone to invite”: anyone invited can suggest a new person, with name, email, language and who they are. It goes to the admins under “Requests”, and the invitation is emailed only once an admin approves it.",
+          "The demo now shows “Faces to confirm” in all three steps, and a suggestion from Lena waiting for an admin. You can suggest someone there too, but the demo sends no email.",
+          "Notes on the wall now also stand on the timeline, on the day they were written, and the newest show at the top under “Recently added”. A tap opens the note where it is.",
+          "A text someone wrote in two languages, say Hebrew then German, shows each reader only their own language, the rest a tap away. Whoever reads in a third language gets a translation of one part only.",
+          "Whoever has no photo of their own now shows, beside what they wrote and at the top of the page, with the picture of their face from their card on People, which the site cuts from the photos they are in."
+        ]
+      }
+    },
+    {
       "version": "0.6.38",
       "date": "2026-12-06",
       "notes": {
         "he": [
-          "בהזמנה בוחרים את הכרטיס של האדם באתר, וגם בלי לבחור ההזמנה מוצאת אותו לפי כל אחד מהשמות שלו („Sara” ו„שרה” הם אותו כרטיס). כך לא נוצר כרטיס שני, והמילים שכבר כתובות בכרטיס נשארות."
+          "בהזמנה בוחרים את הכרטיס של האדם באתר, וגם בלי לבחור ההזמנה מוצאת אותו לפי כל אחד מהשמות שלו („Miriam” ו„מרים” הם אותו כרטיס). כך לא נוצר כרטיס שני, והמילים שכבר כתובות בכרטיס נשארות."
         ],
         "de": [
-          "Beim Einladen wählt man die Karte der Person hier, und auch ohne Wahl findet die Einladung sie unter jedem ihrer Namen („Sara“ und „שרה“ sind eine Karte). So entsteht keine zweite Karte, und was auf der Karte steht, bleibt."
+          "Beim Einladen wählt man die Karte der Person hier, und auch ohne Wahl findet die Einladung sie unter jedem ihrer Namen („Miriam“ und „מרים“ sind eine Karte). So entsteht keine zweite Karte, und was auf der Karte steht, bleibt."
         ],
         "en": [
-          "When inviting, you choose the person's card here, and even without choosing, the invitation finds it under any of its names (“Sara” and “שרה” are one card). No second card is made, and the card's own words stay."
+          "When inviting, you choose the person's card here, and even without choosing, the invitation finds it under any of its names (“Miriam” and “מרים” are one card). No second card is made, and the card's own words stay."
         ]
       }
     },

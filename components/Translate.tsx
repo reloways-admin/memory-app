@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { translateRefs } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
+import { readerBlock } from "@/lib/bilingual";
 import { guessLang } from "@/lib/lang-guess";
 import type { TextKind, TextRef } from "@/lib/translate";
 
@@ -36,9 +37,15 @@ function TranslatableIn({ lang, parts, canTranslate, kept }: { lang: Lang; parts
   const t = MESSAGES[lang];
   const filled = parts.filter((part) => part.text.trim());
   const keyOf = (part: Part) => `${part.kind}:${part.id}`;
+  // Words their writer wrote in two languages: the reader's own part shows as written (lib/bilingual.ts),
+  // the whole a tap away. Those need no translation.
+  const ownOf = (part: Part) => readerBlock(part.text, lang);
+  const owned = filled.filter((part) => ownOf(part));
+  const [whole, setWhole] = useState(false);
+  const others = filled.filter((part) => !ownOf(part));
   // Whether a set of translations changes anything here (a text already in this language maps to itself).
-  const changes = (map: Record<string, string> | null | undefined) => !!map && filled.some((part) => (map[keyOf(part)]?.trim() ?? part.text.trim()) !== part.text.trim());
-  const foreignParts = filled.filter((part) => foreignTo(part.text, lang));
+  const changes = (map: Record<string, string> | null | undefined) => !!map && others.some((part) => (map[keyOf(part)]?.trim() ?? part.text.trim()) !== part.text.trim());
+  const foreignParts = others.filter((part) => foreignTo(part.text, lang));
   const foreign = foreignParts.length > 0;
   const [texts, setTexts] = useState<Record<string, string>>(() => kept ?? {});
   const [showing, setShowing] = useState(() => changes(kept) || (canTranslate && foreign));
@@ -76,14 +83,20 @@ function TranslatableIn({ lang, parts, canTranslate, kept }: { lang: Lang; parts
       {parts.map((part) => {
         const Tag = part.as ?? "p";
         const key = `${part.kind}:${part.id}`;
-        const translated = showing && texts[key]?.trim() && texts[key].trim() !== part.text.trim() ? texts[key] : null;
+        const own = whole ? null : ownOf(part);
+        const translated = !own && showing && texts[key]?.trim() && texts[key].trim() !== part.text.trim() ? texts[key] : null;
         if (!part.text.trim()) return null;
         return (
-          <Tag key={key} className={part.className} lang={translated ? lang : undefined} dir="auto">
-            {translated ?? part.text}
+          <Tag key={key} className={part.className} lang={translated || own ? lang : undefined} dir="auto">
+            {own ?? translated ?? part.text}
           </Tag>
         );
       })}
+      {owned.length > 0 && (
+        <button type="button" onClick={() => setWhole(!whole)} className="mt-2 block text-xs font-medium text-soft underline-offset-2 hover:text-ink hover:underline">
+          {whole ? t.translate.ownOnly : t.translate.allLangs}
+        </button>
+      )}
       {(changes(texts) || (canTranslate && foreign)) && (
         <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-faint">
           {showing && source && changes(texts) && <span>{t.translate.from(t.translate.langNames[source] ?? source)}</span>}

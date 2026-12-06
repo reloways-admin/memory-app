@@ -68,7 +68,7 @@ export function calledThis(card: { name: string; names?: Partial<Record<string, 
 
 /**
  * An admin who invites someone links them to their card on the People page. The card chosen in the
- * form, if it is still free; else a free card called by that name in any language ("Sara" and «שרה»
+ * form, if it is still free; else a free card called by that name in any language ("Miriam" and «מרים»
  * are one card), so no second card is made. With no such card, a new one only when the admin said
  * who they are ("sister"). A card's own words about who they are stay; the admin's fill in only an
  * empty one. They still see the question at their first visit, with these words filled in. Returns

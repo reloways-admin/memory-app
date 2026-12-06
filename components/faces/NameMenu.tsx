@@ -115,7 +115,7 @@ export function NameMenu({
             {rest.map(row)}
             {words && !exact && onCreated && (
               <li role="presentation">
-                <button type="button" disabled={pending} onClick={add} className="mt-1 flex w-full items-center gap-2 rounded-[10px] px-3 py-2.5 text-start text-[15px] text-glow-ink hover:bg-raised disabled:opacity-50">
+                <button type="button" disabled={pending} onClick={add} className="mt-1 flex w-full items-center gap-2 rounded-[10px] px-3 py-2.5 text-start text-[15px] font-medium hover:bg-raised disabled:opacity-50">
                   <span aria-hidden="true">+</span>
                   {f.menuAdd(query.trim())}
                 </button>

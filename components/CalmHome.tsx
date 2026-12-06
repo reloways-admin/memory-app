@@ -7,18 +7,19 @@ import { chatFaces } from "@/lib/chat-faces";
 import type { Db } from "@/lib/db/client";
 import { lifeSpan, parseDate, type Lang } from "@/lib/dates";
 import { isDemo } from "@/lib/demo";
-import { faceUrl } from "@/lib/face";
+import { viewerFace } from "@/lib/member-face";
 import type { Messages } from "@/lib/i18n/messages";
 import { getMemory } from "@/lib/memories";
 import { nameFor } from "@/lib/names";
 import { mediaUrl } from "@/lib/page";
-import { savedZoom, timeItems } from "@/lib/time";
+import { noteItems, savedZoom, timeItems } from "@/lib/time";
 import { packTimeline } from "@/lib/time-item";
 import { keptTranslations } from "@/lib/translate-run";
 import { listNotes, noteTone } from "@/lib/wall";
 import { AreaSwitch } from "./AreaSwitch";
 import { Avatar } from "./Avatar";
 import { CalmLeave } from "./CalmList";
+import { NoteSquare } from "./NoteSquare";
 import { TimeCanvas } from "./TimeCanvas";
 import { Translatable } from "./Translate";
 import { WallComposer } from "./WallComposer";
@@ -38,7 +39,8 @@ const LOCALE = { he: "he-IL", de: "de-DE", en: "en-GB" } as const;
  * The home page in the selection (lib/calm.ts): the portrait, the name and the years, the words
  * about him; then the same timeline as everywhere (components/TimeCanvas.tsx), with only what the
  * selection shows this viewer (lib/calm-access.ts): years at the side, the distances, each memory
- * Up close with its comments and hearts, Live Photos and videos that play. Then what people wrote
+ * Up close with its comments and hearts, Live Photos and videos that play, and the notes people
+ * wrote to him, each on its day. The newest notes also show near the top. Then all that people wrote
  * to him, with a place to write. The personal area only for whoever may see it.
  */
 export async function CalmHome({
@@ -75,6 +77,8 @@ export async function CalmHome({
     viewer.id,
   );
   const when = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "long", year: "numeric" });
+  // Each note on the timeline on its day, opening where it shows below (lib/time.ts: noteItems).
+  const written = noteItems(notes, lang, kept, (id) => `#note-${id}`);
 
   const span = lifeSpan(settings.born, settings.died);
   const coverSrc = cover?.kind === "photo" ? mediaUrl(cover.fullPath) : null;
@@ -141,6 +145,17 @@ export async function CalmHome({
         <a href="#calm-written" className="mt-6 inline-flex rounded-full bg-card px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
           {t.calm.writeTo(name)}
         </a>
+        {/* What was written to him lately, near the top: the newest notes, each opening where it shows below. */}
+        {notes.length > 0 && (
+          <section className="mt-10">
+            <h2 className="mb-4 text-xl font-semibold tracking-tight">{t.home.recent}</h2>
+            <div className="-mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:scroll-px-0 md:px-0">
+              {written.slice(0, 8).map((item) => (
+                <NoteSquare key={item.id} href={item.href!} text={item.text} tone={item.tone ?? 0} by={item.author?.name ?? null} />
+              ))}
+            </div>
+          </section>
+        )}
       </div>
 
       <TimeCanvas
@@ -148,7 +163,7 @@ export async function CalmHome({
         name={name}
         born={parseDate(settings.born).year}
         died={parseDate(settings.died).year}
-        items={packTimeline(items)}
+        items={packTimeline([...items, ...written])}
         titles={titles}
         initialLevel={zoom}
         viewer={{ id: viewer.id, name: viewer.name }}
@@ -166,12 +181,12 @@ export async function CalmHome({
           </h2>
           <p className="mt-2 max-w-xl text-soft">{t.calm.writtenHelp(name)}</p>
           <div className="mt-6">
-            <WallComposer lang={lang} me={{ name: viewer.name, face: faceUrl(viewer) }} choice />
+            <WallComposer lang={lang} me={{ name: viewer.name, face: await viewerFace(db, viewer) }} choice />
           </div>
           {notes.length > 0 && (
             <div className="masonry mt-8">
               {notes.map((note) => (
-                <article key={note.id} className={`note-${noteTone(note.id)} rounded-[var(--radius)] p-5`}>
+                <article key={note.id} id={`note-${note.id}`} className={`note-${noteTone(note.id)} scroll-mt-24 rounded-[var(--radius)] p-5`}>
                   <Translatable lang={lang} canTranslate={aiEnabled()} kept={kept} parts={[{ kind: "note", id: note.id, text: note.text, className: "words text-[17px] leading-relaxed" }]} />
                   <footer className="mt-4 flex items-center gap-2.5 text-xs text-soft">
                     <Avatar name={note.memberName} src={note.memberFace} size={28} />

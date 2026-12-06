@@ -28,7 +28,7 @@ import { MemoryActions } from "@/components/MemoryActions";
 import { nameFor } from "@/lib/names";
 import { EditIcon, PlaceIcon } from "@/components/Icons";
 import { Avatar } from "@/components/Avatar";
-import { faceUrl } from "@/lib/face";
+import { viewerFace } from "@/lib/member-face";
 import { googleMapsUrl } from "@/lib/maps";
 import { spotLabel } from "@/lib/geo-shape";
 import { keptTranslations } from "@/lib/translate-run";
@@ -503,7 +503,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
 
       <Comments
         memoryId={card.id}
-        viewer={{ id: viewer.id, name: viewer.name, face: faceUrl(viewer) }}
+        viewer={{ id: viewer.id, name: viewer.name, face: await viewerFace(db, viewer) }}
         admin={isAdmin(viewer)}
         lang={lang}
         choice={settings.calmOn}

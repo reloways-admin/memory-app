@@ -5,6 +5,7 @@ import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, sql, type SQ
 import { alias } from "drizzle-orm/pg-core";
 import type { Db } from "@/lib/db/client";
 import { faceUrl } from "@/lib/face";
+import { cardPortrait } from "@/lib/member-face";
 import { localName } from "@/lib/local-names";
 import { comments, hearts, memories, memoryPeople, members, people, places, settings } from "@/lib/db/schema";
 
@@ -133,6 +134,7 @@ export async function loadCards(
       authorName: members.name,
       authorPhoto: members.photo,
       authorPicture: members.picture,
+      authorPortrait: cardPortrait,
       createdAt: memories.createdAt,
       hiddenAt: memories.hiddenAt,
       hiddenBy: memories.hiddenBy,
@@ -177,9 +179,9 @@ export async function loadCards(
   }
   const heartsOf = new Map(heartCounts.map((row) => [row.memoryId, Number(row.n)]));
   const commentsOf = new Map(commentCounts.map((row) => [row.memoryId, Number(row.n)]));
-  return rows.map(({ authorPhoto, authorPicture, ...row }) => ({
+  return rows.map(({ authorPhoto, authorPicture, authorPortrait, ...row }) => ({
     ...row,
-    authorFace: faceUrl({ photo: authorPhoto, picture: authorPicture }),
+    authorFace: faceUrl({ photo: authorPhoto, picture: authorPicture, portrait: authorPortrait }),
     tags: row.tags ?? [],
     people: peopleOf.get(row.id) ?? [],
     hearts: heartsOf.get(row.id) ?? 0,
@@ -499,6 +501,7 @@ export async function memoryComments(db: Db, memoryId: string, forSelection?: { 
       memberName: members.name,
       memberPhoto: members.photo,
       memberPicture: members.picture,
+      memberPortrait: cardPortrait,
     })
     .from(comments)
     .leftJoin(members, eq(members.id, comments.memberId))
@@ -508,7 +511,7 @@ export async function memoryComments(db: Db, memoryId: string, forSelection?: { 
         : eq(comments.memoryId, memoryId),
     )
     .orderBy(asc(comments.createdAt));
-  return rows.map(({ memberPhoto, memberPicture, ...row }) => ({ ...row, memberFace: faceUrl({ photo: memberPhoto, picture: memberPicture }) }));
+  return rows.map(({ memberPhoto, memberPicture, memberPortrait, ...row }) => ({ ...row, memberFace: faceUrl({ photo: memberPhoto, picture: memberPicture, portrait: memberPortrait }) }));
 }
 
 /** Who left a heart on a memory: names, never a count. */

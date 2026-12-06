@@ -12,7 +12,10 @@ import { TimeCanvas } from "@/components/TimeCanvas";
 import { chatFaces } from "@/lib/chat-faces";
 import { isAdmin } from "@/lib/auth";
 import { isDemo } from "@/lib/demo";
-import { eventNamesLater, savedZoom, timeItems } from "@/lib/time";
+import { eventNamesLater, noteItems, savedZoom, timeItems } from "@/lib/time";
+import { listNotes } from "@/lib/wall";
+import { keptTranslations } from "@/lib/translate-run";
+import { NoteSquare } from "@/components/NoteSquare";
 import { packTimeline } from "@/lib/time-item";
 import { findEvents, keptTitle } from "@/lib/events";
 import { parseVideoUrl } from "@/lib/video";
@@ -34,7 +37,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   if (seesCalm(calm.ready, calm.access, (await cookies()).get(VIEW_COOKIE)?.value)) {
     return <CalmHome db={db} settings={settings} lang={lang} t={t} viewer={viewer} canLeave={calm.access !== "family"} preview={calm.preview} />;
   }
-  const [{ items, titles }, zoom, total, today, recent, cover, faces] = await Promise.all([
+  const [{ items, titles }, zoom, total, today, recent, cover, faces, notes] = await Promise.all([
     timeItems(db, lang, undefined, viewer),
     savedZoom(),
     totalCount(db),
@@ -43,7 +46,18 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     // A hidden memory is no one's cover.
     settings.coverMemoryId ? getMemory(db, settings.coverMemoryId).then((card) => (card?.hiddenAt ? null : card)) : Promise.resolve(null),
     chatFaces(db, settings),
+    listNotes(db, 300),
   ]);
+  // The notes written to them (the wall): each on the timeline on its day, and the newest among what was
+  // added lately; each opens on the wall (lib/time.ts: noteItems).
+  const keptNotes = await keptTranslations(db, notes.map((note) => ({ kind: "note" as const, id: note.id })), lang, viewer.id);
+  const written = noteItems(notes, lang, keptNotes, (id) => `/wall#note-${id}`);
+  const latest = [
+    ...recent.map((card) => ({ at: card.createdAt.getTime(), card, note: null })),
+    ...written.slice(0, 8).map((note) => ({ at: Date.parse(note.takenAt ?? "") || 0, card: null, note })),
+  ]
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 8);
   // Days that belong together and have no name yet get one from the AI, after the page has gone out.
   eventNamesLater(items, titles, viewer.id);
   const unnamedDays = findEvents(items, titles).filter((event) => !keptTitle(event, titles)).length;
@@ -132,12 +146,14 @@ export default async function Home({ searchParams }: PageProps<"/">) {
           </section>
         )}
 
-        {recent.length > 0 && total > 4 && (
+        {latest.length > 0 && (total > 4 || written.length > 0) && (
           <section className="mt-12">
             <h2 className="mb-4 text-xl font-semibold tracking-tight">{t.home.recent}</h2>
             {/* Each opens Up close (app/m/[id], components/UpClose.tsx). */}
             <div className="-mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:scroll-px-0 md:px-0">
-              {recent.map((card) => {
+              {latest.map(({ card, note }) => {
+                if (note) return <NoteSquare key={note.id} href={note.href!} text={note.text} tone={note.tone ?? 0} by={note.author?.name ?? null} />;
+                if (!card) return null;
                 const src =
                   card.kind === "photo" || card.videoPath ? mediaUrl(card.thumbPath) : card.kind === "video" ? (parseVideoUrl(card.videoUrl)?.thumbUrl ?? null) : null;
                 // Its words: a title, its text, a conversation's first message, what is said in a recording;
@@ -196,7 +212,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         name={nameFor(settings, lang)}
         born={parseDate(settings.born).year}
         died={parseDate(settings.died).year}
-        items={packTimeline(items)}
+        items={packTimeline([...items, ...written])}
         titles={titles}
         initialLevel={zoom}
         viewer={{ id: viewer.id, name: viewer.name }}

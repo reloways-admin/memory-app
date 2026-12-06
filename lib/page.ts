@@ -65,7 +65,7 @@ export async function maybeTranslated<T extends { id: string; title: string | nu
   const { applyToCards, cardRefs } = await import("@/lib/translate");
   const { keptTranslations } = await import("@/lib/translate-run");
   const kept = await keptTranslations(db, cardRefs(cards), lang, null);
-  return applyToCards(cards, new Map(Object.entries(kept)));
+  return applyToCards(cards, new Map(Object.entries(kept)), lang);
 }
 
 /**

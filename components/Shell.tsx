@@ -11,7 +11,6 @@ import { NavLink } from "./NavLink";
 import { UserMenu } from "./UserMenu";
 import { ReviewBanner } from "./ReviewBanner";
 import { AskIcon, PeopleIcon, PlusIcon, TimelineIcon, WallIcon } from "./Icons";
-import { faceUrl } from "@/lib/face";
 import { LangSwitch } from "./LangSwitch";
 import { ThemeSwitch } from "./ThemeSwitch";
 import type { Theme } from "@/lib/theme";
@@ -26,6 +25,7 @@ export function Shell({
   canLeave = true,
   name,
   viewer,
+  face,
   pendingRequests = 0,
   waiting = 0,
   demo = false,
@@ -44,6 +44,8 @@ export function Shell({
   canLeave?: boolean;
   name: string;
   viewer: Viewer;
+  /** Their picture (lib/member-face.ts: viewerFace): their own, Google's, else their card's close-up. */
+  face: string | null;
   pendingRequests?: number;
   /** Photos this member brought in that wait for their review. */
   waiting?: number;
@@ -107,7 +109,7 @@ export function Shell({
             <UserMenu
               lang={lang}
               name={viewer.name}
-              picture={faceUrl(viewer)}
+              picture={face}
               admin={isAdmin(viewer)}
               pending={isAdmin(viewer) ? pendingRequests : 0}
               waiting={calm ? 0 : waiting}

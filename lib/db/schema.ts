@@ -877,6 +877,10 @@ export const accessRequests = pgTable(
     /** From a Google sign-in by someone not yet invited: given to the member on approval. */
     email: text("email"),
     tokenHash: text("token_hash").notNull().unique(),
+    /** A member's suggestion of someone to invite (app/suggest), not someone asking themselves: who suggested them. */
+    suggestedBy: text("suggested_by").references(() => members.id, { onDelete: "set null" }),
+    /** The language of the invitation a suggestion asks for (he, de or en). */
+    lang: text("lang"),
     status: text("status", { enum: ["pending", "approved", "declined"] }).notNull().default("pending"),
     memberId: text("member_id").references(() => members.id, { onDelete: "set null" }),
     decidedBy: text("decided_by").references(() => members.id, { onDelete: "set null" }),

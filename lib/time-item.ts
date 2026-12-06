@@ -6,7 +6,8 @@ export type TimeItem = {
   id: string;
   /** The memory itself: the same as id, except for the demo's simulated copies. */
   memoryId: string;
-  kind: "photo" | "video" | "story" | "audio" | "chat";
+  /** "note": words someone wrote to them on the wall (lib/wall.ts), on the day they were written; it opens where the wall shows it (`href`). */
+  kind: "photo" | "video" | "story" | "audio" | "chat" | "note";
   title: string | null;
   text: string;
   precision: Precision;
@@ -49,6 +50,9 @@ export type TimeItem = {
   comments: number;
   /** A copy made in the demo to try many photos (?sim=1). */
   sim: boolean;
+  /** A note's place on the wall, opened instead of a memory's page; its colour there (lib/wall.ts: noteTone). */
+  href?: string;
+  tone?: number;
 };
 
 /**

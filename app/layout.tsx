@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Google_Sans } from "next/font/google";
 import { currentMember } from "@/lib/auth";
 import { getDb } from "@/lib/db/client";
+import { viewerFace } from "@/lib/member-face";
 import { messagesFor, viewerLang } from "@/lib/i18n";
 import { getSettings } from "@/lib/memories";
 import { Shell } from "@/components/Shell";
@@ -43,9 +44,11 @@ async function placeInfo() {
       : 0;
     // The quiet selection (lib/calm.ts): on with something in it, and what this viewer may see.
     const calm = viewer ? await calmState(db, settings, viewer) : { ready: false, access: "family" as const, preview: false };
-    return { settings, viewer, pending, waiting, calm };
+    // Their picture in the header: their own, Google's, else their card's close-up (lib/member-face.ts).
+    const face = viewer ? await viewerFace(db, viewer) : null;
+    return { settings, viewer, pending, waiting, calm, face };
   } catch {
-    return { settings: null, viewer: null, pending: 0, waiting: 0, calm: { ready: false, access: "family" as const, preview: false } };
+    return { settings: null, viewer: null, pending: 0, waiting: 0, calm: { ready: false, access: "family" as const, preview: false }, face: null };
   }
 }
 
@@ -74,7 +77,7 @@ export async function generateViewport(): Promise<Viewport> {
 }
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const { settings, viewer, pending, waiting, calm: calmInfo } = await placeInfo();
+  const { settings, viewer, pending, waiting, calm: calmInfo, face } = await placeInfo();
   const lang = await viewerLang(viewer?.lang, settings?.defaultLang);
   const t = messagesFor(lang);
   // In the quiet selection the frame is quiet too: no menu of sections, no lists to work through (lib/calm.ts).
@@ -85,7 +88,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     <html lang={lang} dir={t.dir} data-theme={theme} className={googleSans.variable}>
       <body className="bg-paper text-ink antialiased">
         {viewer && settings ? (
-          <Shell t={t} lang={lang} theme={theme} calm={calm} calmReady={calmInfo.ready} canLeave={calmInfo.access !== "family"} name={nameFor(settings, lang)} viewer={viewer} pendingRequests={pending} waiting={waiting} demo={isDemo()} demoRole={isPublicDemo() ? roleOf(viewer.id) : null}>
+          <Shell t={t} lang={lang} theme={theme} calm={calm} calmReady={calmInfo.ready} canLeave={calmInfo.access !== "family"} name={nameFor(settings, lang)} viewer={viewer} face={face} pendingRequests={pending} waiting={waiting} demo={isDemo()} demoRole={isPublicDemo() ? roleOf(viewer.id) : null}>
             {children}
           </Shell>
         ) : (

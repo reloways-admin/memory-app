@@ -22,6 +22,8 @@ import type { ThreadItem } from "@/lib/thread";
 import { threadWithUrls } from "@/lib/page";
 import { hiddenFor, threadPhotoIds } from "@/lib/calm-access";
 import type { Viewer } from "@/lib/auth";
+import { readerBlock } from "@/lib/bilingual";
+import { noteTone, type NoteRow } from "@/lib/wall";
 
 /** The zoom the reader last chose (components/TimeCanvas.tsx keeps it in a cookie), so a page drawn again opens at it. */
 export const ZOOM_COOKIE = "memory_zoom";
@@ -184,5 +186,50 @@ export function eventNamesLater(items: TimeItem[], titles: Record<string, EventT
     } catch (error) {
       console.error("[events] naming failed:", error instanceof Error ? error.message : "unknown");
     }
+  });
+}
+
+/**
+ * The notes written to them (the wall, lib/wall.ts) as timeline items, on the day each was written:
+ * the reader's own part of one written in two languages (lib/bilingual.ts), else its kept
+ * translation, else its words. Each opens where the wall shows it (`hrefOf`).
+ */
+export function noteItems(rows: NoteRow[], lang: Lang, kept: Record<string, string>, hrefOf: (id: string) => string): TimeItem[] {
+  return rows.map((note) => {
+    const at = note.createdAt;
+    return {
+      id: `note-${note.id}`,
+      memoryId: `note-${note.id}`,
+      kind: "note",
+      title: null,
+      text: readerBlock(note.text, lang) ?? kept[`note:${note.id}`] ?? note.text,
+      precision: "day",
+      approx: false,
+      year: at.getUTCFullYear(),
+      month: at.getUTCMonth() + 1,
+      day: at.getUTCDate(),
+      takenAt: at.toISOString(),
+      thumb: null,
+      full: null,
+      clip: null,
+      video: null,
+      audio: null,
+      peaks: null,
+      duration: null,
+      ownVoice: false,
+      chat: null,
+      transcript: null,
+      transcriptTr: null,
+      thread: null,
+      ratio: 1,
+      people: [],
+      place: null,
+      author: note.memberId ? { id: note.memberId, name: note.memberName ?? "", face: note.memberFace } : null,
+      hearts: [],
+      comments: 0,
+      sim: false,
+      href: hrefOf(note.id),
+      tone: noteTone(note.id),
+    } satisfies TimeItem;
   });
 }

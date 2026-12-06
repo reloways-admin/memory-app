@@ -3,13 +3,26 @@
 import { useTransition } from "react";
 import { decideRequest } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
-import { MESSAGES } from "@/lib/i18n/messages";
+import { isLang, MESSAGES } from "@/lib/i18n/messages";
 
-type Request = { id: string; name: string; relation: string | null; message: string | null; createdAt: string };
+type Request = {
+  id: string;
+  name: string;
+  relation: string | null;
+  message: string | null;
+  createdAt: string;
+  /** A member's suggestion (app/suggest): who suggested them; approving sends the invitation by email. */
+  suggestedBy?: string | null;
+  email?: string | null;
+  lang?: string | null;
+};
 
 const LOCALE: Record<Lang, string> = { he: "he-IL", de: "de-DE", en: "en-GB" };
 
-/** Requests to come in, for admins: approve (the person's device comes in by itself) or decline. */
+/**
+ * Requests to come in, for admins: approve (the person's device comes in by itself) or decline. A
+ * member's suggestion says who suggested them, and approving it sends the invitation by email.
+ */
 export function RequestList({ lang, requests }: { lang: Lang; requests: Request[] }) {
   const t = MESSAGES[lang];
   const [pending, start] = useTransition();
@@ -25,11 +38,18 @@ export function RequestList({ lang, requests }: { lang: Lang; requests: Request[
       ) : (
         <ul className="mt-4 divide-y divide-line rounded-[20px] bg-card ring-1 ring-line">
           {requests.map((request) => (
-            <li key={request.id} className="flex flex-wrap items-start gap-4 p-4">
+            <li key={request.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:gap-4">
               <div className="min-w-0 flex-1">
                 <p className="font-semibold">
                   {request.name} <span className="text-xs font-normal text-faint">· {when.format(new Date(request.createdAt))}</span>
                 </p>
+                {request.suggestedBy && <p className="mt-0.5 text-sm font-medium">{t.requests.suggestedBy(request.suggestedBy)}</p>}
+                {request.email && (
+                  <p className="text-sm text-soft">
+                    <bdi dir="ltr">{request.email}</bdi>
+                    {request.lang && isLang(request.lang) && <> · {MESSAGES[request.lang].langName}</>}
+                  </p>
+                )}
                 {request.relation && <p className="text-sm text-soft">{request.relation}</p>}
                 {request.message && <p className="words mt-1 text-sm">{request.message}</p>}
               </div>
@@ -40,7 +60,7 @@ export function RequestList({ lang, requests }: { lang: Lang; requests: Request[
                   onClick={() => start(() => decideRequest(request.id, true))}
                   className="btn-primary rounded-full px-4 py-1.5 text-sm font-medium"
                 >
-                  {t.requests.approve}
+                  {request.suggestedBy ? t.requests.approveInvite : t.requests.approve}
                 </button>
                 <button
                   type="button"

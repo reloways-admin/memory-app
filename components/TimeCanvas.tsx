@@ -310,7 +310,8 @@ export function TimeCanvas({
   }, [items, titles]);
   const ordered = useMemo(() => rows.flatMap((row) => (row.kind === "gap" ? [] : row.items)), [rows]);
   const indexOf = useMemo(() => new Map(ordered.map((item, index) => [item.id, index])), [ordered]);
-  const ageOf = useCallback((year: number | null) => (year !== null && born !== null && year >= born ? year - born : null), [born]);
+  // Their age in a year of their life; none after the year they died (a note written to them later, a visit).
+  const ageOf = useCallback((year: number | null) => (year !== null && born !== null && year >= born && (died === null || year <= died) ? year - born : null), [born, died]);
 
   const [level, setLevel] = useState<TimeLevel>(initialLevel);
   const [named, setNamed] = useState<Set<string>>(NONE);
@@ -590,6 +591,11 @@ export function TimeCanvas({
       const index = indexOf.get(id);
       if (index === undefined) return;
       const item = ordered[index];
+      // A note written to them opens where the wall shows it (lib/time.ts: noteItems), not as a memory.
+      if (item.href) {
+        window.location.assign(item.href);
+        return;
+      }
       if (!item.sim) {
         try {
           window.sessionStorage.setItem(ANCHOR_KEY, JSON.stringify({ id: item.memoryId, level: levelRef.current, at: Date.now() }));
@@ -1173,7 +1179,7 @@ function Ghost({ item, level }: { item: TimeItem; level: TimeLevel }) {
     );
   }
   const height =
-    item.kind === "story"
+    item.kind === "story" || item.kind === "note"
       ? 40 + 32 + (item.title ? 34 : 0) + lines(item.text, 8) * 22 + 22
       : item.kind === "chat"
         ? 130 + Math.min(6, item.thread?.length ?? 0) * 48
@@ -1411,7 +1417,9 @@ function Tile({
         </button>
       );
     }
-    if (item.kind === "story") {
+    if (item.kind === "story" || item.kind === "note") {
+      // A note keeps its colour from the wall (lib/wall.ts: noteTone); a story its own.
+      const paper = item.kind === "note" ? `note-${item.tone ?? 0}` : "bg-glow-soft ring-1 ring-glow/30";
       return (
         <button
           type="button"
@@ -1420,7 +1428,7 @@ function Tile({
           onClick={open}
           aria-label={label}
           style={vt}
-          className={`${ROUND[level]} relative block aspect-square overflow-hidden bg-glow-soft text-start ring-1 ring-glow/30 ${level === 0 ? "" : "p-2 md:p-2.5"}`}
+          className={`${ROUND[level]} relative block aspect-square overflow-hidden text-start ${paper} ${level === 0 ? "" : "p-2 md:p-2.5"}`}
         >
           {level === 0 && <span className="absolute inset-0 m-auto h-[5px] w-[5px] rounded-full bg-glow" />}
           {level > 0 && (
@@ -1474,7 +1482,7 @@ function Tile({
   const meta = (
     <span className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-faint">
       {date && <span className="text-soft">{date}</span>}
-      {(item.kind === "story" || item.kind === "audio" || item.kind === "chat") && item.author && <bdi className="truncate">{item.author.name}</bdi>}
+      {(item.kind === "story" || item.kind === "note" || item.kind === "audio" || item.kind === "chat") && item.author && <bdi className="truncate">{item.author.name}</bdi>}
       {names && <bdi className="truncate">{names}</bdi>}
       {item.place && <bdi className="truncate">{item.place.name}</bdi>}
       {item.comments > 0 && <CommentIcon size={13} />}
@@ -1522,7 +1530,7 @@ function Tile({
     );
   }
 
-  if (item.kind === "story") {
+  if (item.kind === "story" || item.kind === "note") {
     return (
       <button
         type="button"
@@ -1531,7 +1539,7 @@ function Tile({
         data-media
         onClick={open}
         style={vt}
-        className="block w-full rounded-[var(--radius)] bg-glow-soft p-5 text-start ring-1 ring-glow/25 transition-shadow hover:shadow-[var(--shadow-lift)]"
+        className={`block w-full rounded-[var(--radius)] p-5 text-start transition-shadow hover:shadow-[var(--shadow-lift)] ${item.kind === "note" ? `note-${item.tone ?? 0}` : "bg-glow-soft ring-1 ring-glow/25"}`}
       >
         <QuoteIcon size={20} className="mb-3 text-glow" />
         {item.title && <span dir="auto" className="mb-1.5 block text-lg font-semibold leading-snug tracking-tight">{item.title}</span>}

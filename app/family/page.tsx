@@ -45,6 +45,8 @@ async function memberRows(db: Db, lang: Lang, viewerId: string, mainLang: string
         picture: members.picture,
         personId: members.personId,
         relation: people.relation,
+        // Their card's close-up, when they have no photo of their own (lib/face.ts).
+        portrait: people.portrait,
       })
       .from(members)
       .leftJoin(people, eq(people.id, members.personId))

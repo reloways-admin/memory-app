@@ -2,6 +2,7 @@ import "server-only";
 import type { Db } from "@/lib/db/client";
 import { members } from "@/lib/db/schema";
 import { faceUrl } from "@/lib/face";
+import { cardPortrait } from "@/lib/member-face";
 import type { ChatFaces } from "@/lib/thread";
 
 /**
@@ -10,7 +11,7 @@ import type { ChatFaces } from "@/lib/thread";
  * every member's photo by name.
  */
 export async function chatFaces(db: Db, settings: { invitePhoto: string | null } | null): Promise<ChatFaces> {
-  const rows = await db.select({ name: members.name, photo: members.photo, picture: members.picture }).from(members);
+  const rows = await db.select({ name: members.name, photo: members.photo, picture: members.picture, portrait: cardPortrait }).from(members);
   const photoId = settings?.invitePhoto?.match(/^m\/([a-z0-9]{8,20})\/invite\.jpg$/)?.[1];
   return { own: photoId ? `/p/${photoId}.jpg` : null, members: rows.map((row) => ({ name: row.name, face: faceUrl(row) })) };
 }

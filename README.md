@@ -25,7 +25,8 @@ address, invitations and data. The product's own home page is in [`site/`](site/
 - **Many at once.** Thousands of photos from a phone or a folder go to **To review**, seen only by
   whoever brought them. Step by step: upload, the AI looks (words, gentle labels, photos to see
   first), addresses, places, then your turn. Nothing is published or deleted until you decide.
-  Photos already here are recognised and left out.
+  Photos already here are recognised and left out. Up to 500 photos are saved at once, in groups,
+  so what was saved stays saved if something fails on the way.
 - **A whole chat.** A WhatsApp or Telegram export (Telegram for Mac's HTML too). Its photos and
   videos come in on the day they were sent, with the voice messages. The AI reads the messages
   and suggests moments to keep as a conversation, the date, words and place of photos already
@@ -35,7 +36,8 @@ address, invitations and data. The product's own home page is in [`site/`](site/
 - **From a shared Google Photos album.** Paste the album's link; its photos come in with their
   dates.
 - **Stories and the wall.** A story is words only. The wall holds words without a photo: a note
-  to them, a small memory, missing them.
+  to them, a small memory, missing them. Each note also stands on the timeline, on the day it
+  was written, and the newest show at the top of the home page among what was added lately.
 
 ### Looking at them
 
@@ -48,19 +50,35 @@ address, invitations and data. The product's own home page is in [`site/`](site/
 - **On this day** and **Recently added** on the home page.
 - **People and places.** Each person has a page with their memories and the people they appear
   with most; the People page draws the family as a tree. The person remembered has a card of
-  their own at the top. Each place has its memories and a link to Google Maps.
+  their own at the top. Each person gets a close-up picture, cut from their straightest, clearest
+  face (or a photo chosen by hand, for the dog too); a member without a photo of their own shows
+  with it beside what they write. Two cards of one person can be merged into
+  one, with everything on both. Each place has its memories and a link to Google Maps.
 - **Finding someone in the photos.** "Find photos of …" on each person's page (a pet's too):
-  photos are suggested from what the AI saw in them and from the family's words, and you tap the
-  ones they are in. Optionally **by face**: tap their face on 3
-  photos, then answer yes or no to similar faces ("Yes to all" for a batch); after 10 yeses an
-  admin can let the site mark the very similar faces by itself, then check them. "Faces in this
-  photo" names or corrects any face by hand. Off until an admin turns it on (see Privacy).
+  photos are suggested from the same days, from what the AI saw in them and from the family's
+  words, and you tap the ones they are in. Optionally **by face** (off until an admin turns it on,
+  see Privacy): the site's own server finds the faces on each photo. Tap someone's face on a few
+  photos, then answer yes or no to similar faces. Once enough were named by hand, the site can
+  name by itself the faces it is very sure of, and checks those names again on every pass.
+- **Who's in the photo, and the faces, as one list.** Once every face on a photo is named, names
+  without a face leave its "Who's in the photo", a tap from coming back; whoever is named on a
+  face joins it. A pet, or someone who asked not to be found, is never taken off for want of a
+  face. Every photo with faces has a mark: ✓ confirmed, ✓ checked by the site, or ? needs a look.
+- **Faces to confirm.** One place for everything about faces that waits for a yes, in three
+  steps: **Who is this?** (unknown faces seen on several photos, named once), **Don't match**
+  (photos whose names and faces don't agree, one face at a time) and **Marked by the site**
+  (all ticked; untick the unsure ones and confirm the rest at once). A person's page opens it
+  with only their photos. A face is named from one menu, the photo's names first; "Don't know
+  them – leave it" stops the questions about a stranger, and can be undone. Every change can be
+  taken back.
 - **Slideshows.** Choose photos and stories, put them in order, change their words for the show
   if you like, and play them full screen. One button makes a slideshow from a year, a month, a
   person or a place; the AI can suggest what to add.
 - **Every text in three languages.** Memories, stories, comments, notes, conversations and
-  transcripts can be read in Hebrew, German or English. A translation is made once and kept for
-  everyone; the original is always a tap away.
+  transcripts can be read in Hebrew, German or English. A text in another language is translated
+  as soon as it shows, once, and kept for everyone; the original is always a tap away. A text
+  its writer wrote in two languages (Hebrew, then the same in German) shows each reader their
+  own part, the rest a tap away.
 - **Mine.** What I added, gave a heart to or commented on, my notes, and what I hid.
 - Light by default, dark on request; Live Photos play once when they open.
 
@@ -74,8 +92,10 @@ address, invitations and data. The product's own home page is in [`site/`](site/
 - **Help with the days.** The family is asked about days without a name and about events the AI
   found in chats.
 - **Hearts and comments.** A heart shows who left it, never a count. Comments can be edited.
-- **A weekly email** with what's new, off until an admin turns it on. Anyone can stop getting it
-  with one link.
+- **A weekly email** with what's new, off until an admin turns it on, with a link straight to each
+  new thing. Each member gets only what they can see. Anyone can stop getting it with one link.
+- **For admins, an email when something new comes in** (memories, notes, requests to join, a
+  suggestion to invite someone): right away, then at most once an hour. Off in My settings.
 
 ### The selection
 
@@ -126,7 +146,10 @@ There are no passwords. Three ways in, all for people the family knows:
 
 - **A personal link.** An admin types a name (and maybe an email) on **Manage** and gets a link
   (`/join/…`) to send, for example on WhatsApp, or by email. Opening it and pressing
-  **Come in** signs that device in for a year. A new link cancels the old one.
+  **Come in** signs that device in for a year. A new link cancels the old one. The invitation
+  email, and the site for them, come in the language chosen for the person. The invitation is
+  linked to their card on the People page: chosen in the form, or found by any of its names
+  ("Miriam" and «מרים» are one card), so nobody gets a second card.
 - **A sign-in link by email**, for anyone whose address is on their member (set by an admin or
   on **My settings**): valid once, for 30 minutes.
 - **Google**, when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set: a verified address
@@ -137,7 +160,19 @@ with an unknown address). Admins see the request on **Manage**; once approved, t
 that asked comes in by itself. Blocking someone ends their links and all their devices. Only
 hashes of links, tokens and devices are stored.
 
+Members can't invite anyone themselves, but they can **suggest someone to invite** (My
+settings or People): a name, an email, the invitation's language and who they are. The
+suggestion waits on **Manage → Requests** with who suggested it; only when an admin approves it
+does the invitation go out by email.
+
 ## See a sample first
+
+**Online:** [memory-app-demo-eight.vercel.app](https://memory-app-demo-eight.vercel.app). Choose
+who to be at the door (an admin, family who see everything, or family who see only the
+selection) and look around Ruth Adler's place (made up). Nothing can be uploaded there, the AI
+gives prepared answers, and every hour it goes back to how it was.
+
+**On your computer:**
 
 ```bash
 npm install
@@ -235,11 +270,12 @@ version at the top of `updates.json`, with a few lines in he, de and en. A test 
   (640 px) for suggestions, dates and the selection; a chat's messages when someone has it read;
   a recording when someone has it written down (OpenAI). Without an AI key nothing leaves your
   hosting.
-- **Faces** are found on the device of whoever opens the faces page (in the browser, with
-  `@vladmandic/face-api`), never by the AI and never sent anywhere. What is kept is a short list
-  of numbers per face, in your own database, to suggest similar faces. It is off until an admin
-  turns it on, and anyone can choose "Don't find me" for their person: their faces are left out
-  and what was learned of them is deleted.
+- **Faces** are found by your own copy of the app, on its own server (YuNet and FaceNet, open
+  models in `models/faces`), never by the AI and never sent anywhere. What is kept is a list of
+  numbers per face, in your own database, to suggest and recognise similar faces. It is off
+  until an admin turns it on (and naming by itself is a second switch), and anyone can choose
+  "Don't find me" for their person: their faces are left out and what was learned of them is
+  deleted.
 - **Chats** are opened in the browser. Their messages go to the AI, part by part, only when
   someone has the chat read (the cost is shown first); what is saved is only the moments, photos,
   videos and voices that person brings in.
@@ -253,8 +289,8 @@ version at the top of `updates.json`, with a few lines in he, de and en. A test 
 ## Built with
 
 Next.js 16, React 19, Tailwind CSS 4, Drizzle ORM (Postgres: Neon online, PGlite locally),
-Vercel Blob, exifr (camera dates), `@vladmandic/face-api` (faces, in the browser), the Anthropic
-and OpenAI SDKs. Font: Google Sans.
+Vercel Blob, exifr (camera dates), YuNet and FaceNet with `onnxruntime-node` (faces, on the
+site's own server), the Anthropic and OpenAI SDKs. Font: Google Sans.
 
 ## License
 
