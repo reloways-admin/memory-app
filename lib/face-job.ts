@@ -6,6 +6,7 @@ import { decodePattern, encodePattern, iou } from "./face-model";
 import { KNOWN_EACH, type FaceBox } from "./faces";
 import { newId } from "./ids";
 import { getSettings } from "./memories";
+import { dropPortraits } from "./portrait";
 import { readMedia } from "./storage";
 
 /**
@@ -189,6 +190,8 @@ export async function deleteAllFaces(db: Db): Promise<void> {
   await db.delete(faceScansFirst);
   await db.delete(faceTrials);
   await db.delete(faceTrialScans);
+  // The pictures the site cut around faces go too; one picked by hand stays (lib/portrait.ts).
+  await dropPortraits(db);
 }
 
 /**
@@ -200,6 +203,7 @@ export async function forgetFacesOf(db: Db, personId: string): Promise<void> {
   await db.delete(facesNot).where(eq(facesNot.personId, personId));
   await db.delete(facesFirst).where(eq(facesFirst.personId, personId));
   await db.delete(facesNotFirst).where(eq(facesNotFirst.personId, personId));
+  await dropPortraits(db, personId);
 }
 
 /** The faces found on some photos being added, for the one adding them (app/api/faces/look). */

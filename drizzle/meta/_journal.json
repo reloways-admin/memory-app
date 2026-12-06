@@ -379,6 +379,20 @@
       "when": 1796545786622,
       "tag": "0053_people_merged",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796547497870,
+      "tag": "0054_person_portraits",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796548168920,
+      "tag": "0055_people_kept_in",
+      "breakpoints": true
     }
   ]
 }

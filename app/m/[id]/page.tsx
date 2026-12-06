@@ -391,7 +391,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
         )}
         {(card.people.length > 0 || faceCount > 0) && (
           <div>
-            <dt className="mb-1.5 text-xs text-faint">{t.memory.people}</dt>
+            <dt className="mb-1.5 text-xs text-faint">{card.kind === "photo" ? t.memory.peoplePhoto : t.memory.people}</dt>
             <dd className="flex flex-wrap items-center gap-1.5">
               {card.people.map((person) =>
                 plain ? (

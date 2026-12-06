@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Db } from "./db/client";
-import { faces, facesFirst, facesNot, facesNotFirst, inbox, members, memoryPeople, people, peopleMerged, peopleNotIn, settings } from "./db/schema";
+import { faces, facesFirst, facesNot, facesNotFirst, inbox, members, memoryPeople, people, peopleKeptIn, peopleMerged, peopleNotIn, settings } from "./db/schema";
 import { forgetFacesOf } from "./face-job";
 
 /**
@@ -35,6 +35,7 @@ export async function mergePeople(db: Db, keepId: string, goneId: string, by: st
   await db.execute(sql`insert into ${peopleNotIn} (memory_id, person_id) select memory_id, ${keepId} from ${peopleNotIn} where person_id = ${goneId} on conflict do nothing`);
   await db.delete(peopleNotIn).where(eq(peopleNotIn.personId, goneId));
   await db.delete(peopleNotIn).where(and(eq(peopleNotIn.personId, keepId), inArray(peopleNotIn.memoryId, theirMemories)));
+  await db.execute(sql`insert into ${peopleKeptIn} (memory_id, person_id) select memory_id, ${keepId} from ${peopleKeptIn} where person_id = ${goneId} on conflict do nothing`);
 
   // Their faces, and the faces said not to be them (but never a face that is theirs now).
   await db.update(faces).set({ personId: keepId }).where(eq(faces.personId, goneId));

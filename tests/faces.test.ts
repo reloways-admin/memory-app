@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUTO_AFTER, distance, faceCrop, FACES_TO_LEARN, GROUP_FACE, groupFaces, nearestFaces, PATTERN_LENGTH, recognise, SAME_FACE, SURE_FACE, SURE_VOTES, sureFaces, validBox, votesNeeded, frameInCrop, clearFace, MIN_FACE_SCORE } from "@/lib/faces";
+import { AUTO_AFTER, distance, faceCrop, FACES_TO_LEARN, GROUP_FACE, groupFaces, nearestFaces, portraitQuality, portraitSquare, PATTERN_LENGTH, recognise, SAME_FACE, SURE_FACE, SURE_VOTES, sureFaces, validBox, votesNeeded, frameInCrop, clearFace, MIN_FACE_SCORE } from "@/lib/faces";
 
 /**
  * A pattern of length 1 at distance `d` (one minus the cosine) from the direction `base`, turned
@@ -220,5 +220,39 @@ describe("grouping faces that look alike", () => {
     expect(twins[0].photos).toBe(2);
     const apart = groupFaces([face("y1", "m1", at(0, 1, 0)), face("y2", "m2", at(0, 1, 3)), face("y3", "m3", at(0, 1, 4))], GROUP_FACE, 1);
     expect(apart.map((group) => group.ids.length)).toEqual([1, 1, 1]);
+  });
+});
+
+describe("the best face for someone's picture", () => {
+  // A face 200 pixels wide on a 1000 by 1000 photo, its five points given in pixels.
+  const face = (points: number[], score = 0.95) => ({ box: { x: 0.4, y: 0.3, w: 0.2, h: 0.25 }, points: points.map((n) => n / 1000), score });
+  const straight = face([460, 400, 540, 400, 500, 450, 470, 490, 530, 490]);
+
+  it("likes a face looking straight ahead, level and upright", () => {
+    expect(portraitQuality(straight, 1000, 1000)).toBeGreaterThan(0.8);
+  });
+
+  it("leaves out a face turned aside, tilted, or upside down", () => {
+    expect(portraitQuality(face([460, 400, 540, 400, 535, 450, 470, 490, 530, 490]), 1000, 1000)).toBe(0);
+    expect(portraitQuality(face([460, 390, 540, 420, 500, 450, 470, 490, 530, 490]), 1000, 1000)).toBe(0);
+    expect(portraitQuality(face([460, 450, 540, 450, 500, 400, 470, 380, 530, 380]), 1000, 1000)).toBe(0);
+    expect(portraitQuality({ ...straight, points: null }, 1000, 1000)).toBe(0);
+  });
+
+  it("likes the straighter and the larger face more", () => {
+    const aside = face([460, 400, 540, 400, 515, 450, 470, 490, 530, 490]);
+    expect(portraitQuality(straight, 1000, 1000)).toBeGreaterThan(portraitQuality(aside, 1000, 1000));
+    expect(portraitQuality(straight, 1000, 1000)).toBeGreaterThan(portraitQuality(straight, 500, 500));
+  });
+
+  it("cuts a square around the face kept inside the photo, or the middle when there is no face", () => {
+    const square = portraitSquare({ x: 0.4, y: 0.3, w: 0.2, h: 0.25 }, 1000, 800);
+    expect(square.side).toBe(Math.round(Math.min(800, 0.25 * 800 * 2.1, 0.2 * 1000 * 2.1)));
+    expect(square.left).toBeGreaterThanOrEqual(0);
+    expect(square.left + square.side).toBeLessThanOrEqual(1000);
+    expect(square.top + square.side).toBeLessThanOrEqual(800);
+    expect(portraitSquare(null, 1000, 800)).toEqual({ left: 100, top: 0, side: 800 });
+    const corner = portraitSquare({ x: 0, y: 0, w: 0.3, h: 0.3 }, 1000, 1000);
+    expect(corner).toMatchObject({ left: 0, top: 0 });
   });
 });

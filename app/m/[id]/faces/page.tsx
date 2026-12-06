@@ -1,6 +1,8 @@
 import { asc, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
-import { faces, people } from "@/lib/db/schema";
+import { isAdmin } from "@/lib/auth";
+import { faces, memoryPeople, people } from "@/lib/db/schema";
+import { clearFace } from "@/lib/faces";
 import { getMemory } from "@/lib/memories";
 import { mediaUrl, pageContext } from "@/lib/page";
 import { nameFor } from "@/lib/names";
@@ -18,20 +20,27 @@ export async function generateMetadata() {
  */
 export default async function PhotoFacesPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { db, settings, lang, t } = await pageContext();
+  const { db, settings, lang, t, viewer } = await pageContext();
   const card = await getMemory(db, id);
   if (!card || card.hiddenAt || !settings.facesOn) notFound();
   const src = mediaUrl(card.fullPath);
   if (!src) notFound();
-  const [found, everyone] = await Promise.all([
-    db.select({ id: faces.id, box: faces.box, personId: faces.personId }).from(faces).where(eq(faces.memoryId, card.id)).orderBy(asc(faces.id)),
+  const [found, everyone, who] = await Promise.all([
+    db.select({ id: faces.id, box: faces.box, personId: faces.personId, score: faces.score }).from(faces).where(eq(faces.memoryId, card.id)).orderBy(asc(faces.id)),
     db.select({ id: people.id, name: people.name, names: people.names, out: people.faceOptOut }).from(people).orderBy(asc(people.name)),
+    db.select({ id: memoryPeople.personId }).from(memoryPeople).where(eq(memoryPeople.memoryId, card.id)),
   ]);
   const names = new Map(everyone.map((person) => [person.id, nameFor(person, lang)]));
   const choices = everyone
     .filter((person) => !person.out)
     .map((person) => ({ id: person.id, name: names.get(person.id) ?? person.name }))
     .sort((a, b) => a.name.localeCompare(b.name, lang));
+  // Once every clear face here is named: the people in "Who's in it" whose face isn't on it, to be
+  // taken off by whoever may edit the photo (app/actions.ts: removeFromPhoto).
+  const named = new Set(found.flatMap((face) => (face.personId ? [face.personId] : [])));
+  const allNamed = named.size > 0 && !found.some((face) => !face.personId && clearFace(face.score));
+  const extras = allNamed ? who.filter((row) => !named.has(row.id)).map((row) => ({ id: row.id, name: names.get(row.id) ?? "" })) : [];
+  const canEdit = isAdmin(viewer) || card.authorId === viewer.id;
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
       <TitleRow title={t.faces.fixLink} back={{ href: `/m/${card.id}`, label: t.faces.fixBack }} />
@@ -40,6 +49,8 @@ export default async function PhotoFacesPage({ params }: { params: Promise<{ id:
         src={src}
         faces={found.map((face) => ({ id: face.id, box: face.box, personId: face.personId, name: face.personId ? (names.get(face.personId) ?? null) : null }))}
         people={choices}
+        memoryId={card.id}
+        extras={canEdit ? extras : []}
       />
     </div>
   );

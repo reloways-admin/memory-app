@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
-import { fixFace } from "@/app/face-actions";
+import { removeFromPhoto } from "@/app/actions";
+import { fixFace, keepOnPhoto, putBackOnPhoto } from "@/app/face-actions";
 import type { Lang } from "@/lib/dates";
 import type { FaceBox } from "@/lib/faces";
 import { MESSAGES } from "@/lib/i18n/messages";
@@ -14,7 +15,22 @@ type PhotoFace = { id: string; box: FaceBox; personId: string | null; name: stri
  * (app/m/[id]/faces). A tap on a face: "not them" takes the name back, or someone else is chosen
  * for it (app/face-actions.ts: fixFace). The photo's "Who's in it" follows.
  */
-export function PhotoFaces({ lang, src, faces, people }: { lang: Lang; src: string; faces: PhotoFace[]; people: { id: string; name: string }[] }) {
+export function PhotoFaces({
+  lang,
+  src,
+  faces,
+  people,
+  memoryId,
+  extras = [],
+}: {
+  lang: Lang;
+  src: string;
+  faces: PhotoFace[];
+  people: { id: string; name: string }[];
+  memoryId: string;
+  /** In "Who's in it" without a face here, once every face is named (app/m/[id]/faces), for whoever may edit the photo. */
+  extras?: { id: string; name: string }[];
+}) {
   const f = MESSAGES[lang].faces;
   const router = useRouter();
   const [at, setAt] = useState<string | null>(faces.length === 1 ? faces[0].id : null);
@@ -22,11 +38,18 @@ export function PhotoFaces({ lang, src, faces, people }: { lang: Lang; src: stri
   const [pending, start] = useTransition();
   const face = faces.find((one) => one.id === at) ?? null;
   const panel = useRef<HTMLDivElement>(null);
+  // Who left "Who's in it" as the faces were named (lib/face-fix.ts: followFaces), a tap from coming back.
+  const [gone, setGone] = useState<string[]>([]);
+  const [kept, setKept] = useState(false);
+  const nameOf = (id: string) => people.find((one) => one.id === id)?.name ?? extras.find((one) => one.id === id)?.name ?? "…";
+  const list = (ids: string[]) => new Intl.ListFormat(lang, { type: "conjunction" }).format(ids.map(nameOf));
 
   const save = (to: string | null) =>
     start(async () => {
-      if (face && (await fixFace(face.id, to)).ok) {
+      const result = face ? await fixFace(face.id, to) : null;
+      if (result?.ok) {
         setPick("");
+        if (result.gone?.length) setGone(result.gone);
         router.refresh();
       }
     });
@@ -34,6 +57,62 @@ export function PhotoFaces({ lang, src, faces, people }: { lang: Lang; src: stri
   return (
     <section className="mt-6">
       <p className="text-soft">{faces.length ? f.fixHelp : f.fixNone}</p>
+      {gone.length > 0 && (
+        <p role="status" className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[14px] bg-glow-soft px-4 py-3 text-sm font-medium">
+          {f.followGone(list(gone), gone.length)}
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() =>
+              start(async () => {
+                if ((await putBackOnPhoto(memoryId, gone)).ok) {
+                  setGone([]);
+                  router.refresh();
+                }
+              })
+            }
+            className="underline underline-offset-2 disabled:opacity-50"
+          >
+            {f.undo}
+          </button>
+        </p>
+      )}
+      {!gone.length && !kept && extras.length > 0 && (
+        <div className="mt-4 rounded-[14px] bg-glow-soft px-4 py-3 text-sm">
+          <p className="font-medium">{f.extraTitle(list(extras.map((one) => one.id)))}</p>
+          <p className="mt-0.5 text-soft">{f.extraHelp}</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  if ((await removeFromPhoto(memoryId, extras.map((one) => one.id))).ok) {
+                    setGone(extras.map((one) => one.id));
+                    router.refresh();
+                  }
+                })
+              }
+              className="btn-primary rounded-full px-4 py-1.5 text-sm font-medium disabled:opacity-50"
+            >
+              {f.extraRemove}
+            </button>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  await keepOnPhoto(memoryId, extras.map((one) => one.id));
+                  setKept(true);
+                })
+              }
+              className="rounded-full bg-card px-4 py-1.5 text-sm ring-1 ring-line hover:ring-ink/30"
+            >
+              {f.extraKeep}
+            </button>
+          </div>
+        </div>
+      )}
       {/* On a computer the choices sit beside the photo; on a phone, under it. */}
       <div className="mt-5 md:grid md:grid-cols-[minmax(0,1fr)_300px] md:items-start md:gap-5">
       <div className="flex justify-center overflow-hidden rounded-[18px] bg-print">

@@ -30,9 +30,11 @@ export default async function JoinPage({ params, searchParams }: PageProps<"/joi
   const photoId = settings?.invitePhoto?.match(/^m\/([a-z0-9]{8,20})\/invite\.jpg$/)?.[1];
   const photo = photoId ? `/p/${photoId}.jpg` : null;
 
+  // The page in the invited person's language and its direction (members.lang, chosen when inviting),
+  // also when their browser's language is another one.
   if (!member || invalidParam) {
     return (
-      <div className="pt-4">
+      <div lang={lang} dir={t.dir} className="pt-4">
         <div className="mb-6">
           <LangChoice lang={lang} label={t.nav.language} />
         </div>
@@ -43,7 +45,7 @@ export default async function JoinPage({ params, searchParams }: PageProps<"/joi
   }
 
   return (
-    <div className="rise pt-4">
+    <div lang={lang} dir={t.dir} className="rise pt-4">
       {/* The three languages in plain sight, above the photo (components/LangSwitch.tsx). */}
       <div className="mb-6">
         <LangChoice lang={lang} label={t.nav.language} />

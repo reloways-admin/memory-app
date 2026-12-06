@@ -6,6 +6,8 @@ import { knownFaces } from "./face-job";
 import { decodePattern } from "./face-model";
 import { AUTO_AFTER, distance, GROUP_FACE, GROUP_PHOTOS, groupFaces, MIN_FACE_SCORE, SAME_FACE, SURE_FACE, sureFaces, type FaceBox, type Pattern } from "./faces";
 import { getSettings, SHOWN } from "./memories";
+import { followAllFaces, followFaces } from "./face-fix";
+import { refreshPortraits } from "./portrait";
 
 /**
  * Faces put right behind the scenes, over all the photos at once (lib/faces.ts), after the scheduled
@@ -29,7 +31,7 @@ async function signatureOf(db: Db, auto: boolean): Promise<string> {
   const [no] = await db.select({ n: count() }).from(facesNot);
   const [out] = await db.select({ n: count() }).from(people).where(eq(people.faceOptOut, true));
   // The rules too: a new version with other rules goes over everything once more.
-  const rules = [SAME_FACE, SURE_FACE, GROUP_FACE, GROUP_PHOTOS, MIN_FACE_SCORE, AUTO_AFTER].join(",");
+  const rules = [SAME_FACE, SURE_FACE, GROUP_FACE, GROUP_PHOTOS, MIN_FACE_SCORE, AUTO_AFTER, "portraits-1", "follow-1"].join(",");
   return [row?.all, row?.named, row?.last, no?.n, out?.n, auto ? 1 : 0, rules].join("|");
 }
 
@@ -110,6 +112,12 @@ export async function sweepFaces(db: Db, force = false): Promise<{ swept: boolea
     for (let at = 0; at < group.ids.length; at += 500) await db.update(faces).set({ groupId: group.groupId }).where(inArray(faces.id, group.ids.slice(at, at + 500)));
   }
 
+  // "Who's in the photo" follows the faces members named (lib/face-fix.ts: followAllFaces).
+  await followAllFaces(db);
+
+  // Each person's picture follows their clearest face (lib/portrait.ts); a picture that can't be cut now is tried next time.
+  await refreshPortraits(db).catch((error: unknown) => console.error(`[portraits] ${error instanceof Error ? error.message : "failed"}`));
+
   const signature = await signatureOf(db, place.facesAuto);
   await db
     .insert(faceSweeps)
@@ -183,5 +191,7 @@ export async function nameGroupFaces(db: Db, groupId: string, personId: string, 
       theirs.add(face.memoryId);
     }
   }
+  // The photos whose faces are all named now follow them ("Who's in the photo").
+  for (const memoryId of new Set(rest.map((face) => face.memoryId))) await followFaces(db, memoryId, true);
   return named;
 }

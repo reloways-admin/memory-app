@@ -92,6 +92,16 @@ export function mediaUrl(path: string | null | undefined): string | null {
   return path ? `/media/${path}` : null;
 }
 
+/**
+ * The picture shown for a person (lib/portrait.ts): one picked for them by hand first, then their
+ * own photo as a member, then the close-up the site cut around their face, then the newest photo
+ * they are in; none (their initial is shown).
+ */
+export function personPictureUrl(person: { face: string | null; portrait: string | null; portraitManual: boolean; thumb: string | null }): string | null {
+  if (person.portrait && person.portraitManual) return mediaUrl(person.portrait);
+  return person.face ?? mediaUrl(person.portrait) ?? mediaUrl(person.thumb);
+}
+
 /** A positive whole number from an address segment, or null. */
 export function intParam(value: string, min: number, max: number): number | null {
   if (!/^\d{1,4}$/.test(value)) return null;

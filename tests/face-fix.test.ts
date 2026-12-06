@@ -4,7 +4,7 @@ vi.mock("server-only", () => ({}));
 
 import { eq } from "drizzle-orm";
 import { openLocalDb, type Db } from "@/lib/db/client";
-import { faceScans, faces, memories, memoryPeople, people, peopleNotIn } from "@/lib/db/schema";
+import { faceScans, faces, members, memories, memoryPeople, people, peopleNotIn } from "@/lib/db/schema";
 import { photosNotFound, putBack, takeOff } from "@/lib/face-fix";
 import { encodePattern } from "@/lib/face-model";
 
@@ -71,5 +71,65 @@ describe("putting “Who's in it” right by the faces", () => {
     await putBack(db, "personpaul", taken);
     expect(await db.select().from(memoryPeople).where(eq(memoryPeople.personId, "personpaul"))).toHaveLength(5);
     expect(await db.select().from(peopleNotIn)).toEqual([]);
+  });
+});
+
+describe("“Who's in the photo” follows the faces", () => {
+  it("lets go of those without a face once every face on the photo is named, and can bring them back", async () => {
+    const { backOnPhoto, followFaces } = await import("@/lib/face-fix");
+    await db.insert(memories).values(photo("mem00009"));
+    await db.insert(memoryPeople).values([
+      { memoryId: "mem00009", personId: "personpaul" },
+      { memoryId: "mem00009", personId: "personanna" },
+    ]);
+    await db.insert(faces).values([face("face0091", "mem00009", near(0, 90), "personanna"), face("face0092", "mem00009", near(5, 91))]);
+    // One face still unnamed: nothing changes yet.
+    expect(await followFaces(db, "mem00009")).toEqual([]);
+    await db.update(faces).set({ personId: "personanna" }).where(eq(faces.id, "face0092"));
+    expect(await followFaces(db, "mem00009")).toEqual(["personpaul"]);
+    expect((await db.select().from(memoryPeople).where(eq(memoryPeople.memoryId, "mem00009"))).map((row) => row.personId)).toEqual(["personanna"]);
+    await backOnPhoto(db, "mem00009", ["personpaul"]);
+    expect((await db.select().from(memoryPeople).where(eq(memoryPeople.memoryId, "mem00009"))).map((row) => row.personId).sort()).toEqual(["personanna", "personpaul"]);
+  });
+});
+
+describe("behind the scenes, “Who's in the photo” follows only faces members named", () => {
+  it("takes off names without a face on photos whose faces members named, never where the site guessed", async () => {
+    const { followAllFaces } = await import("@/lib/face-fix");
+    await db.insert(memories).values([photo("mem00010"), photo("mem00011")]);
+    await db.insert(memoryPeople).values([
+      { memoryId: "mem00010", personId: "personpaul" },
+      { memoryId: "mem00010", personId: "personanna" },
+      { memoryId: "mem00011", personId: "personpaul" },
+      { memoryId: "mem00011", personId: "personanna" },
+    ]);
+    await db.insert(faces).values([face("face0101", "mem00010", near(0, 92), "personanna"), face("face0111", "mem00011", near(0, 93), "personanna")]);
+    // On photo 11 the site named Anna by itself, and nobody checked it yet.
+    await db.update(faces).set({ auto: true }).where(eq(faces.id, "face0111"));
+    expect(await followAllFaces(db)).toBe(1);
+    expect((await db.select().from(memoryPeople).where(eq(memoryPeople.memoryId, "mem00010"))).map((row) => row.personId)).toEqual(["personanna"]);
+    expect((await db.select().from(memoryPeople).where(eq(memoryPeople.memoryId, "mem00011"))).length).toBe(2);
+  });
+});
+
+describe("the photos to ask about", () => {
+  it("lists photos with an unnamed face and names without a face there, for everyone or for whoever added them", async () => {
+    const { photosToAsk } = await import("@/lib/face-fix");
+    await db.insert(members).values([
+      { id: "member001", name: "Ruth", role: "owner" },
+      { id: "member002", name: "Lena", role: "member" },
+    ]);
+    await db.insert(memories).values([{ ...photo("mem00020"), authorId: "member002" }, { ...photo("mem00021"), authorId: "member001" }]);
+    await db.insert(memoryPeople).values([
+      { memoryId: "mem00020", personId: "personpaul" },
+      { memoryId: "mem00021", personId: "personanna" },
+    ]);
+    // Photo 20: an unnamed face, Paul named on the photo without a face. Photo 21: Anna's face named, nothing to ask.
+    await db.insert(faces).values([face("face0201", "mem00020", near(5, 94)), face("face0211", "mem00021", near(0, 95), "personanna")]);
+    const all = await photosToAsk(db, null);
+    expect(all.find((one) => one.memoryId === "mem00020")).toMatchObject({ options: ["personpaul"], faces: [{ id: "face0201", personId: null }] });
+    expect(all.some((one) => one.memoryId === "mem00021")).toBe(false);
+    expect((await photosToAsk(db, "member002")).map((one) => one.memoryId)).toEqual(["mem00020"]);
+    expect(await photosToAsk(db, "member001")).toEqual([]);
   });
 });

@@ -65,6 +65,12 @@ export default async function FacesPage() {
       <p className="mt-2 max-w-prose text-soft">{f.hubHelp}</p>
       {!settings.facesAuto && <p className="mt-3 max-w-prose rounded-[14px] bg-raised px-4 py-3 text-sm text-soft">{f.autoOff}</p>}
 
+      <p className="mt-4">
+        <Link href="/who" className="rounded-full bg-card px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
+          {f.whoTitle}
+        </Link>
+      </p>
+
       <FaceGroups lang={lang} people={options} groups={groups} />
 
       <section className="mt-10">

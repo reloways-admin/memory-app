@@ -5,7 +5,7 @@ import { isAdmin } from "@/lib/auth";
 import { members, people } from "@/lib/db/schema";
 import { likelySame, mergedInto } from "@/lib/people-merge";
 import { getPerson, oftenTogether, personMemories, personPicture } from "@/lib/memories";
-import { maybeTranslated, mediaUrl, pageContext } from "@/lib/page";
+import { maybeTranslated, mediaUrl, pageContext, personPictureUrl } from "@/lib/page";
 import { aiEnabled } from "@/lib/ai";
 import { cardRefs, personRefs } from "@/lib/translate";
 import { keptTranslations } from "@/lib/translate-run";
@@ -16,6 +16,7 @@ import { MemoryTile } from "@/components/MemoryTile";
 
 import { EntityEditor } from "@/components/EntityEditor";
 import { MergePerson } from "@/components/MergePerson";
+import { PortraitPicker } from "@/components/PortraitPicker";
 import { TitleRow } from "@/components/BackButton";
 import { Avatar } from "@/components/Avatar";
 import { roleIn } from "@/lib/roles";
@@ -49,7 +50,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
           {/* The person remembered: the place's own portrait (as on People), not the newest photo they are in. */}
           <Avatar
             name={name}
-            src={(person.id === settings.subjectPersonId ? mediaUrl(settings.invitePhoto) : null) ?? picture.face ?? mediaUrl(picture.thumb)}
+            src={(person.id === settings.subjectPersonId && !picture.portraitManual ? mediaUrl(settings.invitePhoto) : null) ?? personPictureUrl(picture)}
             size={96}
             className="h-20! w-20! sm:h-28! sm:w-28!"
           />
@@ -109,6 +110,14 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
             </>
           )}
         </div>
+        {(isAdmin(viewer) || own) && (
+          <PortraitPicker
+            lang={lang}
+            personId={person.id}
+            manual={picture.portraitManual}
+            photos={original.flatMap((card) => (card.kind === "photo" && card.thumbPath && mediaUrl(card.thumbPath) ? [{ id: card.id, thumb: mediaUrl(card.thumbPath)! }] : []))}
+          />
+        )}
         {isAdmin(viewer) && (
           <MergePerson
             lang={lang}

@@ -11,7 +11,7 @@ import { reachOf, requireArchive, visibleWhere } from "@/lib/calm-access";
 import { getSettings, SHOWN } from "@/lib/memories";
 import { decodePattern } from "@/lib/face-model";
 import { deleteAllFaces, faceProgress, forgetFacesOf } from "@/lib/face-job";
-import { photosNotFound, putBack, takeOff } from "@/lib/face-fix";
+import { backOnPhoto, followFaces, keptOnPhoto, photosNotFound, putBack, takeOff } from "@/lib/face-fix";
 import { groupList, groupSample, nameGroupFaces } from "@/lib/face-sweep";
 import { mediaUrl } from "@/lib/page";
 
@@ -109,6 +109,7 @@ export async function nameFace(faceId: unknown, personId: unknown): Promise<{ ok
   const face = (await db.select({ memoryId: faces.memoryId }).from(faces).innerJoin(memories, eq(memories.id, faces.memoryId)).where(and(eq(faces.id, parsed.data.faceId), seen)).limit(1))[0];
   if (!face) return { ok: false, named: 0 };
   await nameIt(db, { id: parsed.data.faceId, memoryId: face.memoryId }, parsed.data.personId, viewer.id);
+  await followFaces(db, face.memoryId);
   revalidatePath(`/people/${parsed.data.personId}`);
   return { ok: true, named: await named(db, parsed.data.personId) };
 }
@@ -239,6 +240,7 @@ export async function answerFaces(personId: unknown, yes: unknown, no: unknown):
       .innerJoin(memories, eq(memories.id, faces.memoryId))
       .where(and(inArray(faces.id, yesIds), isNull(faces.personId), visibleWhere(await reachOf(db, await getSettings(db), viewer))));
     for (const face of open) await nameIt(db, face, who, viewer.id);
+    for (const memoryId of new Set(open.map((face) => face.memoryId))) await followFaces(db, memoryId);
   }
   if (noIds.length) {
     const here = (await db.select({ id: faces.id }).from(faces).where(inArray(faces.id, noIds))).map((row) => row.id);
@@ -394,6 +396,9 @@ export async function checkAuto(personId: unknown, right: unknown, wrong: unknow
     const rows = await db.select({ id: faces.id, memoryId: faces.memoryId, addedWho: faces.addedWho }).from(faces).where(and(inArray(faces.id, wrongIds), eq(faces.personId, who)));
     for (const face of rows) await takeBack(db, face, who, true);
   }
+  // Checked now: photos whose faces are all named follow them ("Who's in the photo").
+  const checked = rightIds.length ? await db.select({ memoryId: faces.memoryId }).from(faces).where(inArray(faces.id, rightIds)) : [];
+  for (const memoryId of new Set(checked.map((row) => row.memoryId))) await followFaces(db, memoryId, true);
   revalidatePath(`/people/${who}`);
   revalidatePath("/people");
   return { ok: true, named: await named(db, who), left: await uncheckedCount(db, who) };
@@ -404,7 +409,7 @@ export async function checkAuto(personId: unknown, right: unknown, wrong: unknow
  * was named for (`to` null). Anyone in the family who sees the whole place; the old name isn't
  * suggested for that face again.
  */
-export async function fixFace(faceId: unknown, to: unknown): Promise<{ ok: boolean }> {
+export async function fixFace(faceId: unknown, to: unknown): Promise<{ ok: boolean; gone?: string[] }> {
   const viewer = await requireArchive();
   const parsed = z.object({ faceId: z.string().regex(ID), to: z.string().regex(ID).nullable() }).safeParse({ faceId, to: to ?? null });
   if (!parsed.success) return { ok: false };
@@ -426,8 +431,30 @@ export async function fixFace(faceId: unknown, to: unknown): Promise<{ ok: boole
   const was = face.personId;
   if (was) await takeBack(db, face, was, true);
   if (target) await nameIt(db, face, target, viewer.id);
+  // Every face named now: "Who's in it" follows the faces (lib/face-fix.ts), undone in one tap (putBackOnPhoto).
+  const gone = await followFaces(db, face.memoryId);
   revalidatePath(`/m/${face.memoryId}`);
-  for (const id of [was, target]) if (id) revalidatePath(`/people/${id}`);
+  for (const id of [was, target, ...gone]) if (id) revalidatePath(`/people/${id}`);
+  return { ok: true, gone };
+}
+
+/** "Keep": these people are in the photo though no face of theirs is named (followFaces leaves them). */
+export async function keepOnPhoto(memoryId: unknown, personIds: unknown): Promise<{ ok: boolean }> {
+  await requireArchive();
+  const parsed = z.object({ memoryId: z.string().regex(ID), personIds: z.array(z.string().regex(ID)).min(1).max(50) }).safeParse({ memoryId, personIds });
+  if (!parsed.success) return { ok: false };
+  await keptOnPhoto(await getDb(), parsed.data.memoryId, parsed.data.personIds);
+  return { ok: true };
+}
+
+/** Undoing what followed the faces on a photo (fixFace): they are back in its "Who's in it". */
+export async function putBackOnPhoto(memoryId: unknown, personIds: unknown): Promise<{ ok: boolean }> {
+  await requireArchive();
+  const parsed = z.object({ memoryId: z.string().regex(ID), personIds: z.array(z.string().regex(ID)).min(1).max(50) }).safeParse({ memoryId, personIds });
+  if (!parsed.success) return { ok: false };
+  const db = await getDb();
+  await backOnPhoto(db, parsed.data.memoryId, parsed.data.personIds);
+  revalidatePath(`/m/${parsed.data.memoryId}`);
   return { ok: true };
 }
 

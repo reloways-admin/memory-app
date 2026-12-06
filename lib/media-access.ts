@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { isAdmin, type Viewer } from "@/lib/auth";
 import type { Db } from "@/lib/db/client";
-import { inbox, members, memories, momentInbox, settings, voiceInbox } from "@/lib/db/schema";
+import { inbox, members, memories, momentInbox, people, settings, voiceInbox } from "@/lib/db/schema";
 import { seesMemory, type Calm } from "@/lib/calm";
 import { reachOf, visibleWhere } from "@/lib/calm-access";
 import { getSettings } from "@/lib/memories";
@@ -57,6 +57,12 @@ export async function mayOpen(db: Db, viewer: Viewer, file: string): Promise<boo
   const name = file.slice(file.lastIndexOf("/") + 1);
   if (name === "face.jpg") return (await db.select({ id: members.id }).from(members).where(eq(members.photo, file)).limit(1)).length > 0;
   if (name === "invite.jpg") return (await getSettings(db))?.invitePhoto === file;
+  // A person's picture (lib/portrait.ts) opens for whoever may see the photo it was cut from.
+  if (name.startsWith("portrait-")) {
+    const from = (await db.select({ memoryId: people.portraitFrom }).from(people).where(eq(people.portrait, file)).limit(1))[0]?.memoryId;
+    const source = from ? (await db.select({ thumb: memories.thumbPath }).from(memories).where(eq(memories.id, from)).limit(1))[0]?.thumb : null;
+    return source ? mayOpen(db, viewer, source) : false;
+  }
 
   const folder = file.split("/")[1];
   const [own, place] = await Promise.all([

@@ -357,6 +357,9 @@ export type PersonRow = {
   thumb: string | null;
   /** When the person is a member here: the photo they chose (or Google's), their card's picture. */
   face: string | null;
+  /** Their close-up (lib/portrait.ts), and whether it was picked by hand. */
+  portrait: string | null;
+  portraitManual: boolean;
 };
 
 export async function listPeople(db: Db): Promise<PersonRow[]> {
@@ -366,6 +369,8 @@ export async function listPeople(db: Db): Promise<PersonRow[]> {
       name: localName(people),
       relation: people.relation,
       about: people.about,
+      portrait: people.portrait,
+      portraitManual: people.portraitManual,
       count: sql<number>`count(${memories.id})::int`,
       firstYear: sql<number | null>`min(${memories.year})`,
       lastYear: sql<number | null>`max(${memories.year})`,
@@ -395,8 +400,8 @@ export async function getPerson(db: Db, id: string) {
  * The picture for a person's card, as on the People list: their own photo when they are a member
  * here (or Google's), else the newest photo they are in, else none (an initial is shown).
  */
-export async function personPicture(db: Db, personId: string): Promise<{ face: string | null; thumb: string | null }> {
-  const [member, latest] = await Promise.all([
+export async function personPicture(db: Db, personId: string): Promise<{ face: string | null; thumb: string | null; portrait: string | null; portraitManual: boolean }> {
+  const [member, latest, own] = await Promise.all([
     db.select({ photo: members.photo, picture: members.picture }).from(members).where(eq(members.personId, personId)).limit(1),
     db
       .select({ thumb: memories.thumbPath })
@@ -405,8 +410,9 @@ export async function personPicture(db: Db, personId: string): Promise<{ face: s
       .where(and(eq(memoryPeople.personId, personId), isNotNull(memories.thumbPath), SHOWN))
       .orderBy(sql`${memories.takenAt} desc nulls last`)
       .limit(1),
+    db.select({ portrait: people.portrait, manual: people.portraitManual }).from(people).where(eq(people.id, personId)).limit(1),
   ]);
-  return { face: member[0] ? faceUrl(member[0]) : null, thumb: latest[0]?.thumb ?? null };
+  return { face: member[0] ? faceUrl(member[0]) : null, thumb: latest[0]?.thumb ?? null, portrait: own[0]?.portrait ?? null, portraitManual: !!own[0]?.manual };
 }
 
 export function personMemories(db: Db, personId: string) {

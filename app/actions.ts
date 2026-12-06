@@ -3,10 +3,12 @@ import { isSubjectCard, nameFromSubjectCard, nameSubjectCard } from "@/lib/subje
 import { mayTouch, reachOf, requireArchive } from "@/lib/calm-access";
 import { freshIds } from "@/lib/media-access";
 import { dropWaiting, findableOf, keepWaiting } from "@/lib/face-look";
+import { keptOnPhoto } from "@/lib/face-fix";
 import { mergePeople } from "@/lib/people-merge";
+import { choosePortraitPhoto, portraitBackToSite } from "@/lib/portrait";
 import { isDoorMember, isPublicDemo } from "@/lib/demo";
 
-import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -28,6 +30,7 @@ import {
   accessRequests,
   comments,
   eventTitles,
+  faces,
   hearts,
   inbox,
   loginTokens,
@@ -36,6 +39,7 @@ import {
   memories,
   memoryPeople,
   people,
+  peopleNotIn,
   places,
   sessions,
   settings,
@@ -606,6 +610,30 @@ export async function fillMemory(input: unknown): Promise<{ ok: boolean; filled:
   return { ok: true, filled };
 }
 
+/**
+ * People in a photo's "Who's in it" whose face isn't on it, taken off (the photo's faces page, once
+ * every face there is named: components/faces/PhotoFaces.tsx): by whoever may edit the photo. Never
+ * someone whose face is named there; remembered as "not in this photo" (lib/find-person.ts).
+ */
+export async function removeFromPhoto(memoryId: unknown, personIds: unknown): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  const parsed = z.object({ memoryId: z.string().regex(/^[a-z0-9]{8,20}$/), personIds: z.array(z.string().regex(/^[a-z0-9]{8,20}$/)).min(1).max(50) }).safeParse({ memoryId, personIds });
+  if (!parsed.success) return { ok: false };
+  const db = await getDb();
+  if (!(await editableMemory(db, viewer, parsed.data.memoryId))) return { ok: false };
+  const named = new Set(
+    (await db.select({ id: faces.personId }).from(faces).where(and(eq(faces.memoryId, parsed.data.memoryId), isNotNull(faces.personId)))).map((row) => row.id),
+  );
+  const gone = parsed.data.personIds.filter((id) => !named.has(id));
+  if (gone.length) {
+    await db.delete(memoryPeople).where(and(eq(memoryPeople.memoryId, parsed.data.memoryId), inArray(memoryPeople.personId, gone)));
+    await db.insert(peopleNotIn).values(gone.map((personId) => ({ memoryId: parsed.data.memoryId, personId }))).onConflictDoNothing();
+  }
+  revalidatePath(`/m/${parsed.data.memoryId}`);
+  refresh();
+  return { ok: true };
+}
+
 export async function updateMemory(input: unknown): Promise<{ ok: boolean; error?: "video" }> {
   const viewer = await requireMember();
   const parsed = memoryEdit.safeParse(input);
@@ -635,10 +663,13 @@ export async function updateMemory(input: unknown): Promise<{ ok: boolean; error
     })
     .where(eq(memories.id, data.id));
   translateLater(memoryRefs(data.id), viewer.id);
+  const before = new Set((await db.select({ id: memoryPeople.personId }).from(memoryPeople).where(eq(memoryPeople.memoryId, data.id))).map((row) => row.id));
   await db.delete(memoryPeople).where(eq(memoryPeople.memoryId, data.id));
   if (validPeople.length) {
     await db.insert(memoryPeople).values(validPeople.map((personId) => ({ memoryId: data.id, personId })));
   }
+  // Added here by hand: they stay when "Who's in the photo" follows the faces (lib/face-fix.ts).
+  await keptOnPhoto(db, data.id, validPeople.filter((id) => !before.has(id)));
   refresh();
   return { ok: true };
 }
@@ -903,6 +934,35 @@ export async function mergePerson(keepId: unknown, goneId: unknown): Promise<{ o
     refresh();
   }
   return result;
+}
+
+/**
+ * Someone's picture picked by hand (lib/portrait.ts): one of the photos they are in, cut around
+ * their face there when it is known, else from the middle; `memoryId` null hands it back to the
+ * site's own pick. An admin, or the person themselves (their own card).
+ */
+export async function choosePortrait(personId: unknown, memoryId: unknown): Promise<{ ok: boolean }> {
+  const viewer = await requireArchive();
+  const parsed = z.object({ personId: z.string().regex(/^[a-z0-9]{8,20}$/), memoryId: z.string().regex(/^[a-z0-9]{8,20}$/).nullable() }).safeParse({ personId, memoryId: memoryId ?? null });
+  if (!parsed.success) return { ok: false };
+  const db = await getDb();
+  const own = (await db.select({ personId: members.personId }).from(members).where(eq(members.id, viewer.id)).limit(1))[0]?.personId === parsed.data.personId;
+  if (!own && !isAdmin(viewer)) return { ok: false };
+  if (parsed.data.memoryId) {
+    // Only a photo they are in, and that is shown.
+    const theirs = await db
+      .select({ id: memories.id })
+      .from(memoryPeople)
+      .innerJoin(memories, eq(memories.id, memoryPeople.memoryId))
+      .where(and(eq(memoryPeople.personId, parsed.data.personId), eq(memories.id, parsed.data.memoryId), SHOWN, isNotNull(memories.fullPath)))
+      .limit(1);
+    if (!theirs.length || !(await choosePortraitPhoto(db, parsed.data.personId, parsed.data.memoryId))) return { ok: false };
+  } else {
+    await portraitBackToSite(db, parsed.data.personId);
+  }
+  revalidatePath(`/people/${parsed.data.personId}`);
+  refresh();
+  return { ok: true };
 }
 
 export async function createPlace(name: string): Promise<{ id: string; name: string } | null> {

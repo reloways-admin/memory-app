@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { onlyCalm } from "@/lib/calm";
+import { photosToAsk } from "@/lib/face-fix";
 import { listPeople } from "@/lib/memories";
-import { mediaUrl, pageContext } from "@/lib/page";
+import { mediaUrl, pageContext, personPictureUrl } from "@/lib/page";
 import { keptTranslations } from "@/lib/translate-run";
 import { AddPersonForm } from "@/components/AddPersonForm";
 import { TitleRow } from "@/components/BackButton";
@@ -19,12 +21,15 @@ import { SubjectMake } from "@/components/SubjectMake";
  */
 export default async function PeoplePage({ searchParams }: PageProps<"/people">) {
   const view = (await searchParams).view === "tree" ? "tree" : "list";
-  const { db, viewer, settings, lang, t } = await pageContext();
+  const { db, viewer, settings, lang, t, calm } = await pageContext();
   const everyone = await listPeople(db);
+  // Photos whose names and faces don't match yet, to be asked about (app/who): every photo for an admin, else their own.
+  const toAsk = settings.facesOn && !onlyCalm(calm.ready, calm.access) ? (await photosToAsk(db, isAdmin(viewer) ? null : viewer.id)).length : 0;
   const subject = settings.subjectPersonId ? (everyone.find((person) => person.id === settings.subjectPersonId) ?? null) : null;
   const people = everyone.filter((person) => person.id !== settings.subjectPersonId);
   const who = nameFor(settings, lang);
-  const portrait = mediaUrl(settings.invitePhoto);
+  // Their photo for invitations, else their own picture (a close-up of their face, lib/portrait.ts).
+  const portrait = mediaUrl(settings.invitePhoto) ?? (subject ? personPictureUrl(subject) : null);
   const span = lifeSpan(settings.born, settings.died);
   // Relations in the reader's language (Schwester, אחות), where a translation is kept.
   const kept = await keptTranslations(
@@ -38,6 +43,11 @@ export default async function PeoplePage({ searchParams }: PageProps<"/people">)
       <header className="mb-8">
         <TitleRow title={t.people.title} back={{ href: "/", label: t.common.back }} />
         <p className="mt-2 text-soft">{t.people.intro}</p>
+        {toAsk > 0 && (
+          <Link href="/who" className="btn-primary mt-4 inline-block rounded-full px-5 py-2.5 text-sm font-medium">
+            {t.faces.whoLink(toAsk)}
+          </Link>
+        )}
         {/* The person remembered: their own card, first and apart, or for an admin the way to make it. */}
         {subject ? (
           <section aria-label={who} className="mt-6 flex flex-wrap items-center gap-5 rounded-[24px] bg-card p-5 ring-1 ring-glow/40 md:p-6">
@@ -108,15 +118,15 @@ export default async function PeoplePage({ searchParams }: PageProps<"/people">)
               name: person.name,
               relation: person.relation,
               shown: person.relation ? (roleIn(person.relation, lang, settings.defaultLang) ?? kept[`person.relation:${person.id}`] ?? person.relation) : null,
-              face: person.face ?? mediaUrl(person.thumb),
+              face: personPictureUrl(person),
             }))}
           />
         </>
       ) : (
       <ul className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
         {people.map((person) => {
-          // A member's own photo first: it shows them better than a photo from a memory.
-          const thumb = person.face ?? mediaUrl(person.thumb);
+          // A picture picked for them, their own photo, or the close-up of their face (lib/page.ts: personPictureUrl).
+          const thumb = personPictureUrl(person);
           return (
             <li key={person.id}>
               <Link href={`/people/${person.id}`} className="group block">

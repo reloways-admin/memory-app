@@ -2,6 +2,27 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.30",
+      "date": "2026-12-06",
+      "notes": {
+        "he": [
+          "דף ההזמנה נפתח בכיוון הנכון לשפה של המוזמן: עברית מימין לשמאל, גרמנית ואנגלית משמאל לימין, גם כשהדפדפן שלו בשפה אחרת.",
+          "„מי בתמונה” עוקב אחרי הפנים: כשכל הפנים בתמונה מסומנים, שמות בלי פנים יורדים ממנה, ואפשר להחזיר בנגיעה. עמוד חדש, „מי בתמונה?”, שואל על כל פרצוף בתמונות שבהן השמות לא מתאימים לפנים: את המנהלים על כל התמונות, ואת מי שהעלה על התמונות שלו.",
+          "לכל אדם תמונת תקריב: האתר בוחר את הפנים הכי ישרות וברורות שלו וחותך סביבן. אפשר גם לבחור תמונה בעצמך בדף של האדם, למשל לכלבה."
+        ],
+        "de": [
+          "Die Einladungsseite öffnet sich in der richtigen Richtung für die Sprache der eingeladenen Person: Hebräisch von rechts nach links, Deutsch und Englisch von links nach rechts, auch wenn ihr Browser eine andere Sprache hat.",
+          "„Wer ist auf dem Foto“ folgt den Gesichtern: Sind alle Gesichter benannt, gehen Namen ohne Gesicht vom Foto, mit einem Tipp zurückzuholen. Neu: „Wer ist auf dem Foto?“ fragt bei Fotos, auf denen Namen und Gesichter nicht passen, Admins bei allen, die anderen bei den eigenen.",
+          "Jede Person bekommt ein Nahbild: Die Seite wählt ihr geradestes, klarstes Gesicht und schneidet darum. Auf der Seite der Person lässt sich auch selbst ein Foto wählen, zum Beispiel für den Hund."
+        ],
+        "en": [
+          "The invitation page opens in the right direction for the invited person's language: Hebrew right to left, German and English left to right, also when their browser is in another language.",
+          "“Who's in the photo” follows the faces: once every face on a photo is named, names without a face leave it, a tap from coming back. New: “Who's in the photo?” asks about each face where names and faces don't match, admins for every photo, others for their own.",
+          "Everyone gets a close-up picture: the site picks their straightest, clearest face and cuts around it. On a person's page you can also choose the photo yourself, for example for the dog."
+        ]
+      }
+    },
+    {
       "version": "0.6.29",
       "date": "2026-12-06",
       "notes": {

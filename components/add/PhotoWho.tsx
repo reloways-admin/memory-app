@@ -45,7 +45,7 @@ export function PhotoWho({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="me-1 text-xs text-soft">{t.edit.people}</span>
+        <span className="me-1 text-xs text-soft">{t.memory.peoplePhoto}</span>
         {who.map((id) => (
           <span key={id} className="inline-flex items-center gap-1 rounded-full bg-raised py-1 ps-3 pe-1 text-sm ring-1 ring-line">
             {name(id)}

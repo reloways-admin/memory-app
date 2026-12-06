@@ -154,6 +154,17 @@ export const people = pgTable("people", {
   about: text("about"),
   /** "Don't find me by my face": their face is left out, and what was learned of it deleted. */
   faceOptOut: boolean("face_opt_out").notNull().default(false),
+  /**
+   * Their picture on the People page and beside their name (lib/portrait.ts): a square close-up cut
+   * from one photo, m/<their id>/portrait-….jpg. The site picks their clearest face looking straight
+   * ahead; a picture chosen by hand (`portraitManual`) stays until it is set back.
+   */
+  portrait: text("portrait"),
+  /** The photo it was cut from (it opens for whoever may see that photo, lib/media-access.ts). */
+  portraitFrom: text("portrait_from"),
+  /** The face it shows, when cut around a face. */
+  portraitFaceId: text("portrait_face_id"),
+  portraitManual: boolean("portrait_manual").notNull().default(false),
   createdBy: text("created_by").references(() => members.id, { onDelete: "set null" }),
   createdAt: createdAt(),
 });
@@ -565,6 +576,25 @@ export const memoryPeople = pgTable(
  */
 export const peopleNotIn = pgTable(
   "people_not_in",
+  {
+    memoryId: text("memory_id")
+      .notNull()
+      .references(() => memories.id, { onDelete: "cascade" }),
+    personId: text("person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.memoryId, t.personId] })],
+);
+
+/**
+ * Someone a member said is in a photo though no face of theirs is named there (they put them back,
+ * kept them, or added them by hand): "Who's in the photo" keeps them when it follows the faces
+ * (lib/face-fix.ts: followFaces).
+ */
+export const peopleKeptIn = pgTable(
+  "people_kept_in",
   {
     memoryId: text("memory_id")
       .notNull()

@@ -218,6 +218,63 @@ export function groupFaces<T extends { id: string; memoryId: string; pattern: Pa
     .sort((a, b) => b.photos - a.photos || a.groupId.localeCompare(b.groupId));
 }
 
+/** A face for someone's picture: turned at most this much (the nose this far off the middle of the eyes, as a part of their distance). */
+export const PORTRAIT_TURN = 0.25;
+/** …and tilted at most this many degrees (the eyes this far from level). */
+export const PORTRAIT_TILT = 12;
+
+/**
+ * How good a face is for someone's picture (0 when it isn't usable): looking straight ahead (the nose
+ * midway between the eyes), upright and level (the nose under the eyes, the eyes level), large, and
+ * surely a face. `points` are the finder's five points (two eyes, the nose, the mouth corners) as
+ * parts of the photo's width and height (lib/face-model.ts).
+ */
+export function portraitQuality(face: { box: FaceBox; points: number[] | null; score: number | null }, width: number, height: number): number {
+  const p = face.points;
+  if (!p || p.length < 6) return 0;
+  const W = Math.max(1, width);
+  const H = Math.max(1, height);
+  let [ax, ay, bx, by] = [p[0] * W, p[1] * H, p[2] * W, p[3] * H];
+  // The eyes from left to right on the photo.
+  if (bx < ax) [ax, ay, bx, by] = [bx, by, ax, ay];
+  const nx = p[4] * W;
+  const ny = p[5] * H;
+  const eyes = Math.hypot(bx - ax, by - ay);
+  if (eyes < 4) return 0;
+  const ux = (bx - ax) / eyes;
+  const uy = (by - ay) / eyes;
+  const mx = (ax + bx) / 2;
+  const my = (ay + by) / 2;
+  const turn = Math.abs((nx - mx) * ux + (ny - my) * uy) / eyes;
+  const down = ((nx - mx) * -uy + (ny - my) * ux) / eyes;
+  const tilt = (Math.abs(Math.atan2(uy, ux)) * 180) / Math.PI;
+  if (turn > PORTRAIT_TURN || tilt > PORTRAIT_TILT || down < 0.2) return 0;
+  const size = Math.max(face.box.w * W, face.box.h * H);
+  const sure = face.score ?? 0.9;
+  return sure * (1 - (turn / PORTRAIT_TURN) * 0.6) * (1 - (tilt / PORTRAIT_TILT) * 0.4) * Math.min(1, size / 240);
+}
+
+/**
+ * The square cut for someone's picture, in pixels of a photo `width` by `height`: around the face with
+ * room for the head and a little of the shoulders, kept inside the photo; the middle of the photo when
+ * there is no face.
+ */
+export function portraitSquare(box: FaceBox | null, width: number, height: number, room = 2.1): { left: number; top: number; side: number } {
+  const W = Math.max(1, Math.round(width));
+  const H = Math.max(1, Math.round(height));
+  if (!box) {
+    const side = Math.min(W, H);
+    return { left: Math.round((W - side) / 2), top: Math.round((H - side) / 2), side };
+  }
+  const side = Math.round(Math.min(W, H, Math.max(box.w * W, box.h * H) * room));
+  const cx = (box.x + box.w / 2) * W;
+  // A little lower than the face's middle: the chin and neck rather than the sky above.
+  const cy = (box.y + box.h / 2) * H + side * 0.06;
+  const left = Math.round(Math.min(Math.max(cx - side / 2, 0), W - side));
+  const top = Math.round(Math.min(Math.max(cy - side / 2, 0), H - side));
+  return { left, top, side };
+}
+
 /**
  * A square around a face with room for the head and some of the photo, for showing just that face
  * (CSS background size and position, in percent), on a photo `width` by `height`.
