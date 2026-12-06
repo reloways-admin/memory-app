@@ -93,22 +93,80 @@ describe("“Who's in the photo” follows the faces", () => {
   });
 });
 
-describe("behind the scenes, “Who's in the photo” follows only faces members named", () => {
-  it("takes off names without a face on photos whose faces members named, never where the site guessed", async () => {
-    const { followAllFaces } = await import("@/lib/face-fix");
-    await db.insert(memories).values([photo("mem00010"), photo("mem00011")]);
+describe("behind the scenes, “Who's in the photo” follows the faces", () => {
+  it("takes off names without a face where every face is named, by members or surely by the site, and shows what it took off", async () => {
+    const { followAllFaces, photoStamps, siteBack, takenOffBySite } = await import("@/lib/face-fix");
+    await db.insert(memories).values([photo("mem00010"), photo("mem00011"), photo("mem00012")]);
     await db.insert(memoryPeople).values([
       { memoryId: "mem00010", personId: "personpaul" },
       { memoryId: "mem00010", personId: "personanna" },
       { memoryId: "mem00011", personId: "personpaul" },
       { memoryId: "mem00011", personId: "personanna" },
+      { memoryId: "mem00012", personId: "personpaul" },
+      { memoryId: "mem00012", personId: "personanna" },
     ]);
-    await db.insert(faces).values([face("face0101", "mem00010", near(0, 92), "personanna"), face("face0111", "mem00011", near(0, 93), "personanna")]);
-    // On photo 11 the site named Anna by itself, and nobody checked it yet.
+    await db.insert(faces).values([
+      face("face0101", "mem00010", near(0, 92), "personanna"),
+      face("face0111", "mem00011", near(0, 93), "personanna"),
+      face("face0121", "mem00012", near(0, 97), "personanna"),
+      { ...face("face0122", "mem00012", near(7, 98)), score: 0.5 },
+    ]);
+    // On photos 11 and 12 the site named Anna by itself; on 12 a face too unclear to tell waits beside her.
     await db.update(faces).set({ auto: true }).where(eq(faces.id, "face0111"));
-    expect(await followAllFaces(db)).toBe(1);
+    await db.update(faces).set({ auto: true }).where(eq(faces.id, "face0121"));
+    expect(await followAllFaces(db)).toBe(2);
     expect((await db.select().from(memoryPeople).where(eq(memoryPeople.memoryId, "mem00010"))).map((row) => row.personId)).toEqual(["personanna"]);
+    expect((await db.select().from(memoryPeople).where(eq(memoryPeople.memoryId, "mem00011"))).map((row) => row.personId)).toEqual(["personanna"]);
+    expect((await db.select().from(memoryPeople).where(eq(memoryPeople.memoryId, "mem00012"))).length).toBe(2);
+    expect(await takenOffBySite(db, "mem00011")).toEqual(["personpaul"]);
+    const stamps = await photoStamps(db, ["mem00010", "mem00011", "mem00012"]);
+    expect(Object.fromEntries(stamps)).toEqual({ mem00010: "confirmed", mem00011: "site", mem00012: "look" });
+    // The site's name on photo 11 no longer holds: whoever it took off comes back.
+    expect(await siteBack(db, "mem00011")).toEqual(["personpaul"]);
     expect((await db.select().from(memoryPeople).where(eq(memoryPeople.memoryId, "mem00011"))).length).toBe(2);
+    expect(await takenOffBySite(db, "mem00011")).toEqual([]);
+  });
+});
+
+describe("those the faces can't show", () => {
+  it("are never taken off for want of a face: an animal, someone who asked not to be found; and a member's word stands over the site's", async () => {
+    const { followAllFaces, notInByHand, takenOffBySite } = await import("@/lib/face-fix");
+    await db.insert(people).values([
+      { id: "persondog1", name: "Bello", relation: "dog" },
+      { id: "personout1", name: "Lena", faceOptOut: true },
+    ]);
+    await db.insert(memories).values(photo("mem00050"));
+    await db.insert(memoryPeople).values([
+      { memoryId: "mem00050", personId: "personanna" },
+      { memoryId: "mem00050", personId: "persondog1" },
+      { memoryId: "mem00050", personId: "personout1" },
+      { memoryId: "mem00050", personId: "personpaul" },
+    ]);
+    await db.insert(faces).values(face("face0501", "mem00050", near(0, 99), "personanna"));
+    await followAllFaces(db);
+    expect((await db.select().from(memoryPeople).where(eq(memoryPeople.memoryId, "mem00050"))).map((row) => row.personId).sort()).toEqual(["personanna", "persondog1", "personout1"]);
+    expect(await takenOffBySite(db, "mem00050")).toEqual(["personpaul"]);
+    // A member then says Paul isn't in it: that stands, and the site won't bring him back.
+    await notInByHand(db, [{ memoryId: "mem00050", personId: "personpaul" }]);
+    expect(await takenOffBySite(db, "mem00050")).toEqual([]);
+  });
+});
+
+describe("taking someone out of a photo by hand", () => {
+  it("takes their name off its faces too, which the site won't name for them again", async () => {
+    const { leftPhoto } = await import("@/lib/face-fix");
+    const { facesNot, peopleKeptIn } = await import("@/lib/db/schema");
+    await db.insert(memories).values(photo("mem00030"));
+    await db.insert(memoryPeople).values({ memoryId: "mem00030", personId: "personanna" });
+    await db.insert(peopleKeptIn).values({ memoryId: "mem00030", personId: "personanna" });
+    await db.insert(faces).values(face("face0301", "mem00030", near(0, 96), "personanna"));
+    // The edit already took Anna out of "Who's in the photo"; her name leaves the face too.
+    await db.delete(memoryPeople).where(eq(memoryPeople.memoryId, "mem00030"));
+    await leftPhoto(db, "mem00030", ["personanna"]);
+    expect((await db.select().from(faces).where(eq(faces.id, "face0301")))[0]).toMatchObject({ personId: null, auto: false });
+    expect((await db.select().from(facesNot).where(eq(facesNot.faceId, "face0301"))).map((row) => row.personId)).toEqual(["personanna"]);
+    expect((await db.select().from(peopleNotIn).where(eq(peopleNotIn.memoryId, "mem00030"))).map((row) => row.personId)).toEqual(["personanna"]);
+    expect(await db.select().from(peopleKeptIn).where(eq(peopleKeptIn.memoryId, "mem00030"))).toEqual([]);
   });
 });
 
@@ -131,5 +189,21 @@ describe("the photos to ask about", () => {
     expect(all.some((one) => one.memoryId === "mem00021")).toBe(false);
     expect((await photosToAsk(db, "member002")).map((one) => one.memoryId)).toEqual(["mem00020"]);
     expect(await photosToAsk(db, "member001")).toEqual([]);
+  });
+
+  it("asks once about names without a face the pass couldn't settle, unless someone kept them", async () => {
+    const { keptOnPhoto, photosToAsk } = await import("@/lib/face-fix");
+    // Photo 12: the site named Anna by itself beside an unclear face; Paul is on it without a face.
+    expect((await photosToAsk(db, null)).find((one) => one.memoryId === "mem00012")).toMatchObject({
+      extras: ["personpaul"],
+      faces: [{ id: "face0121", personId: "personanna", auto: true }],
+    });
+    // Photo 20 still asks about its face; Paul is a choice there and, not kept, a name without a face.
+    expect((await photosToAsk(db, null)).find((one) => one.memoryId === "mem00020")).toMatchObject({ options: ["personpaul"], extras: ["personpaul"] });
+    await keptOnPhoto(db, "mem00012", ["personpaul"]);
+    await keptOnPhoto(db, "mem00020", ["personpaul"]);
+    const after = await photosToAsk(db, null);
+    expect(after.some((one) => one.memoryId === "mem00012")).toBe(false);
+    expect(after.find((one) => one.memoryId === "mem00020")).toMatchObject({ options: ["personpaul"], extras: [] });
   });
 });

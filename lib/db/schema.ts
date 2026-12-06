@@ -572,7 +572,9 @@ export const memoryPeople = pgTable(
 
 /**
  * "Not in this photo": what a member said while finding someone's photos (lib/find-person.ts),
- * so the same photo isn't offered for them again.
+ * so the same photo isn't offered for them again; and who left a photo's "Who's in the photo"
+ * because no face of theirs is on it (lib/face-fix.ts: followFaces). `bySite`: the site took them
+ * off by itself, from faces it matched surely; shown on the photo, to be put back.
  */
 export const peopleNotIn = pgTable(
   "people_not_in",
@@ -583,6 +585,7 @@ export const peopleNotIn = pgTable(
     personId: text("person_id")
       .notNull()
       .references(() => people.id, { onDelete: "cascade" }),
+    bySite: boolean("by_site").default(false).notNull(),
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.memoryId, t.personId] })],

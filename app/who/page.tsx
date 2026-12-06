@@ -17,17 +17,20 @@ export const metadata = { title: "?" };
  * (components/faces/WhoQuestions.tsx). An admin is asked about every photo; anyone else about the
  * photos they added. Only while faces are on, for members who see more than the selection.
  */
-export default async function WhoPage() {
+export default async function WhoPage({ searchParams }: { searchParams: Promise<{ person?: string }> }) {
+  // From someone's page: only the photos about them (named on a face, or in "Who's in the photo").
+  const { person } = await searchParams;
   const { db, viewer, settings, lang, t, calm } = await pageContext();
   if (!settings.facesOn || onlyCalm(calm.ready, calm.access)) notFound();
   const f = t.faces;
   const [photos, everyone] = await Promise.all([
-    photosToAsk(db, isAdmin(viewer) ? null : viewer.id),
+    photosToAsk(db, isAdmin(viewer) ? null : viewer.id, 400, person),
     db.select({ id: people.id, name: people.name, names: people.names }).from(people).where(eq(people.faceOptOut, false)).orderBy(asc(people.name)),
   ]);
+  const about = person ? everyone.find((one) => one.id === person) : undefined;
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
-      <TitleRow title={f.whoTitle} back={{ href: "/people", label: t.common.back }} />
+      <TitleRow title={about ? f.whoTitleOf(nameFor(about, lang)) : f.whoTitle} back={{ href: about ? `/people/${about.id}` : "/people", label: t.common.back }} />
       <p className="mt-2 max-w-prose text-sm text-soft md:text-base">{f.whoHelp}</p>
       {photos.length > 0 && <p className="mt-2 text-sm font-medium">{f.whoCount(photos.length)}</p>}
       <WhoQuestions
@@ -35,7 +38,7 @@ export default async function WhoPage() {
         people={everyone.map((person) => ({ id: person.id, name: nameFor(person, lang) }))}
         photos={photos.flatMap((photo) => {
           const src = mediaUrl(photo.full);
-          return src ? [{ memoryId: photo.memoryId, src, faces: photo.faces, options: photo.options }] : [];
+          return src ? [{ memoryId: photo.memoryId, src, faces: photo.faces, options: photo.options, extras: photo.extras }] : [];
         })}
       />
       {isAdmin(viewer) && (

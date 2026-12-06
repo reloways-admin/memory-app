@@ -1,20 +1,24 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { fixFace, putBackOnPhoto } from "@/app/face-actions";
+import { confirmPhotoFaces } from "@/app/actions";
+import { fixFace, keepOnPhoto, putBackOnPhoto } from "@/app/face-actions";
 import type { Lang } from "@/lib/dates";
 import type { FaceBox } from "@/lib/faces";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { PeoplePicker, type Option } from "../PeoplePicker";
 
-type Photo = { memoryId: string; src: string; faces: { id: string; box: FaceBox; personId: string | null }[]; options: string[] };
+type Photo = { memoryId: string; src: string; faces: { id: string; box: FaceBox; personId: string | null; auto: boolean }[]; options: string[]; extras: string[] };
 
 /**
  * "Who's in the photo?" (app/who): the photos whose names and faces don't match yet, one at a time,
  * one face at a time: "Who is this?", the people named on the photo first. Once every face there is
  * named, those named on it without a face leave it (lib/face-fix.ts: followFaces), a tap from coming
- * back; each answer also teaches the site the face.
+ * back; each answer also teaches the site the face. A photo whose faces are all named already (some
+ * maybe by the site itself) asks once about the names without a face: right, take them off (which
+ * also checks the site's names there), or keep them.
  */
 export function WhoQuestions({ lang, people: first, photos: firstPhotos }: { lang: Lang; people: Option[]; photos: Photo[] }) {
   const f = MESSAGES[lang].faces;
@@ -35,6 +39,9 @@ export function WhoQuestions({ lang, people: first, photos: firstPhotos }: { lan
   const face = open[0] ?? null;
   const used = new Set(photo.faces.flatMap((one) => (one.personId ? [one.personId] : [])));
   const choices = photo.options.filter((id) => !used.has(id));
+  // Every face answered (none skipped), and names without a face nobody kept: are they in it?
+  const extras = !face && skipped.length === 0 ? photo.extras.filter((id) => !used.has(id)) : [];
+  const update = (change: (one: Photo) => Photo) => setPhotos((all) => all.map((one, index) => (index === at ? change(one) : one)));
 
   const next = () => {
     setAt(at + 1 < photos.length ? at + 1 : photos.length);
@@ -48,9 +55,26 @@ export function WhoQuestions({ lang, people: first, photos: firstPhotos }: { lan
       if (!face) return;
       const result = await fixFace(face.id, personId);
       if (!result.ok) return;
-      setPhotos((all) => all.map((one, index) => (index === at ? { ...one, faces: one.faces.map((item) => (item.id === face.id ? { ...item, personId } : item)) } : one)));
+      const left = result.gone ?? [];
+      update((one) => ({ ...one, faces: one.faces.map((item) => (item.id === face.id ? { ...item, personId, auto: false } : item)), extras: one.extras.filter((id) => !left.includes(id)) }));
       setOther(false);
-      if (result.gone?.length) setGone({ memoryId: photo.memoryId, ids: result.gone });
+      if (left.length) setGone({ memoryId: photo.memoryId, ids: left });
+      router.refresh();
+    });
+
+  const takeOff = () =>
+    start(async () => {
+      const result = await confirmPhotoFaces(photo.memoryId, extras);
+      if (!result.ok) return;
+      update((one) => ({ ...one, faces: one.faces.map((item) => ({ ...item, auto: false })), extras: [] }));
+      if (result.gone.length) setGone({ memoryId: photo.memoryId, ids: result.gone });
+      router.refresh();
+    });
+
+  const keep = () =>
+    start(async () => {
+      if (!(await keepOnPhoto(photo.memoryId, extras)).ok) return;
+      update((one) => ({ ...one, extras: [] }));
       router.refresh();
     });
 
@@ -70,7 +94,7 @@ export function WhoQuestions({ lang, people: first, photos: firstPhotos }: { lan
                 style={{ left: `${one.box.x * 100}%`, top: `${one.box.y * 100}%`, width: `${one.box.w * 100}%`, height: `${one.box.h * 100}%` }}
               >
                 {one.personId && (
-                  <span className="absolute -top-6 start-0 whitespace-nowrap rounded-full bg-ink/75 px-2 py-0.5 text-[11px] text-paper">{nameOf(one.personId)}</span>
+                  <span className={`absolute -top-6 start-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] text-paper ${one.auto ? "bg-ink/55" : "bg-ink/75"}`}>{nameOf(one.personId)}</span>
                 )}
               </span>
             ))}
@@ -126,11 +150,27 @@ export function WhoQuestions({ lang, people: first, photos: firstPhotos }: { lan
                 </div>
               )}
             </div>
+          ) : extras.length > 0 ? (
+            <div className="rounded-[18px] bg-card p-4 ring-1 ring-line">
+              <p className="text-lg font-semibold">{f.extraTitle(list(extras))}</p>
+              {used.size > 0 && <p className="mt-1 text-sm text-soft">{f.whoExtraHelp(list([...used]))}</p>}
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" disabled={pending} onClick={takeOff} className="btn-primary rounded-full px-4 py-2 text-sm font-medium disabled:opacity-50">
+                  {f.whoExtraRemove}
+                </button>
+                <button type="button" disabled={pending} onClick={keep} className="rounded-full bg-card px-4 py-2 text-sm ring-1 ring-line hover:ring-ink/30 disabled:opacity-50">
+                  {f.extraKeep}
+                </button>
+              </div>
+              <Link href={`/m/${photo.memoryId}/faces`} className="mt-3 inline-block text-sm text-soft underline underline-offset-2 hover:text-ink">
+                {f.whoFixFaces}
+              </Link>
+            </div>
           ) : (
             <p className="rounded-[18px] bg-card p-4 text-sm ring-1 ring-line">{f.whoDone}</p>
           )}
           <button type="button" onClick={next} className="mt-3 rounded-full bg-card px-5 py-2.5 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
-            {face ? f.whoSkipPhoto : f.whoNextPhoto}
+            {face || extras.length > 0 ? f.whoSkipPhoto : f.whoNextPhoto}
           </button>
         </div>
       </div>

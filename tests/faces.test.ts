@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUTO_AFTER, distance, faceCrop, FACES_TO_LEARN, GROUP_FACE, groupFaces, nearestFaces, portraitQuality, portraitSquare, PATTERN_LENGTH, recognise, SAME_FACE, SURE_FACE, SURE_VOTES, sureFaces, validBox, votesNeeded, frameInCrop, clearFace, MIN_FACE_SCORE } from "@/lib/faces";
+import { AUTO_AFTER, distance, faceCrop, FACES_TO_LEARN, GROUP_FACE, groupFaces, nearestFaces, portraitQuality, portraitSquare, PATTERN_LENGTH, recognise, SAME_FACE, stillSure, SURE_FACE, SURE_VOTES, sureFaces, validBox, votesNeeded, frameInCrop, clearFace, MIN_FACE_SCORE } from "@/lib/faces";
 
 /**
  * A pattern of length 1 at distance `d` (one minus the cosine) from the direction `base`, turned
@@ -92,6 +92,20 @@ describe("marking the sure faces without asking", () => {
     const one = [at(0), ...Array.from({ length: AUTO_AFTER - 1 }, (_, i) => at(0.9, 10 + i))];
     expect(sureFaces(one, [], [{ id: "x", memoryId: "m", pattern: at(0) }], new Set())).toEqual([]);
     expect(SURE_VOTES).toBeGreaterThan(1);
+  });
+});
+
+describe("looking again at a name the site gave", () => {
+  const own = Array.from({ length: AUTO_AFTER }, (_, i) => at(0.05, 10 + i));
+  const face = at(0.1, 40);
+
+  it("keeps it while it is still sure by the same rule", () => {
+    expect(stillSure(face, own, [at(0.3, 50)])).toBe(true);
+  });
+
+  it("lets it go once a face named for someone else is nearer, or too few of theirs are known", () => {
+    expect(stillSure(face, own, [at(0.1, 40)])).toBe(false);
+    expect(stillSure(face, own.slice(0, AUTO_AFTER - 1), [])).toBe(false);
   });
 });
 

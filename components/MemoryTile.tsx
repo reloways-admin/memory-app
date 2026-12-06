@@ -12,10 +12,13 @@ export function MemoryTile({
   card,
   lang,
   showDate = false,
+  mark,
 }: {
   card: MemoryCard;
   lang: Lang;
   showDate?: boolean;
+  /** A photo's stamp, small on its corner (the person's page, lib/face-fix.ts: photoStamps): "✓" or "?", and what it means. */
+  mark?: { sign: string; meaning: string; look: boolean };
 }) {
   const date = showDate ? formatDate(card, lang) : null;
   const meta = <MemoryMeta card={card} date={date} />;
@@ -92,6 +95,15 @@ export function MemoryTile({
         {card.kind === "video" && src && (
           <span className="absolute inset-0 m-auto flex h-12 w-12 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-md">
             <PlayIcon size={20} />
+          </span>
+        )}
+        {mark && (
+          <span
+            title={mark.meaning}
+            aria-label={mark.meaning}
+            className={`absolute start-2 top-2 grid h-6 min-w-6 place-items-center rounded-full px-1.5 text-xs font-semibold shadow-sm ${mark.look ? "bg-glow text-ink" : "bg-paper/85 text-ink/70"}`}
+          >
+            {mark.sign}
           </span>
         )}
       </div>

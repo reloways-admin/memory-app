@@ -3,7 +3,7 @@ import { isSubjectCard, nameFromSubjectCard, nameSubjectCard } from "@/lib/subje
 import { mayTouch, reachOf, requireArchive } from "@/lib/calm-access";
 import { freshIds } from "@/lib/media-access";
 import { dropWaiting, findableOf, keepWaiting } from "@/lib/face-look";
-import { keptOnPhoto } from "@/lib/face-fix";
+import { keptOnPhoto, leftPhoto, notInByHand } from "@/lib/face-fix";
 import { mergePeople } from "@/lib/people-merge";
 import { choosePortraitPhoto, portraitBackToSite } from "@/lib/portrait";
 import { isDoorMember, isPublicDemo } from "@/lib/demo";
@@ -341,6 +341,9 @@ export async function createPhotoMemories(input: unknown): Promise<{ ok: true; c
     if (who.length) {
       await db.insert(memoryPeople).values(who.map((personId) => ({ memoryId: item.id, personId })));
     }
+    // Picked for this photo by itself (not "for all"): a member said they're in it, so it stays though
+    // no face of theirs is found (lib/face-fix.ts: followFaces).
+    await keptOnPhoto(db, item.id, who.filter((id) => !validPeople.includes(id)));
     // The faces found while it was being added become its faces, as answered (lib/face-look.ts).
     if (facesOn) await keepWaiting(db, item.id, viewer.id, item.faces ?? [], await findableOf(db, (item.faces ?? []).map((face) => face.personId)));
   }
@@ -560,6 +563,8 @@ const memoryEdit = dateInput.and(shared).and(
     tags: z.array(text(40)).max(12).default([]),
     /** A recording only: in the remembered person's own voice, or someone telling about them. */
     ownVoice: z.boolean().optional(),
+    /** Who was in it when the edit form opened: anyone added since stays (a stale form takes off only what it showed). */
+    peopleBefore: z.array(z.string().max(20)).max(200).optional(),
   }),
 );
 
@@ -610,6 +615,21 @@ export async function fillMemory(input: unknown): Promise<{ ok: boolean; filled:
   return { ok: true, filled };
 }
 
+/** Those of `personIds` without a face named on the photo leave its "Who's in it", remembered as not in it. Returns who left. */
+async function offPhoto(db: Db, memoryId: string, personIds: string[]): Promise<string[]> {
+  const named = new Set((await db.select({ id: faces.personId }).from(faces).where(and(eq(faces.memoryId, memoryId), isNotNull(faces.personId)))).map((row) => row.id));
+  const gone = personIds.filter((id) => !named.has(id));
+  if (!gone.length) return [];
+  const rows = await db
+    .delete(memoryPeople)
+    .where(and(eq(memoryPeople.memoryId, memoryId), inArray(memoryPeople.personId, gone)))
+    .returning({ id: memoryPeople.personId });
+  await notInByHand(db, gone.map((personId) => ({ memoryId, personId })));
+  return rows.map((row) => row.id);
+}
+
+const photoPeople = z.object({ memoryId: z.string().regex(/^[a-z0-9]{8,20}$/), personIds: z.array(z.string().regex(/^[a-z0-9]{8,20}$/)).min(1).max(50) });
+
 /**
  * People in a photo's "Who's in it" whose face isn't on it, taken off (the photo's faces page, once
  * every face there is named: components/faces/PhotoFaces.tsx): by whoever may edit the photo. Never
@@ -617,21 +637,34 @@ export async function fillMemory(input: unknown): Promise<{ ok: boolean; filled:
  */
 export async function removeFromPhoto(memoryId: unknown, personIds: unknown): Promise<{ ok: boolean }> {
   const viewer = await requireMember();
-  const parsed = z.object({ memoryId: z.string().regex(/^[a-z0-9]{8,20}$/), personIds: z.array(z.string().regex(/^[a-z0-9]{8,20}$/)).min(1).max(50) }).safeParse({ memoryId, personIds });
+  const parsed = photoPeople.safeParse({ memoryId, personIds });
   if (!parsed.success) return { ok: false };
   const db = await getDb();
   if (!(await editableMemory(db, viewer, parsed.data.memoryId))) return { ok: false };
-  const named = new Set(
-    (await db.select({ id: faces.personId }).from(faces).where(and(eq(faces.memoryId, parsed.data.memoryId), isNotNull(faces.personId)))).map((row) => row.id),
-  );
-  const gone = parsed.data.personIds.filter((id) => !named.has(id));
-  if (gone.length) {
-    await db.delete(memoryPeople).where(and(eq(memoryPeople.memoryId, parsed.data.memoryId), inArray(memoryPeople.personId, gone)));
-    await db.insert(peopleNotIn).values(gone.map((personId) => ({ memoryId: parsed.data.memoryId, personId }))).onConflictDoNothing();
-  }
+  await offPhoto(db, parsed.data.memoryId, parsed.data.personIds);
   revalidatePath(`/m/${parsed.data.memoryId}`);
   refresh();
   return { ok: true };
+}
+
+/**
+ * "Right, take them off" ("Who's in the photo?", components/faces/WhoQuestions.tsx), by whoever may
+ * edit the photo: the people named on it without a face leave it. For an admin the names on its
+ * faces count as checked too (as on "Faces to look at", where only admins check what the site
+ * named, since checked faces teach the site). Returns who left, for undo (app/face-actions.ts:
+ * putBackOnPhoto).
+ */
+export async function confirmPhotoFaces(memoryId: unknown, personIds: unknown): Promise<{ ok: boolean; gone: string[] }> {
+  const viewer = await requireMember();
+  const parsed = photoPeople.safeParse({ memoryId, personIds });
+  if (!parsed.success) return { ok: false, gone: [] };
+  const db = await getDb();
+  if (!(await getSettings(db))?.facesOn || !(await editableMemory(db, viewer, parsed.data.memoryId))) return { ok: false, gone: [] };
+  if (isAdmin(viewer)) await db.update(faces).set({ auto: false }).where(and(eq(faces.memoryId, parsed.data.memoryId), isNotNull(faces.personId), eq(faces.auto, true)));
+  const gone = await offPhoto(db, parsed.data.memoryId, parsed.data.personIds);
+  revalidatePath(`/m/${parsed.data.memoryId}`);
+  revalidatePath("/people");
+  return { ok: true, gone };
 }
 
 export async function updateMemory(input: unknown): Promise<{ ok: boolean; error?: "video" }> {
@@ -664,12 +697,21 @@ export async function updateMemory(input: unknown): Promise<{ ok: boolean; error
     .where(eq(memories.id, data.id));
   translateLater(memoryRefs(data.id), viewer.id);
   const before = new Set((await db.select({ id: memoryPeople.personId }).from(memoryPeople).where(eq(memoryPeople.memoryId, data.id))).map((row) => row.id));
+  // Added since the form opened (named on a face meanwhile, by the site or someone else): they stay.
+  const shown = data.peopleBefore ? new Set(data.peopleBefore) : before;
+  const meanwhile = [...before].filter((id) => !shown.has(id) && !validPeople.includes(id));
+  const now = [...validPeople, ...meanwhile];
   await db.delete(memoryPeople).where(eq(memoryPeople.memoryId, data.id));
-  if (validPeople.length) {
-    await db.insert(memoryPeople).values(validPeople.map((personId) => ({ memoryId: data.id, personId })));
+  if (now.length) {
+    await db.insert(memoryPeople).values(now.map((personId) => ({ memoryId: data.id, personId })));
   }
-  // Added here by hand: they stay when "Who's in the photo" follows the faces (lib/face-fix.ts).
-  await keptOnPhoto(db, data.id, validPeople.filter((id) => !before.has(id)));
+  // Added here by hand: they stay when "Who's in the photo" follows the faces (lib/face-fix.ts), and
+  // whatever said they weren't in it is gone.
+  const added = validPeople.filter((id) => !before.has(id));
+  await keptOnPhoto(db, data.id, added);
+  if (added.length) await db.delete(peopleNotIn).where(and(eq(peopleNotIn.memoryId, data.id), inArray(peopleNotIn.personId, added)));
+  // Taken out here by hand: their names leave the photo's faces too, one list (lib/face-fix.ts: leftPhoto).
+  await leftPhoto(db, data.id, [...before].filter((id) => !now.includes(id)));
   refresh();
   return { ok: true };
 }

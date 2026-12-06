@@ -1,20 +1,23 @@
 import "server-only";
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "./db/client";
-import { faceSweeps, faces, facesNot, memories, memoryPeople, people } from "./db/schema";
+import { faceSweeps, faces, facesNot, memories, memoryPeople, people, peopleKeptIn } from "./db/schema";
 import { knownFaces } from "./face-job";
 import { decodePattern } from "./face-model";
-import { AUTO_AFTER, distance, GROUP_FACE, GROUP_PHOTOS, groupFaces, MIN_FACE_SCORE, SAME_FACE, SURE_FACE, sureFaces, type FaceBox, type Pattern } from "./faces";
+import { AUTO_AFTER, distance, GROUP_FACE, GROUP_PHOTOS, groupFaces, MIN_FACE_SCORE, SAME_FACE, stillSure, SURE_FACE, sureFaces, type FaceBox, type Pattern } from "./faces";
 import { getSettings, SHOWN } from "./memories";
-import { followAllFaces, followFaces } from "./face-fix";
+import { followAllFaces, followFaces, siteBack } from "./face-fix";
 import { refreshPortraits } from "./portrait";
 
 /**
  * Faces put right behind the scenes, over all the photos at once (lib/faces.ts), after the scheduled
  * job has looked at the new photos (app/api/news/faces), and only once something changed since the
  * last pass (a photo, a name, an answer):
+ * - the names the site gave by itself are looked at again with what is known now, and those no
+ *   longer sure are taken back (recheckOwn): a fix by a member reaches every photo;
  * - when an admin lets it (settings.faces_auto), the site names the people it is very sure of on
  *   every photo (sureFaces' rule), kept as "not checked yet" and listed on /faces to be gone through;
+ * - "Who's in the photo" follows the faces on every photo whose faces are named (followAllFaces);
  * - unnamed faces that look alike, and like nobody known, are grouped, to be asked about once:
  *   "Who is this?" (nameGroupFaces). Nothing is named from a group without a person's answer.
  */
@@ -31,7 +34,7 @@ async function signatureOf(db: Db, auto: boolean): Promise<string> {
   const [no] = await db.select({ n: count() }).from(facesNot);
   const [out] = await db.select({ n: count() }).from(people).where(eq(people.faceOptOut, true));
   // The rules too: a new version with other rules goes over everything once more.
-  const rules = [SAME_FACE, SURE_FACE, GROUP_FACE, GROUP_PHOTOS, MIN_FACE_SCORE, AUTO_AFTER, "portraits-1", "follow-1"].join(",");
+  const rules = [SAME_FACE, SURE_FACE, GROUP_FACE, GROUP_PHOTOS, MIN_FACE_SCORE, AUTO_AFTER, "portraits-1", "follow-2", "recheck-1"].join(",");
   return [row?.all, row?.named, row?.last, no?.n, out?.n, auto ? 1 : 0, rules].join("|");
 }
 
@@ -57,15 +60,60 @@ async function nameOne(db: Db, face: { id: string; memoryId: string }, personId:
   return true;
 }
 
+/**
+ * The site's own names, looked at again with what is known now (lib/faces.ts: stillSure): a face
+ * it named by itself (no member behind the name) that is no longer sure to be theirs waits for a name again (it may be named for
+ * someone else further on in the same pass); they leave the photo if that face put them there and no
+ * member kept them; and whoever the site took off that photo by itself comes back (lib/face-fix.ts:
+ * siteBack). Faces members named or checked are never touched. Returns how many were taken back.
+ */
+async function recheckOwn(db: Db, known: Map<string, Pattern[]>): Promise<number> {
+  const own = decoded(
+    await db
+      .select({ id: faces.id, memoryId: faces.memoryId, personId: faces.personId, addedWho: faces.addedWho, pattern: faces.pattern })
+      .from(faces)
+      // Only what it named on its own: a name from a member's answer for a group, or seen when the photo was added, stays.
+      .where(and(eq(faces.auto, true), isNotNull(faces.personId), isNull(faces.namedBy))),
+  );
+  const othersOf = new Map<string, Pattern[]>();
+  const others = (personId: string) => {
+    if (!othersOf.has(personId)) othersOf.set(personId, [...known].filter(([id]) => id !== personId).flatMap(([, list]) => list));
+    return othersOf.get(personId)!;
+  };
+  let freed = 0;
+  for (const face of own) {
+    const personId = face.personId!;
+    if (stillSure(face.pattern, known.get(personId) ?? [], others(personId))) continue;
+    const taken = await db
+      .update(faces)
+      .set({ personId: null, namedBy: null, auto: false, addedWho: null })
+      .where(and(eq(faces.id, face.id), eq(faces.auto, true), eq(faces.personId, personId)))
+      .returning({ id: faces.id });
+    if (!taken.length) continue;
+    freed += 1;
+    if (face.addedWho !== false) {
+      const [still, kept] = await Promise.all([
+        db.select({ id: faces.id }).from(faces).where(and(eq(faces.memoryId, face.memoryId), eq(faces.personId, personId))).limit(1),
+        db.select({ id: peopleKeptIn.personId }).from(peopleKeptIn).where(and(eq(peopleKeptIn.memoryId, face.memoryId), eq(peopleKeptIn.personId, personId))).limit(1),
+      ]);
+      if (!still.length && !kept.length) await db.delete(memoryPeople).where(and(eq(memoryPeople.memoryId, face.memoryId), eq(memoryPeople.personId, personId)));
+    }
+    await siteBack(db, face.memoryId);
+  }
+  return freed;
+}
+
 /** The pass over all faces, when something changed since the last one (`force`: always). */
-export async function sweepFaces(db: Db, force = false): Promise<{ swept: boolean; named: number; groups: number }> {
+export async function sweepFaces(db: Db, force = false): Promise<{ swept: boolean; named: number; freed: number; groups: number }> {
   const place = await getSettings(db);
-  if (!place?.facesOn) return { swept: false, named: 0, groups: 0 };
+  if (!place?.facesOn) return { swept: false, named: 0, freed: 0, groups: 0 };
   const before = await signatureOf(db, place.facesAuto);
   const [last] = await db.select({ signature: faceSweeps.signature }).from(faceSweeps).where(eq(faceSweeps.id, 1));
-  if (!force && last?.signature === before) return { swept: false, named: 0, groups: 0 };
+  if (!force && last?.signature === before) return { swept: false, named: 0, freed: 0, groups: 0 };
 
   const known = await knownFaces(db);
+  // First the site's own names, looked at again: a face freed here may be named right below.
+  const freed = await recheckOwn(db, known);
   // Clear faces nobody has named, on photos that are shown.
   const open = decoded(
     await db
@@ -112,7 +160,7 @@ export async function sweepFaces(db: Db, force = false): Promise<{ swept: boolea
     for (let at = 0; at < group.ids.length; at += 500) await db.update(faces).set({ groupId: group.groupId }).where(inArray(faces.id, group.ids.slice(at, at + 500)));
   }
 
-  // "Who's in the photo" follows the faces members named (lib/face-fix.ts: followAllFaces).
+  // "Who's in the photo" follows the faces, named by members or surely by the site (lib/face-fix.ts: followAllFaces).
   await followAllFaces(db);
 
   // Each person's picture follows their clearest face (lib/portrait.ts); a picture that can't be cut now is tried next time.
@@ -123,7 +171,7 @@ export async function sweepFaces(db: Db, force = false): Promise<{ swept: boolea
     .insert(faceSweeps)
     .values({ id: 1, signature, sweptAt: new Date() })
     .onConflictDoUpdate({ target: faceSweeps.id, set: { signature, sweptAt: new Date() } });
-  return { swept: true, named, groups: groups.length };
+  return { swept: true, named, freed, groups: groups.length };
 }
 
 /** The groups waiting for a name: on how many photos each is, the largest first. */
@@ -192,6 +240,7 @@ export async function nameGroupFaces(db: Db, groupId: string, personId: string, 
     }
   }
   // The photos whose faces are all named now follow them ("Who's in the photo").
+  // As in the pass, the site takes them off (shown on the photo, to be put back).
   for (const memoryId of new Set(rest.map((face) => face.memoryId))) await followFaces(db, memoryId, true);
   return named;
 }

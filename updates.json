@@ -2,6 +2,33 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.31",
+      "date": "2026-12-06",
+      "notes": {
+        "he": [
+          "„מי בתמונה?” שואל גם על תמונות שבהן כל הפנים כבר מסומנים, גם אם האתר סימן אותם לבד, ועדיין רשומים בהן שמות בלי פנים. שאלה אחת לתמונה: „נכון, להוריד מהתמונה” מאשר את השמות על הפנים ומוריד את השאר, ואפשר להחזיר. „להשאיר” משאיר אותם.",
+          "„מי בתמונה” והפנים הם רשימה אחת: מי שמורידים מ„מי בתמונה” בעריכה יורד גם מהפנים בתמונה, והאתר לא יסמן אותו שם שוב. מי שמסמנים על פרצוף כבר נכנס לרשימה לבד.",
+          "כל תמונה עם פנים מקבלת סימן ליד „מי בתמונה”: ✓ אושר, ✓ האתר בדק או ? צריך מבט. האתר בודק שוב בכל סבב את השמות שנתן לבד, ומעדכן לבד את „מי בתמונה” כשהוא בטוח מאוד. מי שהאתר הוריד מופיע בתמונה עם ↩ להחזיר.",
+          "בדף של כל אדם: „לבדוק ולאשר” עובר על מה שהאתר מצא. נוגעים בטעויות, וכל השאר מאושר. אפשר להציג רק את התמונות עם ?. „להוסיף תמונות של…” מציע תמונות מאותם ימים, ומי שמוסיפים ביד נשאר בתמונה.",
+          "דף של אדם נקי יותר: שלושה כפתורים (לערוך, להוסיף תמונות, עוד), וכרטיס אחד, „התמונות של…”, שמראה כמה תמונות אושרו וכמה צריכות מבט, עם „לבדוק ולאשר” ו„לענות על השאלות”."
+        ],
+        "de": [
+          "„Wer ist auf dem Foto?“ fragt auch nach Fotos, deren Gesichter alle benannt sind, auch von der Seite selbst, auf denen aber noch Namen ohne Gesicht stehen. „Stimmt, vom Foto nehmen“ bestätigt die Namen auf den Gesichtern und nimmt die anderen vom Foto, rückgängig zu machen; „Drin lassen“ lässt sie.",
+          "„Wer ist auf dem Foto“ und die Gesichter sind eine Liste: Wer beim Bearbeiten aus „Wer ist auf dem Foto“ genommen wird, verliert auch den Namen auf dem Gesicht, und die Seite setzt ihn dort nicht wieder. Wer auf einem Gesicht benannt wird, kommt schon von selbst in die Liste.",
+          "Jedes Foto mit Gesichtern hat ein Zeichen bei „Wer ist auf dem Foto“: ✓ Bestätigt, ✓ Von der Seite geprüft oder ? Bitte ansehen. Die Seite prüft ihre eigenen Namen bei jedem Durchgang neu und passt die Liste an, wenn sie sehr sicher ist. Wen sie entfernt hat, steht am Foto, mit ↩ zurückzuholen.",
+          "Auf der Seite jeder Person: „Prüfen und bestätigen“ geht durch, was die Seite gefunden hat; die falschen antippen, der Rest ist bestätigt. Nur Fotos mit ? zeigen. „Fotos mit … hinzufügen“ schlägt Fotos derselben Tage vor, und wer von Hand dazukommt, bleibt.",
+          "Eine aufgeräumte Personenseite: drei Knöpfe (Bearbeiten, Fotos hinzufügen, Mehr) und eine Karte „Fotos mit …“, die zeigt, wie viele bestätigt sind und wie viele einen Blick brauchen, mit „Prüfen und bestätigen“ und „Fragen beantworten“."
+        ],
+        "en": [
+          "“Who's in the photo?” also asks about photos whose faces are all named, by the site itself too, but that still list names without a face. One question per photo: “Right, take them off the photo” confirms the names on the faces and takes the others off, a tap from coming back. “Keep” leaves them.",
+          "“Who's in the photo” and the faces are one list: whoever is taken out of “Who's in the photo” when editing leaves the faces too, and the site won't name them there again. Whoever is named on a face already joins the list by itself.",
+          "Every photo with faces has a mark by “Who's in the photo”: ✓ Confirmed, ✓ Checked by the site or ? Needs a look. Each pass the site checks the names it gave by itself again, and sets “Who's in the photo” itself when very sure. Whoever it took off shows on the photo, with ↩ to put back.",
+          "On each person's page: “Check and confirm” goes through what the site found; tap the wrong ones and the rest are confirmed. You can show only the photos marked ?. “Add photos of…” offers photos from the same days, and whoever you add by hand stays on the photo.",
+          "A tidier person page: three buttons (Edit, Add photos, More), and one card, “Photos of…”, showing how many are confirmed and how many need a look, with “Check and confirm” and “Answer the questions”."
+        ]
+      }
+    },
+    {
       "version": "0.6.30",
       "date": "2026-12-06",
       "notes": {

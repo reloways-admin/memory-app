@@ -74,6 +74,8 @@ export function MemoryEditor({
             date: date.precision === "none" ? null : date.value,
             approx: date.approx,
             personIds,
+            // Who was there when the form opened: names added meanwhile (by the site, by someone else) stay.
+            peopleBefore: memory.personIds,
             placeId: where.placeId,
             placeName: where.placeName,
             spot: where.spot,

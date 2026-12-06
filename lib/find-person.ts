@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, notExists, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, notExists, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { memories, memoryPeople, peopleNotIn } from "@/lib/db/schema";
 import { SHOWN } from "@/lib/memories";
@@ -45,6 +45,39 @@ export async function personCandidates(db: Db, personId: string, names: string[]
   return {
     total: scored.length,
     items: scored.slice(0, limit).map(({ row }) => ({
+      id: row.id,
+      thumb: mediaUrl(row.thumb) ?? "",
+      video: row.kind === "video",
+      day: row.year ? `${row.year}-${pad(row.month)}-${pad(row.day)}` : null,
+    })),
+  };
+}
+
+/**
+ * Photos and videos from the days they are already in a memory, without them yet and not said to be
+ * without them: those the site couldn't find by face (from behind, far away, an animal). By day,
+ * the newest first. All of them are counted.
+ */
+export async function sameDayCandidates(db: Db, personId: string, limit = 120): Promise<{ total: number; items: Candidate[] }> {
+  const theirDays = sql`(select distinct m2.year, m2.month, m2.day from memory_people mp join memories m2 on m2.id = mp.memory_id where mp.person_id = ${personId} and m2.day is not null)`;
+  const rows = await db
+    .select({ id: memories.id, kind: memories.kind, thumb: memories.thumbPath, year: memories.year, month: memories.month, day: memories.day })
+    .from(memories)
+    .where(
+      and(
+        SHOWN,
+        inArray(memories.kind, ["photo", "video"]),
+        isNotNull(memories.thumbPath),
+        sql`(${memories.year}, ${memories.month}, ${memories.day}) in ${theirDays}`,
+        notExists(db.select({ one: sql`1` }).from(memoryPeople).where(and(eq(memoryPeople.memoryId, memories.id), eq(memoryPeople.personId, personId)))),
+        notExists(db.select({ one: sql`1` }).from(peopleNotIn).where(and(eq(peopleNotIn.memoryId, memories.id), eq(peopleNotIn.personId, personId)))),
+      ),
+    )
+    .orderBy(desc(memories.year), desc(memories.month), desc(memories.day), asc(memories.takenAt), asc(memories.id));
+  const pad = (n: number | null) => String(n ?? 1).padStart(2, "0");
+  return {
+    total: rows.length,
+    items: rows.slice(0, limit).map((row) => ({
       id: row.id,
       thumb: mediaUrl(row.thumb) ?? "",
       video: row.kind === "video",

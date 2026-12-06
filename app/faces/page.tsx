@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { and, count, eq } from "drizzle-orm";
 import { isAdmin } from "@/lib/auth";
 import { faces, memories, people } from "@/lib/db/schema";
-import { photosNotFound } from "@/lib/face-fix";
+import { photosNotFound, stampCounts } from "@/lib/face-fix";
 import { knownFaces } from "@/lib/face-job";
 import { groupList } from "@/lib/face-sweep";
 import { FACES_TO_LEARN } from "@/lib/faces";
@@ -36,7 +36,7 @@ export default async function FacesPage() {
       </div>
     );
   }
-  const [groups, everyone, unchecked, known] = await Promise.all([
+  const [groups, everyone, unchecked, known, counts] = await Promise.all([
     groupList(db),
     db.select({ id: people.id, name: people.name, names: people.names, out: people.faceOptOut }).from(people),
     db
@@ -46,6 +46,7 @@ export default async function FacesPage() {
       .where(and(eq(faces.auto, true), SHOWN))
       .groupBy(faces.personId),
     knownFaces(db),
+    stampCounts(db),
   ]);
   const nameOf = (id: string | null) => {
     const person = everyone.find((one) => one.id === id);
@@ -63,6 +64,10 @@ export default async function FacesPage() {
     <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
       <TitleRow title={f.hubTitle} back={{ href: "/people", label: t.common.back }} />
       <p className="mt-2 max-w-prose text-soft">{f.hubHelp}</p>
+      <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-soft">
+        <span>{f.stampsAll}</span>
+        <span className="font-medium text-ink">{f.stampCounts(counts.confirmed, counts.site, counts.look)}</span>
+      </p>
       {!settings.facesAuto && <p className="mt-3 max-w-prose rounded-[14px] bg-raised px-4 py-3 text-sm text-soft">{f.autoOff}</p>}
 
       <p className="mt-4">

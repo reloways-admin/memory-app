@@ -13,7 +13,26 @@ import { CheckIcon } from "./Icons";
  * them to those and remembers the rest as without them, then the next batch comes. The words
  * looked for can be changed.
  */
-export function FindPerson({ lang, personId, name, words, typed, items, total }: { lang: Lang; personId: string; name: string; words: string[]; typed: string; items: Candidate[]; total: number }) {
+export function FindPerson({
+  lang,
+  personId,
+  name,
+  words,
+  typed,
+  items,
+  total,
+  byDays = false,
+}: {
+  lang: Lang;
+  personId: string;
+  name: string;
+  words: string[];
+  typed: string;
+  items: Candidate[];
+  total: number;
+  /** From the days they are already in (lib/find-person.ts: sameDayCandidates): no words to search by. */
+  byDays?: boolean;
+}) {
   const t = MESSAGES[lang];
   const f = t.find;
   const router = useRouter();
@@ -26,24 +45,26 @@ export function FindPerson({ lang, personId, name, words, typed, items, total }:
 
   return (
     <div className="mt-6">
-      <form
-        className="flex flex-wrap items-end gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const value = query.trim();
-          router.push(value ? `/people/${personId}/find?q=${encodeURIComponent(value)}` : `/people/${personId}/find`);
-        }}
-      >
-        <label className="min-w-0 flex-1 text-sm">
-          <span className="mb-1 block text-xs font-medium text-soft">
-            {f.looking}: <bdi>{words.join(" · ")}</bdi>
-          </span>
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={f.wordsHelp} className="field w-full" />
-        </label>
-        <button type="submit" className="rounded-full bg-card px-5 py-2.5 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
-          {f.search}
-        </button>
-      </form>
+      {!byDays && (
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const value = query.trim();
+            router.push(value ? `/people/${personId}/find?by=words&q=${encodeURIComponent(value)}` : `/people/${personId}/find?by=words`);
+          }}
+        >
+          <label className="min-w-0 flex-1 text-sm">
+            <span className="mb-1 block text-xs font-medium text-soft">
+              {f.looking}: <bdi>{words.join(" · ")}</bdi>
+            </span>
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={f.wordsHelp} className="field w-full" />
+          </label>
+          <button type="submit" className="rounded-full bg-card px-5 py-2.5 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
+            {f.search}
+          </button>
+        </form>
+      )}
 
       {note && (
         <p role="status" className="mt-4 rounded-[14px] bg-glow-soft px-4 py-3 text-sm font-medium">
@@ -52,7 +73,7 @@ export function FindPerson({ lang, personId, name, words, typed, items, total }:
       )}
 
       {items.length === 0 ? (
-        <p className="mt-8 text-soft">{f.empty(name)}</p>
+        <p className="mt-8 text-soft">{byDays ? f.emptyDays(name) : f.empty(name)}</p>
       ) : (
         <>
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-sm">

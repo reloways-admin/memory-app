@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { reachOf, requireArchive, visibleWhere } from "@/lib/calm-access";
 import { getDb } from "@/lib/db/client";
-import { memories, memoryPeople, people, peopleNotIn } from "@/lib/db/schema";
+import { memories, memoryPeople, people, peopleKeptIn, peopleNotIn } from "@/lib/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import { getSettings } from "@/lib/memories";
+import { notInByHand } from "@/lib/face-fix";
 
 const ID = /^[a-z0-9]{8,20}$/;
 
@@ -31,7 +32,14 @@ export async function markInPhotos(personId: unknown, inIds: unknown, outIds: un
   const tapped = parsed.data.inIds.filter((id) => here.has(id));
   const left = parsed.data.outIds.filter((id) => here.has(id) && !tapped.includes(id));
   if (tapped.length) await db.insert(memoryPeople).values(tapped.map((memoryId) => ({ memoryId, personId: person.id }))).onConflictDoNothing();
-  if (left.length) await db.insert(peopleNotIn).values(left.map((memoryId) => ({ memoryId, personId: person.id }))).onConflictDoNothing();
+  // Added by hand: they stay though no face of theirs is named there (from behind, far, a dog), and a
+  // face there with no name is asked about on "Who's in the photo?" with them first (lib/face-fix.ts).
+  if (tapped.length) {
+    await db.insert(peopleKeptIn).values(tapped.map((memoryId) => ({ memoryId, personId: person.id }))).onConflictDoNothing();
+    // Back in by hand: whatever said they weren't there is gone.
+    await db.delete(peopleNotIn).where(and(eq(peopleNotIn.personId, person.id), inArray(peopleNotIn.memoryId, tapped)));
+  }
+  if (left.length) await notInByHand(db, left.map((memoryId) => ({ memoryId, personId: person.id })));
   revalidatePath(`/people/${person.id}`);
   revalidatePath("/", "layout");
   return { ok: true, added: tapped.length };

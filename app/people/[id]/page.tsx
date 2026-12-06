@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { asc, eq, ne } from "drizzle-orm";
+import { and, asc, count, eq, ne } from "drizzle-orm";
 import { isAdmin } from "@/lib/auth";
-import { members, people } from "@/lib/db/schema";
+import { faces, members, memories, people } from "@/lib/db/schema";
 import { likelySame, mergedInto } from "@/lib/people-merge";
-import { getPerson, oftenTogether, personMemories, personPicture } from "@/lib/memories";
+import { photoStamps } from "@/lib/face-fix";
+import { getPerson, oftenTogether, personMemories, personPicture, SHOWN } from "@/lib/memories";
 import { maybeTranslated, mediaUrl, pageContext, personPictureUrl } from "@/lib/page";
 import { aiEnabled } from "@/lib/ai";
 import { cardRefs, personRefs } from "@/lib/translate";
@@ -17,13 +18,18 @@ import { MemoryTile } from "@/components/MemoryTile";
 import { EntityEditor } from "@/components/EntityEditor";
 import { MergePerson } from "@/components/MergePerson";
 import { PortraitPicker } from "@/components/PortraitPicker";
+import { SiteFound } from "@/components/faces/SiteFound";
+import { MoreMenu } from "@/components/MoreMenu";
 import { TitleRow } from "@/components/BackButton";
 import { Avatar } from "@/components/Avatar";
 import { roleIn } from "@/lib/roles";
 
 export default async function PersonPage({ params, searchParams }: PageProps<"/people/[id]">) {
   const { id } = await params;
-  const translated = (await searchParams).tr !== "0";
+  const asked = await searchParams;
+  const translated = asked.tr !== "0";
+  // Only the photos that need a look (the mark "?"), for admins.
+  const lookOnly = asked.look === "1";
   const { db, viewer, settings, lang, t } = await pageContext();
   const person = await getPerson(db, id);
   // Their own card: they may say who they are (lib: updatePerson allows only them or an admin).
@@ -42,6 +48,22 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
   const kept = await keptTranslations(db, personRefs(person.id), lang, viewer.id);
   // A role chosen from the picker reads in every language as it is; other words are translated.
   const role = roleIn(person.relation, lang, settings.defaultLang);
+  // For admins, where each of their photos stands (lib/face-fix.ts: photoStamps): a small mark on it, and the counts.
+  const stamps = settings.facesOn && isAdmin(viewer) ? await photoStamps(db, original.filter((card) => card.kind === "photo").map((card) => card.id)) : null;
+  const counted = { confirmed: 0, site: 0, look: 0 };
+  for (const stamp of stamps?.values() ?? []) counted[stamp] += 1;
+  // The faces the site named for them by itself that nobody checked yet: gone through right here (SiteFound).
+  const unchecked =
+    settings.facesOn && isAdmin(viewer)
+      ? Number(
+          (await db.select({ n: count() }).from(faces).innerJoin(memories, eq(memories.id, faces.memoryId)).where(and(eq(faces.personId, person.id), eq(faces.auto, true), SHOWN)))[0]?.n ?? 0,
+        )
+      : 0;
+  const shown = lookOnly && stamps ? cards.filter((card) => stamps.get(card.id) === "look") : cards;
+  const markOf = (id: string) => {
+    const stamp = stamps?.get(id);
+    return stamp ? { sign: stamp === "look" ? "?" : "✓", meaning: `${t.faces.stamp[stamp]}: ${t.faces.stampHelp[stamp]}`, look: stamp === "look" } : undefined;
+  };
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
@@ -83,6 +105,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
           kept={kept}
           parts={[{ kind: "person.about", id: person.id, text: person.about ?? "", className: "words mt-5 max-w-prose text-lg leading-relaxed" }]}
         />
+        {/* The few things used most; the rest under "More" (components/MoreMenu.tsx). */}
         <div className="mt-6 flex flex-wrap items-start gap-2">
           <EntityEditor
             kind="person"
@@ -92,41 +115,43 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
             value={{ id: person.id, name: person.name, names: person.names, relation: person.relation, about: person.about }}
           />
           <Link href={`/people/${person.id}/find`} className="rounded-full bg-card px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
-            {t.find.button(name)}
+            {t.find.buttonShort}
           </Link>
-          {(settings.facesOn || isAdmin(viewer)) && (
-            <Link href={`/people/${person.id}/faces`} className="rounded-full bg-card px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
-              {t.faces.button(name)}
-            </Link>
-          )}
-          {cards.length > 0 && (
-            <>
+          <MoreMenu label={t.faces.personMore}>
+            {(settings.facesOn || isAdmin(viewer)) && (
+              <Link href={`/people/${person.id}/faces`} className="rounded-full bg-card px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
+                {t.faces.button(name)}
+              </Link>
+            )}
+            {cards.length > 0 && (
               <MakeShowButton
                 label={t.shows.fromHere}
                 title={name}
                 memoryIds={original.filter((card) => card.kind !== "video").map((card) => card.id)}
               />
-              {aiEnabled() && <PageTranslate lang={lang} refs={cardRefs(original)} active={translated} />}
-            </>
-          )}
+            )}
+            {cards.length > 0 && aiEnabled() && <PageTranslate lang={lang} refs={cardRefs(original)} active={translated} />}
+            {(isAdmin(viewer) || own) && (
+              <PortraitPicker
+                lang={lang}
+                personId={person.id}
+                manual={picture.portraitManual}
+                photos={original.flatMap((card) => (card.kind === "photo" && card.thumbPath && mediaUrl(card.thumbPath) ? [{ id: card.id, thumb: mediaUrl(card.thumbPath)! }] : []))}
+              />
+            )}
+            {isAdmin(viewer) && (
+              <MergePerson
+                lang={lang}
+                personId={person.id}
+                name={name}
+                others={(await db.select({ id: people.id, name: people.name, names: people.names }).from(people).where(ne(people.id, person.id)).orderBy(asc(people.name))).map((other) => ({ id: other.id, name: nameFor(other, lang) }))}
+                likely={await likelySame(db, person.id)}
+              />
+            )}
+          </MoreMenu>
         </div>
-        {(isAdmin(viewer) || own) && (
-          <PortraitPicker
-            lang={lang}
-            personId={person.id}
-            manual={picture.portraitManual}
-            photos={original.flatMap((card) => (card.kind === "photo" && card.thumbPath && mediaUrl(card.thumbPath) ? [{ id: card.id, thumb: mediaUrl(card.thumbPath)! }] : []))}
-          />
-        )}
-        {isAdmin(viewer) && (
-          <MergePerson
-            lang={lang}
-            personId={person.id}
-            name={name}
-            others={(await db.select({ id: people.id, name: people.name, names: people.names }).from(people).where(ne(people.id, person.id)).orderBy(asc(people.name))).map((other) => ({ id: other.id, name: nameFor(other, lang) }))}
-            likely={await likelySame(db, person.id)}
-          />
-        )}
+        {/* For admins, one card for their photos and faces: where they stand, and what to do next. */}
+        {stamps && (stamps.size > 0 || unchecked > 0) && <SiteFound lang={lang} personId={person.id} name={name} count={unchecked} counts={counted} lookOnly={lookOnly} />}
       </header>
 
       {together.length > 0 && (
@@ -146,8 +171,8 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
         <p className="text-soft">{t.people.noMemories}</p>
       ) : (
         <div className="masonry">
-          {cards.map((card) => (
-            <MemoryTile key={card.id} card={card} lang={lang} showDate />
+          {shown.map((card) => (
+            <MemoryTile key={card.id} card={card} lang={lang} showDate mark={markOf(card.id)} />
           ))}
         </div>
       )}

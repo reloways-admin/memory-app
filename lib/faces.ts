@@ -125,6 +125,15 @@ function sureOf(own: number, { nearest, near }: { nearest: number; near: number 
 }
 
 /**
+ * Whether a face the site named by itself for someone is still sure to be theirs, by sureFaces' rule
+ * with what is known now: their faces named by hand (`own`) and those of everyone else (`others`).
+ * Each pass looks again (lib/face-sweep.ts), so a name that no longer holds is taken back.
+ */
+export function stillSure(pattern: Pattern, own: Pattern[], others: Pattern[]): boolean {
+  return sureOf(own.length, nearness(pattern, own), nearestOf(pattern, others));
+}
+
+/**
  * The faces sure enough to be named for someone without asking: near (SURE_FACE) at least
  * votesNeeded of the faces named for them by hand (`own`), and nearer to theirs than to any face named for
  * someone else (`others`). At most one face a photo (the nearest), and none on a photo where a face is

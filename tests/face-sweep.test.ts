@@ -56,7 +56,7 @@ describe("the pass over all faces", () => {
   });
 
   it("does nothing again while nothing changed", async () => {
-    expect(await sweepFaces(db)).toEqual({ swept: false, named: 0, groups: 0 });
+    expect(await sweepFaces(db)).toEqual({ swept: false, named: 0, freed: 0, groups: 0 });
   });
 
   it("once let, names the people it is sure of as not checked yet, never a face said not to be them", async () => {
@@ -83,5 +83,20 @@ describe("the pass over all faces", () => {
     expect(await db.select().from(facesNot).where(eq(facesNot.faceId, "unk00002"))).toHaveLength(1);
     expect((await db.select().from(memoryPeople).where(eq(memoryPeople.personId, "personpaul"))).length).toBe(3);
     expect(await groupList(db)).toEqual([]);
+  });
+
+  it("looks at its own names again: one no longer sure is taken back, and whoever it took off that photo comes back", async () => {
+    const { peopleNotIn } = await import("@/lib/db/schema");
+    // A face named by hand for Daniel, just like the one the site named Anna on photo 1: that one isn't sure any more.
+    await db.insert(memories).values(photo("paulph01"));
+    await db.insert(faces).values(face("paulhand", "paulph01", near(0, 40, 0.1), "personpaul"));
+    await db.insert(peopleNotIn).values({ memoryId: "newph001", personId: "personpaul", bySite: true });
+    const result = await sweepFaces(db);
+    expect(result).toMatchObject({ swept: true, freed: 1 });
+    expect((await db.select().from(faces).where(eq(faces.id, "open0001")))[0]).toMatchObject({ personId: null, auto: false });
+    expect((await db.select().from(faces).where(eq(faces.id, "open0002")))[0]).toMatchObject({ personId: "personanna", auto: true });
+    const who = await db.select().from(memoryPeople).where(eq(memoryPeople.memoryId, "newph001"));
+    expect(who.map((row) => row.personId)).toEqual(["personpaul"]);
+    expect(await db.select().from(peopleNotIn).where(eq(peopleNotIn.memoryId, "newph001"))).toEqual([]);
   });
 });

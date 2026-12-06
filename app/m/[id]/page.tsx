@@ -1,5 +1,7 @@
 import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
-import { faces as foundFaces, members, memories } from "@/lib/db/schema";
+import { faces as foundFaces, members, memories, people as allPeople } from "@/lib/db/schema";
+import { photoStamps, takenOffBySite } from "@/lib/face-fix";
+import { SiteTookOff } from "@/components/faces/SiteTookOff";
 import Link from "next/link";
 import { OpenablePhoto } from "@/components/PhotoViewer";
 import { downloadName } from "@/lib/download-name";
@@ -84,6 +86,12 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
   const plain = closed || inCalm;
   // The faces found on the photo (lib/faces.ts): who they are can be said or put right on their own page.
   const faceCount = settings.facesOn && !closed && card.fullPath ? Number((await db.select({ n: count() }).from(foundFaces).where(eq(foundFaces.memoryId, card.id)))[0]?.n ?? 0) : 0;
+  // Where "Who's in the photo" stands (lib/face-fix.ts: photoStamps), and who the site took off by itself.
+  const stamp = faceCount > 0 && !plain ? ((await photoStamps(db, [card.id])).get(card.id) ?? null) : null;
+  const offIds = faceCount > 0 && !plain && canEdit ? await takenOffBySite(db, card.id) : [];
+  const siteOff = offIds.length
+    ? (await db.select({ id: allPeople.id, name: allPeople.name, names: allPeople.names }).from(allPeople).where(inArray(allPeople.id, offIds))).map((person) => ({ id: person.id, name: nameFor(person, lang) }))
+    : [];
   const [around, notes, hearts, inMoments] = await Promise.all([
     aroundMemory(db, id, 4, inCalm ? selectionWhere(viewer) : undefined),
     // Someone who sees only the selection: no one else's personal comments (lib/calm.ts).
@@ -391,7 +399,18 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
         )}
         {(card.people.length > 0 || faceCount > 0) && (
           <div>
-            <dt className="mb-1.5 text-xs text-faint">{card.kind === "photo" ? t.memory.peoplePhoto : t.memory.people}</dt>
+            <dt className="mb-1.5 flex flex-wrap items-center gap-x-2 text-xs text-faint">
+              <span>{card.kind === "photo" ? t.memory.peoplePhoto : t.memory.people}</span>
+              {stamp && (
+                <Link
+                  href={`/m/${card.id}/faces`}
+                  title={t.faces.stampHelp[stamp]}
+                  className={stamp === "look" ? "rounded-full bg-glow-soft px-2 py-0.5 font-medium text-ink" : "text-soft hover:text-ink"}
+                >
+                  {t.faces.stamp[stamp]}
+                </Link>
+              )}
+            </dt>
             <dd className="flex flex-wrap items-center gap-1.5">
               {card.people.map((person) =>
                 plain ? (
@@ -410,6 +429,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
                 </Link>
               )}
             </dd>
+            {siteOff.length > 0 && <SiteTookOff lang={lang} memoryId={card.id} people={siteOff} />}
           </div>
         )}
         {tags.length > 0 && (

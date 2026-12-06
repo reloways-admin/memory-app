@@ -11,7 +11,7 @@ import { reachOf, requireArchive, visibleWhere } from "@/lib/calm-access";
 import { getSettings, SHOWN } from "@/lib/memories";
 import { decodePattern } from "@/lib/face-model";
 import { deleteAllFaces, faceProgress, forgetFacesOf } from "@/lib/face-job";
-import { backOnPhoto, followFaces, keptOnPhoto, photosNotFound, putBack, takeOff } from "@/lib/face-fix";
+import { backOnPhoto, followFaces, keptOnPhoto, photosNotFound, putBack, siteBack, takeOff } from "@/lib/face-fix";
 import { groupList, groupSample, nameGroupFaces } from "@/lib/face-sweep";
 import { mediaUrl } from "@/lib/page";
 
@@ -143,6 +143,8 @@ async function nameIt(db: Db, face: { id: string; memoryId: string }, personId: 
 async function takeBack(db: Db, face: { id: string; memoryId: string; addedWho: boolean | null }, personId: string, remember: boolean): Promise<void> {
   await db.update(faces).set({ personId: null, namedBy: null, auto: false, addedWho: null }).where(and(eq(faces.id, face.id), eq(faces.personId, personId)));
   if (remember) await db.insert(facesNot).values({ faceId: face.id, personId }).onConflictDoNothing();
+  // A face there waits for a name again: whoever the site took off that photo by itself may be it, and comes back.
+  await siteBack(db, face.memoryId);
   if (face.addedWho === false) return;
   const still = await db.select({ id: faces.id }).from(faces).where(and(eq(faces.memoryId, face.memoryId), eq(faces.personId, personId))).limit(1);
   if (!still.length) await db.delete(memoryPeople).where(and(eq(memoryPeople.memoryId, face.memoryId), eq(memoryPeople.personId, personId)));
@@ -398,6 +400,7 @@ export async function checkAuto(personId: unknown, right: unknown, wrong: unknow
   }
   // Checked now: photos whose faces are all named follow them ("Who's in the photo").
   const checked = rightIds.length ? await db.select({ memoryId: faces.memoryId }).from(faces).where(inArray(faces.id, rightIds)) : [];
+  // As in the pass, the site takes them off (shown on the photo, to be put back).
   for (const memoryId of new Set(checked.map((row) => row.memoryId))) await followFaces(db, memoryId, true);
   revalidatePath(`/people/${who}`);
   revalidatePath("/people");
@@ -443,8 +446,18 @@ export async function keepOnPhoto(memoryId: unknown, personIds: unknown): Promis
   await requireArchive();
   const parsed = z.object({ memoryId: z.string().regex(ID), personIds: z.array(z.string().regex(ID)).min(1).max(50) }).safeParse({ memoryId, personIds });
   if (!parsed.success) return { ok: false };
-  await keptOnPhoto(await getDb(), parsed.data.memoryId, parsed.data.personIds);
+  const db = await getDb();
+  if (!(await facesPhoto(db, parsed.data.memoryId))) return { ok: false };
+  const here = (await db.select({ id: people.id }).from(people).where(inArray(people.id, parsed.data.personIds))).map((row) => row.id);
+  await keptOnPhoto(db, parsed.data.memoryId, here);
   return { ok: true };
+}
+
+/** A photo the faces work on, as for fixFace: faces on for the place, and the photo here and shown. */
+async function facesPhoto(db: Db, memoryId: string): Promise<boolean> {
+  if (!(await getSettings(db))?.facesOn) return false;
+  const row = await db.select({ id: memories.id }).from(memories).where(and(eq(memories.id, memoryId), eq(memories.kind, "photo"), SHOWN)).limit(1);
+  return row.length > 0;
 }
 
 /** Undoing what followed the faces on a photo (fixFace): they are back in its "Who's in it". */
@@ -453,6 +466,7 @@ export async function putBackOnPhoto(memoryId: unknown, personIds: unknown): Pro
   const parsed = z.object({ memoryId: z.string().regex(ID), personIds: z.array(z.string().regex(ID)).min(1).max(50) }).safeParse({ memoryId, personIds });
   if (!parsed.success) return { ok: false };
   const db = await getDb();
+  if (!(await facesPhoto(db, parsed.data.memoryId))) return { ok: false };
   await backOnPhoto(db, parsed.data.memoryId, parsed.data.personIds);
   revalidatePath(`/m/${parsed.data.memoryId}`);
   return { ok: true };
