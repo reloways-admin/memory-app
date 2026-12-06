@@ -412,7 +412,7 @@ export async function checkAuto(personId: unknown, right: unknown, wrong: unknow
  * was named for (`to` null). Anyone in the family who sees the whole place; the old name isn't
  * suggested for that face again.
  */
-export async function fixFace(faceId: unknown, to: unknown): Promise<{ ok: boolean; gone?: string[] }> {
+export async function fixFace(faceId: unknown, to: unknown): Promise<{ ok: boolean; gone?: string[]; moved?: string[] }> {
   const viewer = await requireArchive();
   const parsed = z.object({ faceId: z.string().regex(ID), to: z.string().regex(ID).nullable() }).safeParse({ faceId, to: to ?? null });
   if (!parsed.success) return { ok: false };
@@ -433,12 +433,24 @@ export async function fixFace(faceId: unknown, to: unknown): Promise<{ ok: boole
   if (target && !(await findable(db, target))) return { ok: false };
   const was = face.personId;
   if (was) await takeBack(db, face, was, true);
-  if (target) await nameIt(db, face, target, viewer.id);
+  // Someone is on a photo once: if another face here has their name, that one was wrong, and it moves here.
+  const moved: string[] = [];
+  if (target) {
+    const others = await db
+      .select({ id: faces.id, memoryId: faces.memoryId, addedWho: faces.addedWho })
+      .from(faces)
+      .where(and(eq(faces.memoryId, face.memoryId), eq(faces.personId, target), ne(faces.id, face.id)));
+    for (const other of others) {
+      await takeBack(db, other, target, true);
+      moved.push(other.id);
+    }
+    await nameIt(db, face, target, viewer.id);
+  }
   // Every face named now: "Who's in it" follows the faces (lib/face-fix.ts), undone in one tap (putBackOnPhoto).
   const gone = await followFaces(db, face.memoryId);
   revalidatePath(`/m/${face.memoryId}`);
   for (const id of [was, target, ...gone]) if (id) revalidatePath(`/people/${id}`);
-  return { ok: true, gone };
+  return { ok: true, gone, moved };
 }
 
 /** "Keep": these people are in the photo though no face of theirs is named (followFaces leaves them). */

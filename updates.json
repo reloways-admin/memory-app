@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.35",
+      "date": "2026-12-06",
+      "notes": {
+        "he": [
+          "ב„מי בתמונה?” נגיעה בפרצוף פותחת תפריט מלמטה: „× להוריד את השם”, או לבחור מי זה, קודם השמות שבתמונה ואחר כך כל האנשים. שם שכבר נמצא על פרצוף אחר עובר לפרצוף שבחרת, כי כל אדם מופיע פעם אחת בתמונה."
+        ],
+        "de": [
+          "Unter „Wer ist auf dem Foto?“ öffnet ein Tipp auf ein Gesicht ein Menü von unten: „× Namen entfernen“ oder wählen, wer es ist, zuerst die Namen des Fotos, dann alle. Ein Name auf einem anderen Gesicht wandert zum gewählten, denn jeder ist einmal auf einem Foto."
+        ],
+        "en": [
+          "On “Who's in the photo?” a tap on a face opens a menu from the bottom: “× Take the name off”, or choose who it is, the photo's names first, then anyone. A name already on another face moves to the one you chose, since each person is on a photo once."
+        ]
+      }
+    },
+    {
       "version": "0.6.34",
       "date": "2026-12-06",
       "notes": {

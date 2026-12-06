@@ -2,15 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { confirmPhotoFaces } from "@/app/actions";
 import { fixFace, keepOnPhoto, putBackOnPhoto } from "@/app/face-actions";
 import type { Lang } from "@/lib/dates";
-import type { FaceBox } from "@/lib/faces";
+import { faceCrop, type FaceBox } from "@/lib/faces";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { PeoplePicker, type Option } from "../PeoplePicker";
 
-type Photo = { memoryId: string; src: string; faces: { id: string; box: FaceBox; personId: string | null; auto: boolean }[]; options: string[]; extras: string[] };
+type Photo = { memoryId: string; src: string; width: number; height: number; faces: { id: string; box: FaceBox; personId: string | null; auto: boolean }[]; options: string[]; extras: string[] };
 
 /**
  * "Who's in the photo?" (app/who): the photos whose names and faces don't match yet, one at a time,
@@ -18,7 +18,9 @@ type Photo = { memoryId: string; src: string; faces: { id: string; box: FaceBox;
  * named, those named on it without a face leave it (lib/face-fix.ts: followFaces), a tap from coming
  * back; each answer also teaches the site the face. A photo whose faces are all named already (some
  * maybe by the site itself) asks once about the names without a face: right, take them off (which
- * also checks the site's names there), or keep them.
+ * also checks the site's names there), or keep them. A tap on any face opens its own sheet (from the
+ * bottom on a phone): take its name off, or choose who it is, the photo's names first, then anyone; a
+ * name already on another face here moves to this one (app/face-actions.ts: fixFace).
  */
 export function WhoQuestions({ lang, people: first, photos: firstPhotos }: { lang: Lang; people: Option[]; photos: Photo[] }) {
   const f = MESSAGES[lang].faces;
@@ -31,7 +33,6 @@ export function WhoQuestions({ lang, people: first, photos: firstPhotos }: { lan
   const [gone, setGone] = useState<{ memoryId: string; ids: string[] } | null>(null);
   // A face tapped on the photo: asked about now, in any order, named already or not.
   const [chosen, setChosen] = useState<string | null>(null);
-  const panel = useRef<HTMLDivElement>(null);
   const [pending, start] = useTransition();
   const photo = photos[at];
   const nameOf = (id: string) => people.find((one) => one.id === id)?.name ?? "…";
@@ -41,7 +42,9 @@ export function WhoQuestions({ lang, people: first, photos: firstPhotos }: { lan
   const open = photo.faces.filter((face) => !face.personId && !skipped.includes(face.id));
   const face = (chosen ? photo.faces.find((one) => one.id === chosen) : null) ?? open[0] ?? null;
   const used = new Set(photo.faces.flatMap((one) => (one.personId ? [one.personId] : [])));
-  const choices = photo.options.filter((id) => !used.has(id));
+  // The photo's names first: those in "Who's in the photo" without a face, then those on other faces (they'd move here).
+  const onOther = new Set(photo.faces.flatMap((one) => (one.personId && one.id !== face?.id ? [one.personId] : [])));
+  const choices = [...new Set([...photo.options, ...onOther])].filter((id) => id !== face?.personId);
   // Every face answered (none skipped), and names without a face nobody kept: are they in it?
   const extras = !face && skipped.length === 0 ? photo.extras.filter((id) => !used.has(id)) : [];
   const update = (change: (one: Photo) => Photo) => setPhotos((all) => all.map((one, index) => (index === at ? change(one) : one)));
@@ -54,25 +57,44 @@ export function WhoQuestions({ lang, people: first, photos: firstPhotos }: { lan
     setChosen(null);
   };
 
+  // A tap on a face opens its sheet (from the bottom on a phone).
   const pick = (id: string) => {
     setChosen(id);
     setOther(false);
-    // On a phone the question is under the photo: a tap brings it into view.
-    window.setTimeout(() => panel.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 60);
   };
 
   const answer = (personId: string) =>
     start(async () => {
       if (!face) return;
-      const result = face.personId === personId ? { ok: true, gone: [] as string[] } : await fixFace(face.id, personId);
+      const result = face.personId === personId ? { ok: true, gone: [] as string[], moved: [] as string[] } : await fixFace(face.id, personId);
       if (!result.ok) return;
       setChosen(null);
       const left = result.gone ?? [];
-      update((one) => ({ ...one, faces: one.faces.map((item) => (item.id === face.id ? { ...item, personId, auto: false } : item)), extras: one.extras.filter((id) => !left.includes(id)) }));
+      const moved = result.moved ?? [];
+      update((one) => ({
+        ...one,
+        faces: one.faces.map((item) => (item.id === face.id ? { ...item, personId, auto: false } : moved.includes(item.id) ? { ...item, personId: null, auto: false } : item)),
+        extras: one.extras.filter((id) => !left.includes(id)),
+      }));
       setOther(false);
       if (left.length) setGone({ memoryId: photo.memoryId, ids: left });
       router.refresh();
     });
+
+  // "Take the name off": the face waits for a name again (and isn't offered for them again), the sheet stays open on it.
+  const unname = () =>
+    start(async () => {
+      if (!face?.personId) return;
+      const result = await fixFace(face.id, null);
+      if (!result.ok) return;
+      update((one) => ({ ...one, faces: one.faces.map((item) => (item.id === face.id ? { ...item, personId: null, auto: false } : item)) }));
+      router.refresh();
+    });
+
+  const close = () => {
+    setChosen(null);
+    setOther(false);
+  };
 
   const takeOff = () =>
     start(async () => {
@@ -115,7 +137,7 @@ export function WhoQuestions({ lang, people: first, photos: firstPhotos }: { lan
             ))}
           </div>
         </div>
-        <div ref={panel} className="mt-4 scroll-mb-28 md:mt-0">
+        <div className="mt-4 md:mt-0">
           {gone && gone.memoryId === photo.memoryId && (
             <p role="status" className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[14px] bg-glow-soft px-4 py-3 text-sm font-medium">
               {f.followGone(list(gone.ids), gone.ids.length)}
@@ -137,43 +159,87 @@ export function WhoQuestions({ lang, people: first, photos: firstPhotos }: { lan
             </p>
           )}
           {face ? (
-            <div className="rounded-[18px] bg-card p-4 ring-1 ring-line">
-              <p className="text-lg font-semibold">{f.whoAsk}</p>
-              {face.personId && <p className="mt-1 text-sm font-medium">{f.whoNow(nameOf(face.personId))}</p>}
-              <p className="mt-1 text-sm text-soft">{f.whoAskHelp}</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {choices.map((id) => (
-                  <button key={id} type="button" disabled={pending} onClick={() => answer(id)} className="btn-primary rounded-full px-4 py-2 text-sm font-medium disabled:opacity-50">
-                    {nameOf(id)}
-                  </button>
-                ))}
-                <button type="button" onClick={() => setOther(!other)} className="rounded-full bg-card px-4 py-2 text-sm ring-1 ring-line hover:ring-ink/30">
-                  {f.whoSomeoneElse}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!face.personId) setSkipped([...skipped, face.id]);
-                    setChosen(null);
-                    setOther(false);
-                  }}
-                  className="rounded-full px-4 py-2 text-sm text-soft hover:text-ink"
-                >
-                  {face.personId ? f.whoLeave : f.whoDontKnow}
-                </button>
-              </div>
-              {other && (
-                <div className="mt-3">
-                  <PeoplePicker
-                    all={people.filter((one) => !used.has(one.id))}
-                    selected={[]}
-                    onChange={(ids) => ids[0] && answer(ids[0])}
-                    onCreated={(created) => setPeople((all) => [...all, created])}
-                    labels={{ newPerson: MESSAGES[lang].edit.newPerson, add: MESSAGES[lang].edit.addPerson }}
-                  />
+            <>
+              {/* A face tapped: its own sheet, from the bottom on a phone, beside the photo on a computer. */}
+              {chosen && <button type="button" aria-label={f.siteFoundClose} onClick={close} className="fixed inset-0 z-40 bg-ink/30 md:hidden" />}
+              <div
+                role={chosen ? "dialog" : undefined}
+                aria-modal={chosen ? true : undefined}
+                className={
+                  chosen
+                    ? "fixed inset-x-0 bottom-0 z-50 max-h-[78vh] overflow-y-auto rounded-t-[24px] bg-card p-4 pb-[calc(env(safe-area-inset-bottom,0px)+24px)] shadow-[0_-8px_30px_rgb(0_0_0/0.18)] md:static md:z-auto md:max-h-none md:rounded-[18px] md:pb-4 md:shadow-none md:ring-1 md:ring-line"
+                    : "rounded-[18px] bg-card p-4 ring-1 ring-line"
+                }
+              >
+                {chosen && <div aria-hidden="true" className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-line md:hidden" />}
+                <div className="flex items-center gap-3">
+                  {(() => {
+                    const crop = faceCrop(face.box, photo.width, photo.height);
+                    return (
+                      <span
+                        aria-hidden="true"
+                        className="h-14 w-14 shrink-0 rounded-xl bg-print bg-no-repeat ring-2 ring-glow"
+                        style={{ backgroundImage: `url(${photo.src})`, backgroundSize: `${crop.size}%`, backgroundPosition: `${crop.x}% ${crop.y}%` }}
+                      />
+                    );
+                  })()}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-lg font-semibold">{face.personId ? nameOf(face.personId) : f.whoAsk}</p>
+                    <p className="text-sm text-soft">{face.personId ? f.sheetNamed : f.whoAskHelp}</p>
+                  </div>
+                  {chosen && (
+                    <button type="button" onClick={close} aria-label={f.siteFoundClose} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-xl text-soft hover:bg-raised hover:text-ink">
+                      ×
+                    </button>
+                  )}
                 </div>
-              )}
-            </div>
+                {face.personId && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button type="button" disabled={pending} onClick={unname} className="rounded-full bg-card px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink/30 disabled:opacity-50">
+                      {f.sheetRemove}
+                    </button>
+                    <button type="button" onClick={close} className="rounded-full px-4 py-2 text-sm text-soft hover:text-ink">
+                      {f.whoLeave}
+                    </button>
+                  </div>
+                )}
+                <p className="mt-4 text-sm font-medium">{face.personId ? f.sheetChange : f.whoAsk}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {choices.map((id) => (
+                    <button key={id} type="button" disabled={pending} onClick={() => answer(id)} className="btn-primary rounded-full px-4 py-2 text-sm font-medium disabled:opacity-50">
+                      {nameOf(id)}
+                      {onOther.has(id) && <span className="ms-1 text-xs font-normal opacity-75">· {f.sheetOnOther}</span>}
+                    </button>
+                  ))}
+                  <button type="button" onClick={() => setOther(!other)} className="rounded-full bg-card px-4 py-2 text-sm ring-1 ring-line hover:ring-ink/30">
+                    {f.whoSomeoneElse}
+                  </button>
+                  {!face.personId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSkipped([...skipped, face.id]);
+                        close();
+                      }}
+                      className="rounded-full px-4 py-2 text-sm text-soft hover:text-ink"
+                    >
+                      {f.whoDontKnow}
+                    </button>
+                  )}
+                </div>
+                {other && (
+                  <div className="mt-3">
+                    <PeoplePicker
+                      all={people.filter((one) => one.id !== face.personId)}
+                      selected={[]}
+                      onChange={(ids) => ids[0] && answer(ids[0])}
+                      onCreated={(created) => setPeople((all) => [...all, created])}
+                      labels={{ newPerson: MESSAGES[lang].edit.newPerson, add: MESSAGES[lang].edit.addPerson }}
+                    />
+                  </div>
+                )}
+              </div>
+            </>
           ) : extras.length > 0 ? (
             <div className="rounded-[18px] bg-card p-4 ring-1 ring-line">
               <p className="text-lg font-semibold">{f.extraTitle(list(extras))}</p>

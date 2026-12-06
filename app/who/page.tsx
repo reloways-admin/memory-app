@@ -38,7 +38,7 @@ export default async function WhoPage({ searchParams }: { searchParams: Promise<
         people={everyone.map((person) => ({ id: person.id, name: nameFor(person, lang) }))}
         photos={photos.flatMap((photo) => {
           const src = mediaUrl(photo.full);
-          return src ? [{ memoryId: photo.memoryId, src, faces: photo.faces, options: photo.options, extras: photo.extras }] : [];
+          return src ? [{ memoryId: photo.memoryId, src, width: photo.width, height: photo.height, faces: photo.faces, options: photo.options, extras: photo.extras }] : [];
         })}
       />
       {isAdmin(viewer) && (
