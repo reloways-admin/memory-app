@@ -51,24 +51,41 @@ export async function isUnclaimed(db: Db, personId: string): Promise<boolean> {
   return !!rows[0] && rows[0].member === null;
 }
 
-/**
- * An admin who invites someone may say who they are ("sister"): the new member gets a card with it
- * right away. A card already here with exactly that name, claimed by nobody, becomes theirs rather
- * than a second one. They still see the question at their first visit, with these words filled in.
- */
-export async function cardForInvitee(db: Db, memberId: string, name: string, relation: string, createdBy: string): Promise<string> {
-  const same = await db
-    .select({ id: people.id })
+/** The cards nobody has said is them yet, with all their names (for the invitation form: whose card this is). */
+export async function unclaimedCards(db: Db): Promise<{ id: string; name: string; names: Partial<Record<string, string>> }[]> {
+  return db
+    .select({ id: people.id, name: people.name, names: people.names })
     .from(people)
     .leftJoin(members, eq(members.personId, people.id))
-    .where(and(isNull(members.id), sql`lower(${people.name}) = ${name.trim().toLowerCase()}`))
-    .limit(1);
-  let personId = same[0]?.id;
-  if (personId) {
-    await db.update(people).set({ relation }).where(eq(people.id, personId));
-  } else {
+    .where(isNull(members.id));
+}
+
+/** Whether a card is called this, in any of its names (the main one, or as another language writes it). */
+export function calledThis(card: { name: string; names?: Partial<Record<string, string>> | null }, name: string): boolean {
+  const wanted = name.trim().toLocaleLowerCase();
+  return !!wanted && [card.name, ...Object.values(card.names ?? {})].some((one) => (one ?? "").trim().toLocaleLowerCase() === wanted);
+}
+
+/**
+ * An admin who invites someone links them to their card on the People page. The card chosen in the
+ * form, if it is still free; else a free card called by that name in any language ("Sara" and «שרה»
+ * are one card), so no second card is made. With no such card, a new one only when the admin said
+ * who they are ("sister"). A card's own words about who they are stay; the admin's fill in only an
+ * empty one. They still see the question at their first visit, with these words filled in. Returns
+ * the card, or null when none was linked.
+ */
+export async function cardForInvitee(db: Db, memberId: string, name: string, relation: string | null, createdBy: string, chosen?: string | null): Promise<string | null> {
+  const free = await unclaimedCards(db);
+  const card = (chosen ? free.find((one) => one.id === chosen) : undefined) ?? free.find((one) => calledThis(one, name));
+  let personId: string;
+  if (card) {
+    personId = card.id;
+    if (relation) await db.update(people).set({ relation }).where(and(eq(people.id, personId), or(isNull(people.relation), eq(people.relation, ""))));
+  } else if (relation) {
     personId = newId();
     await db.insert(people).values({ id: personId, name: name.trim(), relation, createdBy });
+  } else {
+    return null;
   }
   await db.update(members).set({ personId }).where(eq(members.id, memberId));
   return personId;

@@ -65,4 +65,32 @@ describe("myCard", () => {
     expect(nina).not.toBe("perkarl001");
     expect((await myCard(db, "memnina001", "Nina")).person?.relation).toBe("Cousine");
   });
+  it("finds the card by any of its names, keeps its own words, or takes the card chosen", async () => {
+    await db.insert(people).values([
+      { id: "perruth001", name: "רות", names: { de: "Ruth", en: "Ruth" }, relation: "Freundin" },
+      { id: "perdani001", name: "דניאל", names: {} },
+      { id: "permiri001", name: "מרים" },
+    ]);
+    await db.insert(members).values([
+      { id: "memruth001", name: "Ruth", role: "member" },
+      { id: "memdani001", name: "Dan", role: "member" },
+      { id: "memanna001", name: "Anna", role: "member" },
+      { id: "memmiri001", name: "Miri", role: "member" },
+    ]);
+    // "Ruth" is «רות» in English: the same card, and its own words stay.
+    expect(await cardForInvitee(db, "memruth001", "Ruth", "Nachbarin", "memsam0001")).toBe("perruth001");
+    expect((await db.select().from(people).where(eq(people.id, "perruth001")))[0].relation).toBe("Freundin");
+    // A name no card has, but the card chosen in the form: that one, its empty words filled in.
+    expect(await cardForInvitee(db, "memdani001", "Dan", "Freund", "memsam0001", "perdani001")).toBe("perdani001");
+    expect((await db.select().from(people).where(eq(people.id, "perdani001")))[0].relation).toBe("Freund");
+    // Nobody called that, and no words about who they are: no card is made.
+    const before = (await db.select().from(people)).length;
+    expect(await cardForInvitee(db, "memanna001", "Anna", null, "memsam0001")).toBeNull();
+    expect((await db.select().from(people)).length).toBe(before);
+    // A card already someone's can't be chosen again: Miri gets her own («מרים» stays free).
+    await db.update(members).set({ personId: "perruth001" }).where(eq(members.id, "memruth001"));
+    const miri = await cardForInvitee(db, "memmiri001", "Miri", "Tante", "memsam0001", "perruth001");
+    expect(miri).not.toBe("perruth001");
+    expect(miri).not.toBe("permiri001");
+  });
 });

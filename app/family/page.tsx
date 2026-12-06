@@ -8,6 +8,7 @@ import { activeProvider, aiEnabled, availableProviders } from "@/lib/ai";
 import { faceUrl } from "@/lib/face";
 import { nameFor } from "@/lib/names";
 import { membersWithNothing } from "@/lib/members";
+import { unclaimedCards } from "@/lib/my-card";
 import { roleIn } from "@/lib/roles";
 import { keptTranslations } from "@/lib/translate-run";
 import { AiProviderChoice } from "@/components/AiProviderChoice";
@@ -108,6 +109,9 @@ export default async function FamilyPage({ searchParams }: PageProps<"/family">)
         show="members"
         settings={settingsForm}
         members={await memberRows(db, lang, viewer.id, settings.defaultLang)}
+        cards={(await unclaimedCards(db))
+          .map((card) => ({ id: card.id, name: nameFor(card, lang), names: [card.name, ...Object.values(card.names ?? {})].filter((one): one is string => !!one) }))
+          .sort((a, b) => a.name.localeCompare(b.name, lang))}
       />
     );
   } else if (tab === "requests") {

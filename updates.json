@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.38",
+      "date": "2026-12-06",
+      "notes": {
+        "he": [
+          "בהזמנה בוחרים את הכרטיס של האדם באתר, וגם בלי לבחור ההזמנה מוצאת אותו לפי כל אחד מהשמות שלו („Sara” ו„שרה” הם אותו כרטיס). כך לא נוצר כרטיס שני, והמילים שכבר כתובות בכרטיס נשארות."
+        ],
+        "de": [
+          "Beim Einladen wählt man die Karte der Person hier, und auch ohne Wahl findet die Einladung sie unter jedem ihrer Namen („Sara“ und „שרה“ sind eine Karte). So entsteht keine zweite Karte, und was auf der Karte steht, bleibt."
+        ],
+        "en": [
+          "When inviting, you choose the person's card here, and even without choosing, the invitation finds it under any of its names (“Sara” and “שרה” are one card). No second card is made, and the card's own words stay."
+        ]
+      }
+    },
+    {
       "version": "0.6.37",
       "date": "2026-12-06",
       "notes": {

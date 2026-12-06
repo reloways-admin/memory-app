@@ -1440,6 +1440,10 @@ const en = {
     relationHelp: "Optional. If you don't know, leave it empty: they'll be asked when they first come in, and can change it anytime.",
     inviteLang: "Their language",
     inviteLangHelp: "The invitation email is in it, and the site opens in it for them. They can change it anytime.",
+    cardLabel: "Their card here",
+    cardAuto: "By the name (or a new card)",
+    cardHelp: "So someone who already has a card here, with their photos, doesn't get a second one.",
+    cardWillLink: (name: string) => `Linked to the card “\u2068${name}\u2069”`,
   },
   join: {
     chooseHow: "Come in with Google or your email, and you can come back from any device.",
@@ -2952,6 +2956,10 @@ const de: Messages = {
     relationHelp: "Freiwillig. Wenn du es nicht weißt, lass es leer: Die Frage kommt beim ersten Besuch, und man kann es jederzeit ändern.",
     inviteLang: "Sprache der eingeladenen Person",
     inviteLangHelp: "Die Einladung kommt in dieser Sprache, und die Seite öffnet sich darin. Das lässt sich jederzeit ändern.",
+    cardLabel: "Ihre Karte hier",
+    cardAuto: "Nach dem Namen (oder eine neue Karte)",
+    cardHelp: "Damit, wer hier schon eine Karte mit Fotos hat, keine zweite bekommt.",
+    cardWillLink: (name: string) => `Wird mit der Karte „\u2068${name}\u2069“ verbunden`,
   },
   join: {
     chooseHow: "Komm mit Google oder deiner E-Mail herein, dann kannst du von jedem Gerät zurückkommen.",
@@ -4465,6 +4473,10 @@ const he: Messages = {
     relationHelp: "לא חובה. אם לא ידוע, אפשר להשאיר ריק: השאלה תופיע בכניסה הראשונה, ותמיד אפשר לשנות.",
     inviteLang: "השפה של המוזמן",
     inviteLangHelp: "המייל של ההזמנה נשלח בשפה הזאת, והאתר נפתח בה. אפשר להחליף אחר כך.",
+    cardLabel: "הכרטיס שלו או שלה באתר",
+    cardAuto: "לפי השם (או כרטיס חדש)",
+    cardHelp: "כדי שמי שכבר יש לו כרטיס באתר, עם התמונות שלו, לא יקבל כרטיס שני.",
+    cardWillLink: (name: string) => `יחובר לכרטיס „\u2068${name}\u2069”`,
   },
   join: {
     chooseHow: "נכנסים עם Google או עם המייל, ואז אפשר לחזור מכל מכשיר.",

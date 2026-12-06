@@ -1079,6 +1079,8 @@ export async function inviteMember(
   relation?: string | null,
   /** Their language: the invitation email is in it, and the site opens in it (else the place's main language). */
   language?: string | null,
+  /** Their card on the People page, chosen in the form (lib/my-card.ts: cardForInvitee). */
+  card?: string | null,
 ): Promise<{ id: string; token: string; emailed: boolean } | { error: "email" | "taken" } | null> {
   const viewer = await requireAdmin();
   const clean = name.trim().slice(0, 80);
@@ -1099,10 +1101,12 @@ export async function inviteMember(
   const settingsRow = await getSettings(db);
   const theirs: Lang = isLang(language) ? language : isLang(settingsRow?.defaultLang) ? settingsRow.defaultLang : DEFAULT_LANG;
   await db.insert(members).values({ id, name: clean, role: safeRole, email: address, lang: theirs, invitedBy: viewer.name });
-  // Who they are, when the inviter knows: their card on the People page (lib/my-card.ts).
-  const words = relation?.trim().slice(0, 120);
-  if (words) {
-    const personId = await cardForInvitee(db, id, clean, words, viewer.id);
+  // Their card on the People page: the one chosen, or one already called by their name, or a new one when
+  // the inviter said who they are (lib/my-card.ts).
+  const words = relation?.trim().slice(0, 120) || null;
+  const chosen = typeof card === "string" && /^[a-z0-9]{1,20}$/.test(card) ? card : null;
+  const personId = await cardForInvitee(db, id, clean, words, viewer.id, chosen);
+  if (personId && words) {
     namesLater(viewer.id);
     translateLater(personRefs(personId), viewer.id);
   }

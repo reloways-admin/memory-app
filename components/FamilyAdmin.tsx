@@ -78,6 +78,7 @@ export function FamilyAdmin({
   settings,
   who,
   show,
+  cards = [],
 }: {
   lang: Lang;
   viewer: { id: string; role: "owner" | "admin" | "member" };
@@ -85,6 +86,8 @@ export function FamilyAdmin({
   settings: SettingsForm;
   who: string;
   show: "members" | "settings";
+  /** The cards on the People page nobody has said is them yet, with all their names: whose card an invitee is. */
+  cards?: { id: string; name: string; names: string[] }[];
 }) {
   const t = MESSAGES[lang];
   const [name, setName] = useState("");
@@ -92,6 +95,11 @@ export function FamilyAdmin({
   const [note, setNote] = useState<string | null>(null);
   const [role, setRole] = useState<"member" | "admin">("member");
   const [relation, setRelation] = useState("");
+  // Their card: chosen, or found by the name in any language (lib/my-card.ts: cardForInvitee does the same).
+  const [card, setCard] = useState("");
+  const typed = name.trim().toLocaleLowerCase();
+  const byName = typed ? cards.find((one) => one.names.some((other) => other.trim().toLocaleLowerCase() === typed)) : undefined;
+  const linked = card ? cards.find((one) => one.id === card) : byName;
   // The invitation's language: the place's main language unless chosen otherwise.
   const [inviteLang, setInviteLang] = useState(settings.defaultLang);
   const [links, setLinks] = useState<Record<string, string>>({});
@@ -198,7 +206,7 @@ export function FamilyAdmin({
             event.preventDefault();
             start(async () => {
               setNote(null);
-              const result = await inviteMember(name, role, email, relation, inviteLang);
+              const result = await inviteMember(name, role, email, relation, inviteLang, card || null);
               if (!result) return;
               if ("error" in result) {
                 setNote(result.error === "taken" ? t.me.emailTaken : t.signin.invalidEmail);
@@ -209,6 +217,7 @@ export function FamilyAdmin({
               setName("");
               setEmail("");
               setRelation("");
+              setCard("");
               setInviteLang(settings.defaultLang);
             });
           }}
@@ -236,6 +245,20 @@ export function FamilyAdmin({
               className="field"
             />
           </div>
+          {cards.length > 0 && (
+            <label className="block max-w-sm">
+              <span className="mb-1 block text-sm text-soft">{t.family.cardLabel}</span>
+              <select value={card} onChange={(event) => setCard(event.target.value)} className="field">
+                <option value="">{t.family.cardAuto}</option>
+                {cards.map((one) => (
+                  <option key={one.id} value={one.id}>
+                    {one.name}
+                  </option>
+                ))}
+              </select>
+              <span className="mt-1 block text-xs text-faint">{linked ? t.family.cardWillLink(linked.name) : t.family.cardHelp}</span>
+            </label>
+          )}
           <div>
             <p className="text-sm font-medium">{t.family.relationLabel(who)}</p>
             <p className="mb-3 mt-0.5 text-xs text-faint">{t.family.relationHelp}</p>
