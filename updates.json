@@ -2,6 +2,30 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.27",
+      "date": "2026-12-06",
+      "notes": {
+        "he": [
+          "זיהוי פנים חכם יותר: האתר עבר למודל הפנים החדש, וכל השמות שכבר סומנו עברו אליו. כשמוסיפים תמונות, כל אחת עולה מיד ומקבלת «מי בתמונה» משלה: מי שהאתר מכיר היטב כבר מסומן, ועל השאר הוא שואל «זה …?» לפני השמירה.",
+          "תמונות חדשות מכל מקור נבדקות לבד ברקע, ואף אחד כבר לא צריך לפתוח את עמוד הפרצופים ולחכות.",
+          "אחרי שהאתר מכיר פנים של מישהו, מנהלים רואים בכרטיס שלו את התמונות שבהן השם רשום אבל הפנים לא נמצאו, ומורידים אותו מהן בבת אחת. אפשר לבטל.",
+          "חדש למנהלים: „פנים לבדיקה”. פנים לא מוכרות שחוזרות בהרבה תמונות מקובצות, ושואלים עליהן פעם אחת „מי זה?”. אם מאפשרים, האתר מסמן לבד בכל התמונות את מי שהוא בטוח בו מאוד, וכל שינוי אפשר להחזיר."
+        ],
+        "de": [
+          "Gesichter, klüger: Die Seite nutzt jetzt das neue Gesichtsmodell, alle schon gegebenen Namen sind übernommen. Beim Hinzufügen geht jedes Foto gleich hoch und hat sein eigenes „Wer ist drauf“: Wen die Seite gut kennt, ist eingetragen, bei anderen fragt sie „Ist das …?“ vor dem Speichern.",
+          "Neue Fotos aus jeder Quelle werden im Hintergrund angesehen; niemand muss mehr die Gesichter-Seite öffnen und warten.",
+          "Kennt die Seite ein Gesicht, sehen Admins bei der Person die Fotos, auf denen sie eingetragen ist, das Gesicht aber nicht gefunden wird, und nehmen sie dort in einem Schritt heraus. Das lässt sich rückgängig machen.",
+          "Neu für Admins: „Gesichter zum Ansehen“. Unbekannte Gesichter, die auf vielen Fotos vorkommen, werden gruppiert und einmal erfragt: „Wer ist das?“. Wenn erlaubt, benennt die Seite selbst, wen sie sicher erkennt; alles lässt sich zurücknehmen."
+        ],
+        "en": [
+          "Smarter faces: the site now uses the new face model, and every name already given moved with it. When adding photos, each goes up at once and gets its own “Who's in it”: people the site knows well are filled in, and for others it asks “Is this …?” before saving.",
+          "New photos from anywhere are looked at in the background; nobody has to open the faces page and wait any more.",
+          "Once the site knows someone's face, admins see on their faces page the photos where they are named but their face isn't found, and take them off in one go. It can be undone.",
+          "New for admins: “Faces to look at”. Unknown faces seen in many photos are grouped and asked about once: “Who is this?”. If allowed, the site names by itself, in every photo, the people it is very sure of, and every change can be taken back."
+        ]
+      }
+    },
+    {
       "version": "0.6.26",
       "date": "2026-12-06",
       "notes": {

@@ -234,7 +234,7 @@ export async function seedDemo(db: Db): Promise<{ memories: number }> {
   }
   const found = await demoFaces();
   if (found.length) {
-    // Every photo was looked at already (also those without a face), so no visitor's browser does it again.
+    // Every photo was looked at already (also those without a face), so the face job leaves them be.
     const photos = (DEMO.memories as DemoMemory[]).filter((item) => item.photo).map((item) => item.id);
     await db.insert(faceScans).values(photos.map((memoryId) => ({ memoryId, faces: found.filter((face) => face.memoryId === memoryId).length }))).onConflictDoNothing();
     for (let i = 0; i < found.length; i += 50) await db.insert(faces).values(found.slice(i, i + 50)).onConflictDoNothing();
@@ -248,7 +248,7 @@ export async function seedDemo(db: Db): Promise<{ memories: number }> {
   return { memories: rows.length };
 }
 
-type DemoFace = { id: string; memoryId: string; box: { x: number; y: number; w: number; h: number }; pattern: number[]; score: number | null; personId: string | null; auto: boolean };
+type DemoFace = { id: string; memoryId: string; box: { x: number; y: number; w: number; h: number }; points: number[]; pattern: string; score: number | null; personId: string | null; auto: boolean };
 
 /** The faces found on the demo's photos, kept with the demo (demo/faces.json), so finding faces works from the start. */
 async function demoFaces(): Promise<DemoFace[]> {

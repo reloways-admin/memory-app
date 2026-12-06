@@ -1,9 +1,8 @@
 /**
- * The second face model, tried quietly beside the first one (lib/faces.ts, face-api in the
- * browser): YuNet finds the faces and FaceNet-512 turns each into a pattern of 512 numbers, on the
- * server (lib/face-server.ts). Nothing anyone sees uses it yet: its patterns are kept apart
- * (face_trials) and only compared with the faces already named by hand (lib/face-trial-eval.ts).
- * The parts here need no model, so they can be tested.
+ * The face model (lib/faces.ts), on this site's own server (lib/face-server.ts): YuNet finds the
+ * faces and FaceNet-512 turns each into a pattern of 512 numbers. Tried quietly beside the first
+ * model (face-api in the browser) in 0.6.26, and used since 0.6.27 (migration 0051). The parts here
+ * need no model, so they can be tested.
  *
  * Models (models/faces, see its README): YuNet 2023mar from the OpenCV Zoo (MIT), and FaceNet's
  * InceptionResnetV1 trained on VGGFace2 (MIT, davidsandberg/facenet through timesler/facenet-pytorch),
@@ -17,7 +16,7 @@ export const STRIDES = [8, 16, 32] as const;
 /** FaceNet reads a face as a square of this many pixels. */
 export const READ_SIZE = 160;
 /** How many numbers a pattern has. */
-export const TRIAL_LENGTH = 512;
+export const PATTERN_LENGTH = 512;
 /** How sure YuNet must be to keep a face (0 to 1); the evaluation can ask for more. */
 export const KEEP_SCORE = 0.6;
 /** Room around the found face, as part of its size, when it is cut out for FaceNet. */
@@ -186,10 +185,10 @@ export function encodePattern(pattern: Float32Array | number[]): string {
   return Buffer.from(floats.buffer, floats.byteOffset, floats.byteLength).toString("base64");
 }
 
-/** The pattern back from its text (an empty one when it isn't TRIAL_LENGTH numbers). */
+/** The pattern back from its text (an empty one when it isn't PATTERN_LENGTH numbers). */
 export function decodePattern(text: string): Float32Array {
   const bytes = Buffer.from(text, "base64");
-  if (bytes.length !== TRIAL_LENGTH * 4) return new Float32Array(0);
+  if (bytes.length !== PATTERN_LENGTH * 4) return new Float32Array(0);
   const copy = new Uint8Array(bytes.length);
   copy.set(bytes);
   return new Float32Array(copy.buffer);

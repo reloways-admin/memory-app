@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
  */
 const FAMILY: Record<string, string[]> = {
   "app/actions.ts": [
-    "prepareUploads", "uploadMode", "createPhotoMemories", "createStoryOrVideo", "prepareRecording", "createRecording",
+    "prepareUploads", "uploadMode", "createPhotoMemories", "dropUploads", "createStoryOrVideo", "prepareRecording", "createRecording",
     "transcribeMemory", "saveTranscript", "fillMemory", "updateMemory", "setHidden", "deleteMemory",
     "addComment", "deleteComment", "editComment", "toggleHeart", "createPerson", "aiSuggestPhotos", "aiDescribeMemory", "addNote",
     "updateMyName", "saveMyRelation", "skipMyRelation", "setMyPhoto", "removeMyPhoto", "translateRefs", "updateMyEmail", "nameEventQuietly",

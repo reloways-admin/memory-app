@@ -63,6 +63,11 @@ export default async function PeoplePage({ searchParams }: PageProps<"/people">)
                   {t.faces.button(who)}
                 </Link>
               )}
+              {settings.facesOn && isAdmin(viewer) && (
+                <Link href="/faces" className="rounded-full px-5 py-2.5 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
+                  {t.faces.hubLink}
+                </Link>
+              )}
             </div>
           </section>
         ) : isAdmin(viewer) ? (

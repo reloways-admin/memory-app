@@ -49,6 +49,11 @@ export const settings = pgTable("settings", {
    */
   facesOn: boolean("faces_on").notNull().default(false),
   /**
+   * The site names by itself, on every photo, the people it is very sure of by face (lib/face-sweep.ts),
+   * kept as "not checked yet" and listed to be gone through (/faces). Off until an admin turns it on.
+   */
+  facesAuto: boolean("faces_auto").notNull().default(false),
+  /**
    * The card of the person remembered among the people (app/subject-actions.ts): so their memories
    * gather on it, they can be found by face, and the selection's AI knows the photos they are in.
    */
@@ -556,12 +561,96 @@ export const peopleNotIn = pgTable(
 );
 
 /**
- * A face found on a photo (lib/faces.ts), by the browser of whoever looked: where it is on the
- * photo (0 to 1 of its width and height) and its pattern (128 numbers), which is never shown and
- * never leaves this place. `personId` once a member said who it is.
+ * A face found on a photo (lib/faces.ts) by this site's own server (lib/face-server.ts): where it is
+ * on the photo (0 to 1 of its width and height), its eyes, nose and mouth, and its pattern (512
+ * numbers), which is never shown and never leaves this place. `personId` once a member said who it
+ * is. Since 0.6.27 (migration 0051); the faces the first model found are kept in faces_first.
  */
 export const faces = pgTable(
   "faces",
+  {
+    id: text("id").primaryKey(),
+    memoryId: text("memory_id")
+      .notNull()
+      .references(() => memories.id, { onDelete: "cascade" }),
+    box: jsonb("box").$type<{ x: number; y: number; w: number; h: number }>().notNull(),
+    /** Eyes, nose and mouth corners: ten numbers, as parts of the photo's width and height. */
+    points: jsonb("points").$type<number[]>(),
+    /**
+     * 512 numbers as 4-byte floats, in base64 (lib/face-model.ts: encodePattern). None for a face
+     * named on the first model's faces that the second didn't find: it keeps its name, and isn't compared.
+     */
+    pattern: text("pattern"),
+    score: doublePrecision("score"),
+    personId: text("person_id").references(() => people.id, { onDelete: "set null" }),
+    namedBy: text("named_by").references(() => members.id, { onDelete: "set null" }),
+    /** Named by the site itself, as very near the faces named by hand (app/face-actions.ts), until someone checks it. */
+    auto: boolean("auto").notNull().default(false),
+    /** Whether naming this face put the person in the photo's "Who's in it" (null: named before this was kept). */
+    addedWho: boolean("added_who"),
+    /** Unnamed faces that look alike share a group, asked about once: "Who is this?" (lib/face-sweep.ts). */
+    groupId: text("group_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("faces_memory").on(t.memoryId), index("faces_person").on(t.personId), index("faces_group").on(t.groupId)],
+);
+
+/**
+ * When the faces were last gone over as a whole (lib/face-sweep.ts): what they looked like then, so
+ * the pass runs again only once something changed (a photo, a name, an answer). One row (id 1).
+ */
+export const faceSweeps = pgTable("face_sweeps", {
+  id: integer("id").primaryKey().default(1),
+  signature: text("signature").notNull(),
+  sweptAt: timestamp("swept_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/**
+ * The photos already looked at for faces (also those with none), so each is looked at once. A look
+ * that began and hasn't ended yet counts -1 faces (lib/face-job.ts).
+ */
+export const faceScans = pgTable("face_scans", {
+  memoryId: text("memory_id")
+    .primaryKey()
+    .references(() => memories.id, { onDelete: "cascade" }),
+  faces: integer("faces").notNull(),
+  /** How long the look took, in milliseconds. */
+  ms: integer("ms"),
+  /** Why the photo couldn't be looked at, when it couldn't. */
+  error: text("error"),
+  createdAt: createdAt(),
+});
+
+/**
+ * The faces found on photos while they are being added, before they are saved (app/api/faces/look):
+ * kept for the one who adds them until the photos are saved (then they become faces), and deleted
+ * after two days when they never were (lib/face-job.ts).
+ */
+export const faceWaits = pgTable(
+  "face_waits",
+  {
+    id: text("id").primaryKey(),
+    /** The id the photo will have once saved (app/actions.ts: prepareUploads). */
+    uploadId: text("upload_id").notNull(),
+    memberId: text("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    box: jsonb("box").$type<{ x: number; y: number; w: number; h: number }>().notNull(),
+    points: jsonb("points").$type<number[]>().notNull(),
+    score: doublePrecision("score").notNull(),
+    pattern: text("pattern").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("face_waits_upload").on(t.uploadId)],
+);
+
+/**
+ * What the first face model (face-api in the browser, 128 numbers a face) found and was told, as it
+ * was when the site moved to the second model (migration 0051). Kept, used by nothing; deleted with
+ * the rest when faces are turned off, and a person's when they ask not to be found.
+ */
+export const facesFirst = pgTable(
+  "faces_first",
   {
     id: text("id").primaryKey(),
     memoryId: text("memory_id")
@@ -572,17 +661,30 @@ export const faces = pgTable(
     score: doublePrecision("score"),
     personId: text("person_id").references(() => people.id, { onDelete: "set null" }),
     namedBy: text("named_by").references(() => members.id, { onDelete: "set null" }),
-    /** Named by the site itself, as very near the faces named by hand (app/face-actions.ts), until someone checks it. */
     auto: boolean("auto").notNull().default(false),
-    /** Whether naming this face put the person in the photo's "Who's in it" (null: named before this was kept). */
     addedWho: boolean("added_who"),
     createdAt: createdAt(),
   },
-  (t) => [index("faces_memory").on(t.memoryId), index("faces_person").on(t.personId)],
+  (t) => [index("faces_first_person").on(t.personId)],
 );
 
-/** The photos already looked at for faces (also those with none), so each is looked at once. */
-export const faceScans = pgTable("face_scans", {
+/** The first model's "not them" answers, kept with its faces (faces_first). */
+export const facesNotFirst = pgTable(
+  "faces_not_first",
+  {
+    faceId: text("face_id")
+      .notNull()
+      .references(() => facesFirst.id, { onDelete: "cascade" }),
+    personId: text("person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.faceId, t.personId] })],
+);
+
+/** The photos the first model had looked at, kept with its faces (faces_first). */
+export const faceScansFirst = pgTable("face_scans_first", {
   memoryId: text("memory_id")
     .primaryKey()
     .references(() => memories.id, { onDelete: "cascade" }),
@@ -591,9 +693,8 @@ export const faceScans = pgTable("face_scans", {
 });
 
 /**
- * The second face model's faces (lib/face-model.ts), tried quietly on the server beside the first:
- * kept apart, named for nobody and shown to nobody; only compared with the faces named by hand
- * (lib/face-trial-eval.ts). Deleted with the others when faces are turned off.
+ * The second face model's faces while it was tried quietly beside the first (0.6.26). Empty since
+ * migration 0051 moved them into faces; kept until the move has been checked.
  */
 export const faceTrials = pgTable(
   "face_trials",
@@ -613,7 +714,7 @@ export const faceTrials = pgTable(
   (t) => [index("face_trials_memory").on(t.memoryId)],
 );
 
-/** The photos the second model has looked at (also those with no face, or that couldn't be read). */
+/** The photos the second model looked at during its trial; moved into face_scans by migration 0051, like face_trials. */
 export const faceTrialScans = pgTable("face_trial_scans", {
   memoryId: text("memory_id")
     .primaryKey()

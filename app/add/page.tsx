@@ -182,7 +182,7 @@ export default async function AddPage({ searchParams }: PageProps<"/add">) {
         ))}
       </ol>
       {kind === "photos" ? (
-        <PhotoUploader lang={lang} people={people} places={options.places} aiOn={aiEnabled()} share={share} />
+        <PhotoUploader lang={lang} people={people} places={options.places} aiOn={aiEnabled()} share={share} faces={settings.facesOn && !closed && !isPublicDemo()} />
       ) : kind === "google" ? (
         <GoogleAlbumImport lang={lang} people={people} places={options.places} />
       ) : kind === "audio" ? (

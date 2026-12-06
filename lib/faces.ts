@@ -1,18 +1,20 @@
 /**
  * Finding people in the photos by their faces (app/face-actions.ts, components/faces/FaceFinder.tsx).
- * The browser of whoever looks finds the faces on each photo and turns each into a pattern of 128
- * numbers (lib/face-browser.ts). Only the patterns and where the faces are come here; the photos
- * never go anywhere else. A member says who a face is; faces whose pattern is near the faces already
- * named for someone are suggested for them, the nearest first, and nothing is named without a yes,
- * except what an admin asks the site to mark by itself (sureFaces), which stays open to checking.
+ * This site's own server finds the faces on each photo and turns each into a pattern of 512 numbers
+ * (lib/face-server.ts, lib/face-job.ts): when a photo is added (app/api/faces/look) or, for the
+ * others, a few minutes later. The photos never go anywhere else. A member says who a face is; faces
+ * whose pattern is near the faces already named for someone are suggested for them, the nearest
+ * first, and nothing is named without a yes, except what the site is sure of: filled in when photos
+ * are added (recognise), or marked when an admin asks (sureFaces), and both stay open to checking.
  */
 
-/** How many numbers a face pattern has. */
-export const PATTERN_LENGTH = 128;
+/** How many numbers a face pattern has (lib/face-model.ts). */
+export { PATTERN_LENGTH } from "./face-model";
 
 /**
- * Two patterns nearer than this are taken as the same person. The library's own guide is 0.6; a
- * little stricter, since every suggestion is still a question.
+ * Two patterns nearer than this are asked about as the same person. Patterns have length 1, and the
+ * distance is one minus their cosine: 0 the same, about 0.15 to 0.3 the same person in clear photos,
+ * 0.8 and more two strangers. Asking is cheap, so this is loose; every suggestion is still a question.
  */
 export const SAME_FACE = 0.55;
 
@@ -21,27 +23,34 @@ export const FACES_TO_LEARN = 3;
 
 /**
  * How sure the finder must have been that it found a face (its score, 0 to 1) for that face to be
- * asked about or marked by itself. The finder keeps anything from 0.5; below this it is often a
- * tree, a dog or a shadow. A face below it can still be named by hand on its photo.
+ * asked about, grouped or named by itself. The finder keeps anything from 0.6 (lib/face-model.ts:
+ * KEEP_SCORE); real faces mostly score 0.87 to 0.96, and below 0.8 it is more often a necklace, a
+ * pattern on a shirt or a statue. A face below it can still be named by hand on its photo.
  */
-export const MIN_FACE_SCORE = 0.7;
+export const MIN_FACE_SCORE = 0.8;
 
-/** Whether a found face is clear enough to ask about (faces found before scores were kept count). */
+/** Whether a found face is clear enough to ask about (faces kept without a score count). */
 export function clearFace(score: number | null | undefined): boolean {
   return score === null || score === undefined || score >= MIN_FACE_SCORE;
 }
 
 /**
- * Marking without asking (an admin presses it, app/face-actions.ts): a face is sure enough only when
- * many of the faces named for them by hand are nearer than SURE_FACE, much stricter than a
+ * Naming without asking (when photos are added, and when an admin presses it): a face is sure enough
+ * only when many of the faces named for them by hand are nearer than SURE_FACE, much stricter than a
  * suggestion: at least SURE_VOTES, and at least SURE_SHARE of all of them, so a few wrong yeses among
- * many (someone else in a photo of two) can't make that someone's faces count. Only once AUTO_AFTER
- * faces were named for them by hand.
+ * many (someone else in a photo of two) can't make that someone's faces count; and when no face
+ * named for anyone else is as near. Only once AUTO_AFTER faces were named for them by hand.
  */
-export const SURE_FACE = 0.45;
+export const SURE_FACE = 0.4;
 export const SURE_VOTES = 3;
 export const SURE_SHARE = 0.1;
 export const AUTO_AFTER = 10;
+
+/** How many photos being added are looked at for faces in one go (app/api/faces/look; about half a second each). */
+export const LOOK_AT_ONCE = 4;
+
+/** How many faces of each person are compared with at most when photos are added: the latest named. */
+export const KNOWN_EACH = 300;
 
 /** How many of the faces named by hand must be near for a face to be sure. */
 export function votesNeeded(own: number): number {
@@ -53,11 +62,6 @@ export type FaceBox = { x: number; y: number; w: number; h: number };
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
-/** A pattern as the browser makes it: 128 small numbers. */
-export function validPattern(value: unknown): value is number[] {
-  return Array.isArray(value) && value.length === PATTERN_LENGTH && value.every((n) => finite(n) && Math.abs(n) <= 2);
-}
-
 /** A box that lies on the photo and has a size. */
 export function validBox(value: unknown): value is FaceBox {
   if (!value || typeof value !== "object") return false;
@@ -67,29 +71,57 @@ export function validBox(value: unknown): value is FaceBox {
   return bx >= 0 && by >= 0 && bw > 0 && bh > 0 && bx + bw <= 1.001 && by + bh <= 1.001;
 }
 
-/** How far apart two patterns are (0 the same; under SAME_FACE most likely the same person). */
-export function distance(a: number[], b: number[]): number {
-  let sum = 0;
-  for (let i = 0; i < a.length; i++) {
-    const d = a[i] - b[i];
-    sum += d * d;
+/** A pattern: its numbers, as kept (lib/face-model.ts: decodePattern). */
+export type Pattern = ArrayLike<number>;
+
+/** How far apart two patterns are: one minus their cosine (0 the same; under SAME_FACE most likely the same person). */
+export function distance(a: Pattern, b: Pattern): number {
+  let dot = 0;
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) dot += a[i] * b[i];
+  return 1 - dot;
+}
+
+/** The nearest of some patterns (Infinity when there are none). */
+function nearestOf(pattern: Pattern, list: Pattern[]): number {
+  let best = Infinity;
+  for (const other of list) {
+    const d = distance(pattern, other);
+    if (d < best) best = d;
   }
-  return Math.sqrt(sum);
+  return best;
 }
 
 /**
  * The faces nearest to the ones already named for someone: each face's distance is to the nearest
  * of theirs. Only those within `within`, and none nearer to a face named for someone else
- * (`others`): that face is more likely theirs. The nearest first, at most `limit`.
+ * (`others`): that face is more likely that person's. The nearest first, at most `limit`.
  */
-export function nearestFaces<T extends { pattern: number[] }>(named: number[][], faces: T[], limit: number, within = SAME_FACE, others: number[][] = []): (T & { distance: number })[] {
+export function nearestFaces<T extends { pattern: Pattern }>(named: Pattern[], faces: T[], limit: number, within = SAME_FACE, others: Pattern[] = []): (T & { distance: number })[] {
   if (named.length === 0) return [];
   return faces
-    .map((face) => ({ ...face, distance: Math.min(...named.map((pattern) => distance(pattern, face.pattern))) }))
+    .map((face) => ({ ...face, distance: nearestOf(face.pattern, named) }))
     .filter((face) => face.distance <= within)
     .filter((face) => !others.some((pattern) => distance(pattern, face.pattern) < face.distance))
     .sort((a, b) => a.distance - b.distance)
     .slice(0, limit);
+}
+
+/** How near a face is to someone's faces named by hand: the nearest, and how many are nearer than SURE_FACE. */
+function nearness(pattern: Pattern, own: Pattern[]): { nearest: number; near: number } {
+  let near = 0;
+  let nearest = Infinity;
+  for (const other of own) {
+    const d = distance(pattern, other);
+    if (d <= SURE_FACE) near += 1;
+    if (d < nearest) nearest = d;
+  }
+  return { nearest, near };
+}
+
+/** Whether a face is sure to be someone's (see SURE_FACE), given its nearness to theirs and the nearest face named for anyone else. */
+function sureOf(own: number, { nearest, near }: { nearest: number; near: number }, nearestOther: number): boolean {
+  return own >= AUTO_AFTER && near >= votesNeeded(own) && nearestOther > nearest;
 }
 
 /**
@@ -98,25 +130,92 @@ export function nearestFaces<T extends { pattern: number[] }>(named: number[][],
  * someone else (`others`). At most one face a photo (the nearest), and none on a photo where a face is
  * theirs already (`theirPhotos`). The nearest first.
  */
-export function sureFaces<T extends { memoryId: string; pattern: number[] }>(own: number[][], others: number[][], open: T[], theirPhotos: Set<string>): (T & { distance: number })[] {
+export function sureFaces<T extends { memoryId: string; pattern: Pattern }>(own: Pattern[], others: Pattern[], open: T[], theirPhotos: Set<string>): (T & { distance: number })[] {
   if (own.length < AUTO_AFTER) return [];
-  const needed = votesNeeded(own.length);
   const best = new Map<string, T & { distance: number }>();
   for (const face of open) {
     if (theirPhotos.has(face.memoryId)) continue;
-    let near = 0;
-    let nearest = Infinity;
-    for (const pattern of own) {
-      const d = distance(pattern, face.pattern);
-      if (d <= SURE_FACE) near += 1;
-      if (d < nearest) nearest = d;
-    }
-    if (near < needed) continue;
-    if (others.some((pattern) => distance(pattern, face.pattern) <= nearest)) continue;
+    const near = nearness(face.pattern, own);
+    if (near.near < votesNeeded(own.length)) continue;
+    if (!sureOf(own.length, near, nearestOf(face.pattern, others))) continue;
     const had = best.get(face.memoryId);
-    if (!had || nearest < had.distance) best.set(face.memoryId, { ...face, distance: nearest });
+    if (!had || near.nearest < had.distance) best.set(face.memoryId, { ...face, distance: near.nearest });
   }
   return [...best.values()].sort((a, b) => a.distance - b.distance);
+}
+
+/** Who a face on a photo being added is: `sure` to be filled in, or `ask` to be asked about, or neither. */
+export type Recognised = { sure: string | null; ask: string | null; distance: number | null };
+
+/**
+ * Who the faces on one photo being added are, from the faces named by hand for each person
+ * (`known`, by person): a face is `sure` for the person whose faces it is nearest to when it is
+ * sure by sureFaces' rule, and `ask` when it is only near enough to ask about (SAME_FACE, someone
+ * with FACES_TO_LEARN named). Unclear faces get neither. A person is on a photo once: when two faces
+ * are theirs, only the nearer keeps them.
+ */
+export function recognise(faces: { pattern: Pattern; score: number | null }[], known: Map<string, Pattern[]>): Recognised[] {
+  const out: Recognised[] = faces.map((face) => {
+    if (!clearFace(face.score) || face.pattern.length === 0) return { sure: null, ask: null, distance: null };
+    const by = [...known.entries()].map(([personId, own]) => ({ personId, own: own.length, ...nearness(face.pattern, own) })).sort((a, b) => a.nearest - b.nearest);
+    const [first, second] = by;
+    if (!first || first.own < FACES_TO_LEARN || first.nearest > SAME_FACE) return { sure: null, ask: null, distance: null };
+    if (sureOf(first.own, first, second?.nearest ?? Infinity)) return { sure: first.personId, ask: null, distance: first.nearest };
+    return { sure: null, ask: first.personId, distance: first.nearest };
+  });
+  // Once a photo: the nearer face keeps the person (and a sure face before one only asked about).
+  const rank = (item: Recognised) => (item.sure ? 0 : 1) + (item.distance ?? 2);
+  const holder = new Map<string, number>();
+  out.forEach((item, index) => {
+    const who = item.sure ?? item.ask;
+    if (!who) return;
+    const had = holder.get(who);
+    if (had === undefined || rank(item) < rank(out[had])) holder.set(who, index);
+  });
+  return out.map((item, index) => {
+    const who = item.sure ?? item.ask;
+    return who && holder.get(who) !== index ? { sure: null, ask: null, distance: null } : item;
+  });
+}
+
+/**
+ * Two unnamed faces this near (and on different photos) are taken as one person's when faces are
+ * grouped. Strict, since a whole group is named in one go (lib/face-sweep.ts).
+ */
+export const GROUP_FACE = 0.32;
+/** A group is asked about once its faces are on this many photos. */
+export const GROUP_PHOTOS = 3;
+
+/**
+ * Faces that look alike, grouped: two faces on different photos within `within` of each other are in
+ * one group, and so is everything linked to them. Groups on fewer than `photos` photos are left out.
+ * Each group is named by its first face id, so it keeps its id while it grows. Largest first.
+ */
+export function groupFaces<T extends { id: string; memoryId: string; pattern: Pattern }>(list: T[], within = GROUP_FACE, photos = GROUP_PHOTOS): { groupId: string; ids: string[]; photos: number }[] {
+  const parent = list.map((_, index) => index);
+  const root = (i: number): number => {
+    while (parent[i] !== i) {
+      parent[i] = parent[parent[i]];
+      i = parent[i];
+    }
+    return i;
+  };
+  for (let i = 0; i < list.length; i++) {
+    for (let j = i + 1; j < list.length; j++) {
+      if (list[i].memoryId === list[j].memoryId) continue;
+      if (distance(list[i].pattern, list[j].pattern) > within) continue;
+      const a = root(i);
+      const b = root(j);
+      if (a !== b) parent[b] = a;
+    }
+  }
+  const byRoot = new Map<number, T[]>();
+  list.forEach((face, index) => byRoot.set(root(index), [...(byRoot.get(root(index)) ?? []), face]));
+  return [...byRoot.values()]
+    .map((faces) => ({ ids: faces.map((face) => face.id).sort(), photos: new Set(faces.map((face) => face.memoryId)).size }))
+    .filter((group) => group.photos >= photos)
+    .map((group) => ({ groupId: group.ids[0], ids: group.ids, photos: group.photos }))
+    .sort((a, b) => b.photos - a.photos || a.groupId.localeCompare(b.groupId));
 }
 
 /**

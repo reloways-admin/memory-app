@@ -2,10 +2,12 @@
 
 import { fingerprint } from "@/lib/import/phash-browser";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { aiSuggestPhotos, createPhotoMemories, prepareUploads, uploadMode } from "@/app/actions";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { aiSuggestPhotos, createPhotoMemories, dropUploads, prepareUploads, uploadMode } from "@/app/actions";
 import { ShareWhere } from "@/components/ShareWhere";
 import { formatDate, parseDate, type Lang } from "@/lib/dates";
+import type { FaceAnswer, LookFace } from "@/lib/face-look";
+import { LOOK_AT_ONCE } from "@/lib/faces";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { eachAtMost, groupsOf } from "@/lib/in-groups";
 import { DateField, type DateState } from "../DateField";
@@ -13,6 +15,7 @@ import { AskIcon, CameraIcon } from "../Icons";
 import { PeoplePicker, type Option } from "../PeoplePicker";
 import { NO_PLACE, PlaceField, type PlaceValue } from "../PlaceField";
 import { blobToBase64, preparePhoto, uploadFile, type PreparedPhoto } from "./photo-files";
+import { PhotoWho } from "./PhotoWho";
 
 type Item = {
   key: string;
@@ -29,7 +32,20 @@ type Item = {
   suggestedYear: number | null;
   tags: string[];
   aiNote: string | null;
+  /** Its place in the store, once it went up (it goes as soon as it is ready). */
+  upload: { id: string | null; state: "sending" | "sent" | "failed" } | null;
+  /** The faces the site found on it (lib/face-look.ts), and who they may be. */
+  look: "waiting" | "looking" | "done" | "none";
+  faces: LookFace[];
+  /** People taken off this photo, and people added to it alone. */
+  off: string[];
+  added: string[];
+  /** The answers to "Is this …?", by face. */
+  answers: Record<string, "yes" | "no">;
 };
+
+type Slot = { id: string; full: string; thumb: string };
+type LookAnswer = { ok: boolean; off?: boolean; photos: { id: string; faces: LookFace[] | null }[]; names: Record<string, string>; known: string[] };
 
 const NONE: DateState = { precision: "none", value: "", approx: false };
 
@@ -39,6 +55,8 @@ const PHOTOS_AT_ONCE = 500;
 const SAVE_GROUP = 20;
 /** How many photos go up side by side. */
 const SIDE_BY_SIDE = 3;
+/** How many looks for faces run side by side (each takes LOOK_AT_ONCE photos). */
+const LOOKS_SIDE_BY_SIDE = 2;
 
 let counter = 0;
 
@@ -48,6 +66,7 @@ export function PhotoUploader({
   places: initialPlaces,
   aiOn,
   share = null,
+  faces = false,
 }: {
   lang: Lang;
   people: Option[];
@@ -55,6 +74,8 @@ export function PhotoUploader({
   aiOn: boolean;
   /** While the place has the selection on: for everyone or personal (components/ShareWhere.tsx). */
   share?: { admin: boolean } | null;
+  /** Whether the photos are looked at for faces as they go up (faces on, and a member who sees the whole place). */
+  faces?: boolean;
 }) {
   const t = MESSAGES[lang];
   const router = useRouter();
@@ -73,13 +94,189 @@ export function PhotoUploader({
   // Photos go to the personal area by default; for everyone when chosen (an admin's straight in).
   const [shareTo, setShareTo] = useState<"all" | "personal">("personal");
 
+  // Faces (lib/face-look.ts): the names of the people found, who the site can tell by face at all,
+  // and the people chosen for all whose "not found in some photos" was answered with Keep.
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [known, setKnown] = useState<string[]>([]);
+  const [kept, setKept] = useState<string[]>([]);
+  const [lookOn, setLookOn] = useState(faces);
+
   // Free the previews when the page closes.
   const previews = useRef<string[]>([]);
   useEffect(() => () => previews.current.forEach((url) => URL.revokeObjectURL(url)), []);
 
-  function update(key: string, change: Partial<Item>) {
-    setItems((list) => list.map((item) => (item.key === key ? { ...item, ...change } : item)));
+  // Photos waiting here are already up, but not saved: leaving asks first.
+  useEffect(() => {
+    if (items.length === 0 || saving) return;
+    const ask = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [items.length, saving]);
+
+  function update(key: string, change: Partial<Item> | ((item: Item) => Partial<Item>)) {
+    setItems((list) => list.map((item) => (item.key === key ? { ...item, ...(typeof change === "function" ? change(item) : change) } : item)));
   }
+
+  // Going up in the background, as soon as each photo is ready: then saving is quick, and the
+  // site can look for faces at once. Kept apart from the page's state, which the work outlives.
+  const photos = useRef(new Map<string, PreparedPhoto>());
+  const sends = useRef(new Map<string, Promise<Slot>>());
+  const removed = useRef(new Set<string>());
+  const pool = useRef<Slot[]>([]);
+  const slotsComing = useRef<Promise<void> | null>(null);
+  const mode = useRef<Promise<"blob" | "local"> | null>(null);
+  const sendQueue = useRef<string[]>([]);
+  const activeSends = useRef(0);
+  const lookQueue = useRef<{ key: string; id: string }[]>([]);
+  const activeLooks = useRef(0);
+  const looking = useRef(faces);
+
+  async function takeSlot(): Promise<Slot> {
+    while (!pool.current.length) {
+      slotsComing.current ??= prepareUploads(SAVE_GROUP)
+        .then((slots) => {
+          pool.current.push(...slots);
+        })
+        .finally(() => {
+          slotsComing.current = null;
+        });
+      await slotsComing.current;
+      if (!pool.current.length) throw new Error("slots");
+    }
+    return pool.current.shift()!;
+  }
+
+  /** Sends one photo up (once, and again after a failure), then has it looked at for faces. */
+  function send(key: string): Promise<Slot> {
+    const had = sends.current.get(key);
+    if (had) return had;
+    const work = (async () => {
+      const photo = photos.current.get(key);
+      if (!photo) throw new Error("photo");
+      const slot = await takeSlot();
+      update(key, { upload: { id: slot.id, state: "sending" } });
+      mode.current ??= uploadMode();
+      const how = await mode.current;
+      await uploadFile(slot.full, photo.full, how);
+      await uploadFile(slot.thumb, photo.thumb, how);
+      if (removed.current.has(key)) return slot;
+      update(key, { upload: { id: slot.id, state: "sent" } });
+      if (looking.current) {
+        update(key, { look: "waiting" });
+        lookQueue.current.push({ key, id: slot.id });
+        pumpLooks();
+      }
+      return slot;
+    })();
+    sends.current.set(key, work);
+    work.catch(() => {
+      sends.current.delete(key);
+      update(key, (item) => ({ upload: { id: item.upload?.id ?? null, state: "failed" } }));
+    });
+    return work;
+  }
+
+  function pumpSends() {
+    while (activeSends.current < SIDE_BY_SIDE && sendQueue.current.length) {
+      const key = sendQueue.current.shift()!;
+      if (removed.current.has(key)) continue;
+      activeSends.current++;
+      send(key)
+        .catch(() => undefined)
+        .finally(() => {
+          activeSends.current--;
+          pumpSends();
+        });
+    }
+  }
+
+  function pumpLooks() {
+    while (activeLooks.current < LOOKS_SIDE_BY_SIDE && lookQueue.current.length) {
+      const batch = lookQueue.current.splice(0, LOOK_AT_ONCE).filter((entry) => !removed.current.has(entry.key));
+      if (!batch.length) continue;
+      activeLooks.current++;
+      void lookAt(batch).finally(() => {
+        activeLooks.current--;
+        pumpLooks();
+      });
+    }
+  }
+
+  /** Who is in some photos that just went up, as far as the site can tell by their faces. */
+  async function lookAt(batch: { key: string; id: string }[]) {
+    const keys = new Set(batch.map((entry) => entry.key));
+    const mark = (look: Item["look"]) => setItems((list) => list.map((item) => (keys.has(item.key) ? { ...item, look } : item)));
+    mark("looking");
+    try {
+      const response = await fetch("/api/faces/look", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: batch.map((entry) => entry.id) }) });
+      const answer = (await response.json()) as LookAnswer;
+      if (!response.ok || !answer.ok) throw new Error("look");
+      if (answer.off) {
+        looking.current = false;
+        setLookOn(false);
+        mark("none");
+        return;
+      }
+      setNames((had) => ({ ...had, ...answer.names }));
+      setKnown((had) => [...new Set([...had, ...answer.known])]);
+      const found = new Map(answer.photos.map((photo) => [photo.id, photo.faces]));
+      setItems((list) =>
+        list.map((item) => {
+          const entry = batch.find((one) => one.key === item.key);
+          if (!entry) return item;
+          const faces = found.get(entry.id);
+          return { ...item, look: faces ? "done" : "none", faces: faces ?? [] };
+        }),
+      );
+    } catch {
+      mark("none");
+    }
+  }
+
+  /** A photo off the page before it was saved: what went up goes. */
+  function removeItem(key: string) {
+    removed.current.add(key);
+    setItems((list) => list.filter((other) => other.key !== key));
+    photos.current.delete(key);
+    sends.current
+      .get(key)
+      ?.then((slot) => dropUploads([slot.id]))
+      .catch(() => undefined);
+  }
+
+  /** Who is in a photo: the people chosen for all, those the site is sure of by face or was told yes, and those added here; less those taken off. */
+  function whoOf(item: Item): { who: string[]; byFace: Set<string> } {
+    const face = new Set<string>();
+    for (const found of item.faces) {
+      if (found.sure) face.add(found.sure);
+      else if (found.ask && item.answers[found.id] === "yes") face.add(found.ask);
+    }
+    const who = [...new Set([...personIds, ...face, ...item.added])].filter((id) => !item.off.includes(id));
+    return { who, byFace: new Set([...face].filter((id) => who.includes(id))) };
+  }
+
+  /** What to say about each face once the photo is saved (lib/face-look.ts: keepWaiting). */
+  function answersOf(item: Item): FaceAnswer[] {
+    const out: FaceAnswer[] = [];
+    for (const found of item.faces) {
+      const personId = found.sure ?? found.ask;
+      if (!personId) continue;
+      const said = found.sure ? "sure" : item.answers[found.id];
+      if (!said) continue;
+      const how = item.off.includes(personId) ? "no" : said;
+      out.push({ id: found.id, personId, how, addedWho: !personIds.includes(personId) && !item.added.includes(personId) });
+    }
+    return out;
+  }
+
+  // The people to choose from, with anyone the site found who isn't in the list yet.
+  const options = useMemo(() => {
+    const have = new Set(people.map((person) => person.id));
+    return [...people, ...Object.entries(names).filter(([id]) => !have.has(id)).map(([id, name]) => ({ id, name }))];
+  }, [people, names]);
 
   async function addFiles(files: FileList | File[]) {
     const chosen = Array.from(files).filter((file) => file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name));
@@ -102,6 +299,12 @@ export function PhotoUploader({
         suggestedYear: null,
         tags: [],
         aiNote: null,
+        upload: null,
+        look: "none",
+        faces: [],
+        off: [],
+        added: [],
+        answers: {},
       };
     });
     setItems((list) => [...list, ...fresh]);
@@ -113,6 +316,9 @@ export function PhotoUploader({
         // From now on the small copy is shown: hundreds of full-size originals would fill a phone's memory.
         const small = URL.createObjectURL(photo.thumb);
         previews.current.push(small);
+        photos.current.set(fresh[i].key, photo);
+        sendQueue.current.push(fresh[i].key);
+        pumpSends();
         update(fresh[i].key, {
           status: "ready",
           preview: small,
@@ -128,6 +334,18 @@ export function PhotoUploader({
 
   const ready = items.filter((item) => item.status === "ready");
   const undated = ready.filter((item) => item.date.precision === "none" || !item.date.value);
+  const sentCount = ready.filter((item) => item.upload?.state === "sent").length;
+  const lookedCount = ready.filter((item) => item.upload?.state === "sent" && (item.look === "done" || item.look === "none")).length;
+  // People chosen for all whom the site knows by face, but doesn't find on some photos that have faces.
+  const notSeen = lookOn
+    ? personIds
+        .filter((id) => known.includes(id) && !kept.includes(id))
+        .map((id) => ({
+          id,
+          keys: ready.filter((item) => item.look === "done" && item.faces.length > 0 && !item.off.includes(id) && !item.faces.some((found) => found.sure === id || found.ask === id)).map((item) => item.key),
+        }))
+        .filter((note) => note.keys.length > 0)
+    : [];
 
   async function suggest() {
     setAi("working");
@@ -171,17 +389,12 @@ export function PhotoUploader({
     let sent = 0;
     const dates: (string | null)[] = [];
     try {
-      const mode = await uploadMode();
-      // A group at a time: its photos go up, become memories and leave the list. When something
-      // fails, what was saved stays saved, and the rest wait here for another try.
+      // A group at a time: its photos go up (most went already), become memories and leave the
+      // list. When something fails, what was saved stays saved, and the rest wait here for another try.
       for (const group of groupsOf(all, SAVE_GROUP)) {
-        const slots = await prepareUploads(group.length);
-        if (slots.length < group.length) throw new Error("slots");
-        const entries = await eachAtMost(group, SIDE_BY_SIDE, async (item, i) => {
-          const slot = slots[i];
+        const entries = await eachAtMost(group, SIDE_BY_SIDE, async (item) => {
+          const slot = await send(item.key);
           const photo = item.photo!;
-          await uploadFile(slot.full, photo.full, mode);
-          await uploadFile(slot.thumb, photo.thumb, mode);
           const phash = await fingerprint(photo.thumb);
           const own = item.date.precision !== "none" && item.date.value ? item.date : null;
           const fallback = sharedDate.precision !== "none" && sharedDate.value ? sharedDate : null;
@@ -204,6 +417,8 @@ export function PhotoUploader({
             phash,
             date: date?.value ?? null,
             approx: date?.approx ?? false,
+            people: whoOf(item).who,
+            faces: answersOf(item),
           };
         });
         const result = await createPhotoMemories({ items: entries, personIds, placeId: where.placeId, placeName: where.placeName, spot: where.spot, where: share ? shareTo : undefined });
@@ -211,6 +426,10 @@ export function PhotoUploader({
         saved += group.length;
         dates.push(...entries.map((entry) => entry.date));
         const keys = new Set(group.map((item) => item.key));
+        for (const key of keys) {
+          photos.current.delete(key);
+          sends.current.delete(key);
+        }
         setItems((list) => list.filter((item) => !keys.has(item.key)));
       }
       // Off to where they now live: their month, if they share one.
@@ -280,7 +499,7 @@ export function PhotoUploader({
               <div>
                 <p className="mb-1.5 text-sm text-soft">{t.edit.people}</p>
                 <PeoplePicker
-                  all={people}
+                  all={options}
                   selected={personIds}
                   onChange={setPersonIds}
                   onCreated={(person) => setPeople((list) => [...list, person])}
@@ -318,9 +537,36 @@ export function PhotoUploader({
             )}
           </section>
 
+          {lookOn && ready.length > 0 && (
+            <section className="rounded-2xl border border-line bg-card/70 p-5">
+              <h2 className="font-medium">{t.add.whoTitle}</h2>
+              <p className="mt-1 text-sm text-soft">{lookedCount < ready.length ? t.add.looking(lookedCount, ready.length) : t.add.lookedAll(ready.length)}</p>
+              <p className="mt-1 text-sm text-soft">{t.add.lookHelp}</p>
+              {notSeen.map((note) => (
+                <div key={note.id} className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-glow-soft px-3 py-2">
+                  <span className="min-w-0 flex-1 text-sm">{t.add.notSeen(options.find((person) => person.id === note.id)?.name ?? "…", note.keys.length)}</span>
+                  <button
+                    type="button"
+                    onClick={() => setItems((list) => list.map((item) => (note.keys.includes(item.key) ? { ...item, off: [...item.off, note.id] } : item)))}
+                    className="btn-primary rounded-full px-3.5 py-1.5 text-sm font-medium"
+                  >
+                    {t.add.takeOff}
+                  </button>
+                  <button type="button" onClick={() => setKept((list) => [...list, note.id])} className="rounded-full bg-card px-3.5 py-1.5 text-sm ring-1 ring-line hover:ring-ink/30">
+                    {t.add.keep}
+                  </button>
+                </div>
+              ))}
+            </section>
+          )}
+
           <ul className="grid gap-x-8 gap-y-10 md:grid-cols-2">
             {items.map((item) => {
               const fromCamera = item.fromCamera && item.date.precision === "day" ? formatDate(parseDate(item.date.value), lang) : null;
+              const { who, byFace } = whoOf(item);
+              const questions = item.faces
+                .filter((found) => found.ask && !item.answers[found.id] && !byFace.has(found.ask) && !item.off.includes(found.ask))
+                .map((found) => ({ faceId: found.id, personId: found.ask!, box: found.box }));
               return (
                 <li key={item.key} className="flex gap-4">
                   <div className="print h-fit w-32 shrink-0 sm:w-40">
@@ -379,9 +625,33 @@ export function PhotoUploader({
                         )}
                       </>
                     )}
+                    {item.status === "ready" && item.photo && (
+                      <PhotoWho
+                        lang={lang}
+                        people={options}
+                        who={who}
+                        byFace={byFace}
+                        questions={questions}
+                        thumb={item.preview}
+                        width={item.photo.width}
+                        height={item.photo.height}
+                        onRemove={(id) => update(item.key, (had) => ({ off: [...had.off.filter((other) => other !== id), id], added: had.added.filter((other) => other !== id) }))}
+                        onAdd={(id) =>
+                          update(item.key, (had) => ({ off: had.off.filter((other) => other !== id), added: personIds.includes(id) || had.added.includes(id) ? had.added : [...had.added, id] }))
+                        }
+                        onAnswer={(faceId, yes) =>
+                          update(item.key, (had) => {
+                            const personId = had.faces.find((found) => found.id === faceId)?.ask;
+                            return { answers: { ...had.answers, [faceId]: yes ? "yes" : "no" }, off: yes && personId ? had.off.filter((other) => other !== personId) : had.off };
+                          })
+                        }
+                        onCreated={(person) => setPeople((list) => [...list, person])}
+                      />
+                    )}
+                    {item.upload?.state === "failed" && <p className="text-xs text-red-600">{t.add.sendFailed}</p>}
                     <button
                       type="button"
-                      onClick={() => setItems((list) => list.filter((other) => other.key !== item.key))}
+                      onClick={() => removeItem(item.key)}
                       className="text-xs text-faint hover:text-ink"
                     >
                       {t.add.remove}
@@ -414,6 +684,7 @@ export function PhotoUploader({
             >
               {t.add.chooseMore}
             </button>
+            {!saving && sentCount < ready.length && <span className="text-sm text-soft tabular-nums">{t.add.sending(sentCount, ready.length)}</span>}
             {error && <span className="text-sm text-red-600">{error}</span>}
           </div>
         </div>

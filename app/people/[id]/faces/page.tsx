@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { and, count, eq, isNotNull } from "drizzle-orm";
+import { and, count, eq, gte, isNotNull } from "drizzle-orm";
 import { isAdmin } from "@/lib/auth";
 import { faceScans, faces, members, memories, people } from "@/lib/db/schema";
 import { getPerson } from "@/lib/memories";
@@ -25,7 +25,7 @@ export default async function PersonFacesPage({ params }: { params: Promise<{ id
   const isPhoto = and(eq(memories.kind, "photo"), isNotNull(memories.fullPath));
   const [[total], [done], [named], [row], [mine]] = await Promise.all([
     db.select({ n: count() }).from(memories).where(isPhoto),
-    db.select({ n: count() }).from(faceScans).innerJoin(memories, eq(memories.id, faceScans.memoryId)).where(isPhoto),
+    db.select({ n: count() }).from(faceScans).innerJoin(memories, eq(memories.id, faceScans.memoryId)).where(and(isPhoto, gte(faceScans.faces, 0))),
     db.select({ n: count() }).from(faces).where(eq(faces.personId, person.id)),
     db.select({ out: people.faceOptOut }).from(people).where(eq(people.id, person.id)).limit(1),
     db.select({ personId: members.personId }).from(members).where(eq(members.id, viewer.id)).limit(1),

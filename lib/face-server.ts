@@ -11,12 +11,12 @@ import {
   READ_SIZE,
   readSquare,
   tiles,
-  TRIAL_LENGTH,
+  PATTERN_LENGTH,
   type Found,
 } from "./face-model";
 
 /**
- * The second face model on the server (lib/face-model.ts): the faces on one photo, each with its
+ * The face model on the server (lib/face-model.ts): the faces on one photo, each with its
  * box and five points (as parts of the photo's width and height) and its pattern of 512 numbers.
  * The photo is read here and goes nowhere else.
  */
@@ -42,7 +42,7 @@ function models(): Promise<Models> {
   return loading;
 }
 
-export type TrialFace = {
+export type ServerFace = {
   box: { x: number; y: number; w: number; h: number };
   points: number[];
   score: number;
@@ -88,7 +88,7 @@ async function look(m: Models, raw: Raw, x: number, y: number): Promise<Found[]>
 }
 
 /** The faces on a photo (its file's bytes); none when it can't be read. */
-export async function trialFacesIn(file: Buffer): Promise<TrialFace[]> {
+export async function facesIn(file: Buffer): Promise<ServerFace[]> {
   const m = await models();
   const sharp = (await import("sharp")).default;
   const full = await rawOf(sharp, file);
@@ -140,7 +140,7 @@ export async function trialFacesIn(file: Buffer): Promise<TrialFace[]> {
       box: { x, y, w: Math.min(1 - x, part(face.w, W)), h: Math.min(1 - y, part(face.h, H)) },
       points: face.points.map((value, i) => part(value, i % 2 === 0 ? W : H)),
       score: Math.round(face.score * 1000) / 1000,
-      pattern: patterns.slice(index * TRIAL_LENGTH, (index + 1) * TRIAL_LENGTH),
+      pattern: patterns.slice(index * PATTERN_LENGTH, (index + 1) * PATTERN_LENGTH),
     };
   });
 }

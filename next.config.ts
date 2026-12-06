@@ -19,9 +19,10 @@ const nextConfig: NextConfig = {
   // only that page carries them.
   outputFileTracingIncludes: {
     "/demo": ["./demo/photos/**", "./demo/audio/**"],
-    // The second face model, tried quietly behind the scenes (lib/face-server.ts): only its job carries the models.
+    // The face model (lib/face-server.ts): only the job and the look while adding photos carry the models.
     // Its runtime loads its Linux x64 files by a path made at run time, which the tracing can't follow.
     "/api/news/faces": ["./models/faces/*.onnx", "./node_modules/onnxruntime-node/bin/napi-v6/linux/x64/*"],
+    "/api/faces/look": ["./models/faces/*.onnx", "./node_modules/onnxruntime-node/bin/napi-v6/linux/x64/*"],
   },
   poweredByHeader: false,
   experimental: {

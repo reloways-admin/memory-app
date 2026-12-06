@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { AUTO_AFTER, distance, faceCrop, nearestFaces, PATTERN_LENGTH, SAME_FACE, SURE_FACE, SURE_VOTES, sureFaces, validBox, validPattern, votesNeeded, frameInCrop, clearFace, MIN_FACE_SCORE } from "@/lib/faces";
+import { AUTO_AFTER, distance, faceCrop, FACES_TO_LEARN, GROUP_FACE, groupFaces, nearestFaces, PATTERN_LENGTH, recognise, SAME_FACE, SURE_FACE, SURE_VOTES, sureFaces, validBox, votesNeeded, frameInCrop, clearFace, MIN_FACE_SCORE } from "@/lib/faces";
 
-const pattern = (value: number, at = -1, other = value) => Array.from({ length: PATTERN_LENGTH }, (_, i) => (i === at ? other : value));
+/**
+ * A pattern of length 1 at distance `d` (one minus the cosine) from the direction `base`, turned
+ * towards the direction `k`. Two patterns turned towards different directions are 1 - (1-d1)(1-d2) apart.
+ */
+const at = (d: number, k = 1, base = 0) => {
+  const out = new Array<number>(PATTERN_LENGTH).fill(0);
+  out[base] = 1 - d;
+  out[k] = Math.sqrt(Math.max(0, 1 - (1 - d) ** 2));
+  return out;
+};
 
 describe("face patterns", () => {
-  it("accepts 128 small numbers and nothing else", () => {
-    expect(validPattern(pattern(0.1))).toBe(true);
-    expect(validPattern(pattern(0.1).slice(1))).toBe(false);
-    expect(validPattern([...pattern(0.1).slice(1), Number.NaN])).toBe(false);
-    expect(validPattern([...pattern(0.1).slice(1), 5])).toBe(false);
-    expect(validPattern("0.1")).toBe(false);
-  });
-
   it("accepts a box that lies on the photo", () => {
     expect(validBox({ x: 0.1, y: 0.2, w: 0.3, h: 0.4 })).toBe(true);
     expect(validBox({ x: 0.8, y: 0.2, w: 0.3, h: 0.4 })).toBe(false);
@@ -20,19 +21,21 @@ describe("face patterns", () => {
     expect(validBox(null)).toBe(false);
   });
 
-  it("measures how far apart two patterns are", () => {
-    expect(distance(pattern(0.1), pattern(0.1))).toBe(0);
-    expect(distance(pattern(0, 0, 0.3), pattern(0))).toBeCloseTo(0.3);
+  it("measures how far apart two patterns are: one minus their cosine", () => {
+    expect(distance(at(0), at(0))).toBeCloseTo(0);
+    expect(distance(at(0.3, 5), at(0))).toBeCloseTo(0.3);
+    expect(distance(at(0.2, 5), at(0.1, 6))).toBeCloseTo(1 - 0.8 * 0.9);
+    expect(distance(at(0, 1, 7), at(0))).toBeCloseTo(1);
   });
 });
 
 describe("suggesting faces for someone", () => {
-  const named = [pattern(0, 0, 0), pattern(0, 1, 0.1)];
+  const named = [at(0), at(0.1, 1)];
   const faces = [
-    { id: "far", pattern: pattern(0, 2, 0.9) },
-    { id: "near", pattern: pattern(0, 0, 0.1) },
-    { id: "nearest", pattern: pattern(0, 1, 0.12) },
-    { id: "edge", pattern: pattern(0, 3, SAME_FACE) },
+    { id: "far", pattern: at(0.9, 2) },
+    { id: "near", pattern: at(0.1, 3) },
+    { id: "nearest", pattern: at(0.12, 1) },
+    { id: "edge", pattern: at(SAME_FACE, 4) },
   ];
 
   it("offers the nearest first, each measured to the nearest named face, and none too far", () => {
@@ -64,19 +67,20 @@ describe("showing just the face", () => {
 });
 
 describe("marking the sure faces without asking", () => {
-  // Ten faces named by hand, each a little apart (index i moved by 0.1).
-  const own = Array.from({ length: AUTO_AFTER }, (_, i) => pattern(0, i, 0.1));
+  // Ten faces named by hand, each a little apart.
+  const own = Array.from({ length: AUTO_AFTER }, (_, i) => at(0.05, 10 + i));
   const open = [
-    { id: "sure", memoryId: "m1", pattern: pattern(0, 20, 0.2) },
-    { id: "loose", memoryId: "m2", pattern: pattern(0, 20, SURE_FACE + 0.05) },
-    { id: "twin-near", memoryId: "m3", pattern: pattern(0, 21, 0.15) },
-    { id: "twin-far", memoryId: "m3", pattern: pattern(0, 21, 0.3) },
-    { id: "theirs-already", memoryId: "m4", pattern: pattern(0, 22, 0.1) },
-    { id: "someone-else", memoryId: "m5", pattern: pattern(0, 23, 0.3) },
+    { id: "sure", memoryId: "m1", pattern: at(0.1, 40) },
+    { id: "loose", memoryId: "m2", pattern: at(0.45, 41) },
+    { id: "twin-near", memoryId: "m3", pattern: at(0.05, 42) },
+    { id: "twin-far", memoryId: "m3", pattern: at(0.15, 43) },
+    { id: "theirs-already", memoryId: "m4", pattern: at(0.05, 44) },
+    { id: "someone-else", memoryId: "m5", pattern: at(0.2, 45) },
   ];
-  const others = [pattern(0, 23, 0.32)];
+  const others = [at(0.21, 45)];
 
   it("marks only faces near several of theirs, one a photo, none where they are already, none nearer someone else", () => {
+    expect(distance(open[1].pattern, own[0])).toBeGreaterThan(SURE_FACE);
     expect(sureFaces(own, others, open, new Set(["m4"])).map((face) => face.id)).toEqual(["twin-near", "sure"]);
   });
 
@@ -85,8 +89,8 @@ describe("marking the sure faces without asking", () => {
   });
 
   it("needs several of theirs near, not one", () => {
-    const one = [pattern(0.5), ...Array.from({ length: AUTO_AFTER - 1 }, () => pattern(-0.5))];
-    expect(sureFaces(one, [], [{ id: "x", memoryId: "m", pattern: pattern(0.5) }], new Set())).toEqual([]);
+    const one = [at(0), ...Array.from({ length: AUTO_AFTER - 1 }, (_, i) => at(0.9, 10 + i))];
+    expect(sureFaces(one, [], [{ id: "x", memoryId: "m", pattern: at(0) }], new Set())).toEqual([]);
     expect(SURE_VOTES).toBeGreaterThan(1);
   });
 });
@@ -100,12 +104,57 @@ describe("how many faces named by hand must be near", () => {
 
   it("a few wrong yeses among many don't make someone else's face sure", () => {
     // 40 named by hand: 3 of them (wrongly) another face X, the rest far from X.
-    const x = pattern(0.5);
-    const own = [...Array.from({ length: 3 }, (_, i) => pattern(0.5, i, 0.55)), ...Array.from({ length: 37 }, () => pattern(-0.5))];
+    const x = at(0, 1, 30);
+    const own = [...Array.from({ length: 3 }, (_, i) => at(0.1, 31 + i, 30)), ...Array.from({ length: 37 }, (_, i) => at(0.05, 100 + i))];
     expect(sureFaces(own, [], [{ id: "x", memoryId: "m", pattern: x }], new Set())).toEqual([]);
     // With a fourth near, a tenth of 40, it is.
-    const more = [pattern(0.5, 5, 0.55), ...own.slice(0, 39)];
+    const more = [at(0.1, 35, 30), ...own.slice(0, 39)];
     expect(sureFaces(more, [], [{ id: "x", memoryId: "m", pattern: x }], new Set()).map((face) => face.id)).toEqual(["x"]);
+  });
+});
+
+describe("who is in a photo being added", () => {
+  const known = new Map([
+    ["anna", Array.from({ length: AUTO_AFTER }, (_, i) => at(0.05, 10 + i, 0))],
+    ["daniel", Array.from({ length: FACES_TO_LEARN + 1 }, (_, i) => at(0.05, 60 + i, 1))],
+    ["karl", Array.from({ length: FACES_TO_LEARN - 1 }, (_, i) => at(0.05, 80 + i, 2))],
+  ]);
+  const face = (pattern: number[], score: number | null = 0.95) => ({ pattern, score });
+
+  it("fills in whom it is sure of, asks about whom it is near, and says nothing of the rest", () => {
+    const who = recognise(
+      [
+        face(at(0.1, 50, 0)), // Anna, near all ten of hers: filled in
+        face(at(0.3, 70, 1)), // near Daniel, who has only four named: asked about
+        face(at(0, 1, 100)), // a stranger
+        face(at(0.1, 51, 0), 0.5), // like Anna, but the finder was unsure it is a face
+        face(at(0.05, 90, 2)), // Karl has too few named to go by
+      ],
+      known,
+    );
+    expect(who.map((item) => [item.sure, item.ask])).toEqual([
+      ["anna", null],
+      [null, "daniel"],
+      [null, null],
+      [null, null],
+      [null, null],
+    ]);
+  });
+
+  it("puts a person on a photo once: the nearer face keeps them", () => {
+    const who = recognise([face(at(0.2, 52, 0)), face(at(0.1, 53, 0))], known);
+    expect(who.map((item) => item.sure)).toEqual([null, "anna"]);
+  });
+
+  it("asks rather than fills in when someone else's faces are as near", () => {
+    const twins = new Map([...known, ["ruth", Array.from({ length: AUTO_AFTER }, (_, i) => at(0.05, 10 + i, 0))]]);
+    const [only] = recognise([face(at(0.1, 54, 0))], twins);
+    expect(only.sure).toBeNull();
+    expect(only.ask).not.toBeNull();
+  });
+
+  it("says nothing about a face without a pattern", () => {
+    expect(recognise([{ pattern: [], score: 0.9 }], known)).toEqual([{ sure: null, ask: null, distance: null }]);
   });
 });
 
@@ -131,12 +180,12 @@ describe("the frame on the face a question is about", () => {
 
 describe("asking only about faces that are likely theirs", () => {
   it("leaves out a face nearer to someone else's named faces", () => {
-    const named = [pattern(0)];
+    const named = [at(0)];
     const faces = [
-      { id: "theirs", pattern: pattern(0, 0, 0.2) },
-      { id: "someone-else", pattern: pattern(0, 1, 0.3) },
+      { id: "theirs", pattern: at(0.2, 3) },
+      { id: "someone-else", pattern: at(0.3, 1) },
     ];
-    const others = [pattern(0, 1, 0.35)];
+    const others = [at(0.31, 1)];
     expect(nearestFaces(named, faces, 10).map((face) => face.id)).toEqual(["theirs", "someone-else"]);
     expect(nearestFaces(named, faces, 10, SAME_FACE, others).map((face) => face.id)).toEqual(["theirs"]);
   });
@@ -144,7 +193,32 @@ describe("asking only about faces that are likely theirs", () => {
   it("asks only about clear faces, not what the finder was unsure of", () => {
     expect(clearFace(0.98)).toBe(true);
     expect(clearFace(MIN_FACE_SCORE)).toBe(true);
-    expect(clearFace(0.55)).toBe(false);
+    expect(clearFace(0.62)).toBe(false);
     expect(clearFace(null)).toBe(true);
+  });
+});
+
+describe("grouping faces that look alike", () => {
+  const face = (id: string, memoryId: string, pattern: number[]) => ({ id, memoryId, pattern });
+
+  it("groups faces on different photos that are near each other, and leaves out small groups", () => {
+    const groups = groupFaces([
+      face("a1", "m1", at(0.05, 10, 0)),
+      face("a2", "m2", at(0.05, 11, 0)),
+      face("a3", "m3", at(0.05, 12, 0)),
+      face("b1", "m1", at(0.05, 20, 1)),
+      face("b2", "m4", at(0.05, 21, 1)),
+      face("c1", "m5", at(0, 1, 2)),
+    ]);
+    // Anna-like faces on 3 photos make a group; the two of B are on 2 photos only; C is alone.
+    expect(groups).toEqual([{ groupId: "a1", ids: ["a1", "a2", "a3"], photos: 3 }]);
+  });
+
+  it("never links two faces on the same photo, and keeps strangers apart", () => {
+    const twins = groupFaces([face("x1", "m1", at(0.05, 10)), face("x2", "m1", at(0.05, 11)), face("x3", "m2", at(0.05, 12))], GROUP_FACE, 2);
+    // x1 and x2 are on one photo; both link to x3, so all three are one person's faces, on 2 photos.
+    expect(twins[0].photos).toBe(2);
+    const apart = groupFaces([face("y1", "m1", at(0, 1, 0)), face("y2", "m2", at(0, 1, 3)), face("y3", "m3", at(0, 1, 4))], GROUP_FACE, 1);
+    expect(apart.map((group) => group.ids.length)).toEqual([1, 1, 1]);
   });
 });

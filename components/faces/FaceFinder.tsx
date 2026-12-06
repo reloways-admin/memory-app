@@ -1,17 +1,34 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition } from "react";
-import { answerFaces, autoFaces, autoNamed, autoNameFaces, checkAuto, faceSuggestions, nameFace, photosToScan, photosWithFaces, saveScans, scanProgress, setFaceOptOut, unnameFace, type FacePhoto, type FaceSuggestion } from "@/app/face-actions";
+import { useEffect, useState, useTransition } from "react";
+import {
+  answerFaces,
+  autoFaces,
+  autoNamed,
+  autoNameFaces,
+  checkAuto,
+  faceSuggestions,
+  nameFace,
+  notFoundPhotos,
+  photosWithFaces,
+  putBackPhotos,
+  setFaceOptOut,
+  takeOffPhotos,
+  unnameFace,
+  type FacePhoto,
+  type FaceSuggestion,
+  type NotFoundPhoto,
+} from "@/app/face-actions";
 import type { Lang } from "@/lib/dates";
 import { FACES_TO_LEARN, faceCrop, frameInCrop } from "@/lib/faces";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { CheckIcon } from "../Icons";
 
 /**
- * Finding someone in the photos by their face (app/people/[id]/faces, lib/faces.ts): first the
- * photos are looked at for faces here, on this device (once, for everyone); then a member taps
- * their face on a few photos; then says yes or no to the faces that may be theirs.
+ * Finding someone in the photos by their face (app/people/[id]/faces, lib/faces.ts): the site's
+ * server looks at the photos for faces behind the scenes (lib/face-job.ts); a member taps their face
+ * on a few photos, then says yes or no to the faces that may be theirs.
  */
 export function FaceFinder({
   lang,
@@ -21,7 +38,7 @@ export function FaceFinder({
   admin,
   own,
   optedOut,
-  progress: firstProgress,
+  progress,
   named: firstNamed,
 }: {
   lang: Lang;
@@ -35,12 +52,11 @@ export function FaceFinder({
   named: number;
 }) {
   const f = MESSAGES[lang].faces;
-  const [progress, setProgress] = useState(firstProgress);
   const [named, setNamed] = useState(firstNamed);
   const [out, setOut] = useState(optedOut);
   const [pending, start] = useTransition();
-  const scanned = progress.done >= progress.total;
-  const step = !scanned ? "scan" : named < FACES_TO_LEARN ? "pick" : "ask";
+  const step = named < FACES_TO_LEARN ? "pick" : "ask";
+  const left = Math.max(0, progress.total - progress.done);
 
   if (!on) {
     return (
@@ -90,9 +106,10 @@ export function FaceFinder({
 
   return (
     <>
-      {step === "scan" && <Scan lang={lang} progress={progress} onProgress={setProgress} />}
+      {left > 0 && <p className="mt-6 max-w-xl text-sm text-soft">{f.stillLooking(left)}</p>}
       {step === "pick" && <Pick lang={lang} personId={personId} name={name} named={named} onNamed={setNamed} />}
       {step === "ask" && <Ask lang={lang} personId={personId} name={name} named={named} onNamed={setNamed} admin={admin} />}
+      {step === "ask" && admin && <NotFound lang={lang} personId={personId} name={name} named={named} />}
       <p className="mt-8 text-xs text-faint">{f.privacy}</p>
       {optOut}
     </>
@@ -103,83 +120,101 @@ function Note({ children }: { children: React.ReactNode }) {
   return <div className="mt-6 max-w-xl rounded-[20px] bg-card p-5 ring-1 ring-line">{children}</div>;
 }
 
-/** Looking at every photo not looked at yet, a batch at a time, here on this device. */
-function Scan({ lang, progress, onProgress }: { lang: Lang; progress: { done: number; total: number }; onProgress: (progress: { done: number; total: number }) => void }) {
+/**
+ * For an admin: the photos with them in "Who's in it" where their face isn't found (a whole upload
+ * named "for all"). All are ticked to come off; the ones where they are there after all are untapped
+ * first. Done in one go, and undone the same way (app/face-actions.ts: takeOffPhotos, putBackPhotos).
+ */
+function NotFound({ lang, personId, name, named }: { lang: Lang; personId: string; name: string; named: number }) {
   const f = MESSAGES[lang].faces;
-  const [state, setState] = useState<"idle" | "ready" | "running" | "failed">("idle");
-  const stop = useRef(false);
+  const [items, setItems] = useState<NotFoundPhoto[] | null>(null);
+  const [keep, setKeep] = useState<string[]>([]);
+  const [taken, setTaken] = useState<string[]>([]);
+  const [again, setAgain] = useState(0);
+  const [pending, start] = useTransition();
 
-  // Leaving the page while looking stops it: the browser asks first.
   useEffect(() => {
-    if (state !== "running" && state !== "ready") return;
-    const ask = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", ask);
-    return () => window.removeEventListener("beforeunload", ask);
-  }, [state]);
-
-  async function run() {
-    stop.current = false;
-    setState("ready");
-    try {
-      const { facesIn, faceApi } = await import("@/lib/face-browser");
-      await faceApi();
-      setState("running");
-      let done = progress.done;
-      while (!stop.current) {
-        const batch = await photosToScan(10);
-        if (!batch.ok) throw new Error("off");
-        if (!batch.items.length) break;
-        const found = [];
-        for (const photo of batch.items) {
-          // A photo that can't be opened counts as looked at, with no faces.
-          const faces = await facesIn(photo.src).catch(() => []);
-          found.push({ memoryId: photo.id, faces });
-          done++;
-          onProgress({ done: Math.min(done, progress.total), total: progress.total });
-          if (stop.current) break;
-        }
-        if (!(await saveScans(found)).ok) throw new Error("save");
+    let live = true;
+    void notFoundPhotos(personId).then((result) => {
+      if (live) {
+        setItems(result.ok ? result.items : []);
+        setKeep([]);
       }
-      const now = await scanProgress();
-      if (now.ok) onProgress({ done: now.done, total: now.total });
-      setState("idle");
-    } catch {
-      setState("failed");
-    }
-  }
+    });
+    return () => {
+      live = false;
+    };
+  }, [personId, named, again]);
 
-  const share = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
+  if (!items || (items.length === 0 && taken.length === 0)) return null;
+  const off = items.filter((item) => !keep.includes(item.memoryId)).map((item) => item.memoryId);
   return (
-    <Note>
-      <h2 className="text-lg font-semibold">{f.scanTitle}</h2>
-      <p className="mt-1 text-sm text-soft">{f.scanHelp(progress.total)}</p>
-      {(state === "running" || progress.done > 0) && (
-        <div className="mt-4">
-          <div className="flex justify-between text-sm">
-            <span>{f.scanning(progress.done, progress.total)}</span>
-            <span className="tabular-nums text-soft">{share}%</span>
-          </div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-raised">
-            <div className="h-full rounded-full bg-glow transition-[width]" style={{ width: `${share}%` }} />
-          </div>
-        </div>
+    <section className="mt-10 rounded-[20px] bg-card p-5 ring-1 ring-line">
+      {taken.length > 0 && (
+        <p role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-[14px] bg-glow-soft px-4 py-3 text-sm font-medium">
+          {f.takenOff(name, taken.length)}
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() =>
+              start(async () => {
+                if ((await putBackPhotos(personId, taken)).ok) {
+                  setTaken([]);
+                  setAgain(again + 1);
+                }
+              })
+            }
+            className="underline underline-offset-2 disabled:opacity-50"
+          >
+            {f.undo}
+          </button>
+        </p>
       )}
-      {state === "failed" && <p className="mt-3 text-sm text-red-600">{f.scanFailed}</p>}
-      <div className="mt-5 flex gap-2">
-        {state === "running" || state === "ready" ? (
-          <button type="button" onClick={() => (stop.current = true)} className="rounded-full bg-card px-5 py-2.5 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
-            {state === "ready" ? f.getReady : f.scanStop}
+      {items.length > 0 && (
+        <>
+          <h2 className="text-lg font-semibold">{f.notFoundTitle(name, items.length)}</h2>
+          <p className="mt-1 max-w-prose text-sm text-soft">{f.notFoundHelp(name)}</p>
+          <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
+            {items.map((item) => {
+              const going = !keep.includes(item.memoryId);
+              return (
+                <button
+                  key={item.memoryId}
+                  type="button"
+                  aria-pressed={going}
+                  onClick={() => setKeep((list) => (going ? [...list, item.memoryId] : list.filter((id) => id !== item.memoryId)))}
+                  className={`relative overflow-hidden rounded-[12px] transition ${going ? "ring-2 ring-glow" : "opacity-60 ring-1 ring-line"}`}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={item.src} alt="" loading="lazy" decoding="async" className="aspect-square w-full object-cover" />
+                  <span className="absolute bottom-1 start-1 flex items-center gap-1 rounded-full bg-card/90 px-2 py-0.5 text-xs font-medium">
+                    {going ? <span aria-hidden="true">×</span> : <CheckIcon size={12} />}
+                    {going ? f.offOne : f.keepOne}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            disabled={pending || off.length === 0}
+            onClick={() =>
+              start(async () => {
+                const result = await takeOffPhotos(personId, off);
+                if (result.ok) {
+                  setTaken(result.taken);
+                  // The ones kept stay as they are; the list closes until the page is opened again.
+                  setItems([]);
+                }
+              })
+            }
+            className="btn-primary mt-4 rounded-full px-5 py-2.5 text-sm font-medium disabled:opacity-50"
+          >
+            {f.takeOffButton(name, off.length)}
           </button>
-        ) : (
-          <button type="button" onClick={() => void run()} className="btn-primary rounded-full px-5 py-2.5 text-sm font-medium">
-            {f.scanStart}
-          </button>
-        )}
-      </div>
-    </Note>
+        </>
+      )}
+    </section>
   );
 }
 

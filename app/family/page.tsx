@@ -1,4 +1,4 @@
-import { asc, count, eq, sql } from "drizzle-orm";
+import { asc, count, eq, gte, sql } from "drizzle-orm";
 import { requireAdmin } from "@/lib/auth";
 import { aiCalls, faceScans, faces, members, memories, people, sessions } from "@/lib/db/schema";
 import type { Db } from "@/lib/db/client";
@@ -141,7 +141,7 @@ export default async function FamilyPage({ searchParams }: PageProps<"/family">)
     const [cost, storage, [scannedPhotos], [foundFaces], [namedFaces], optedOut] = await Promise.all([
       db.select({ usd: sql<number>`coalesce(sum(${aiCalls.costUsd}), 0)`, n: count() }).from(aiCalls),
       db.select({ bytes: sql<number>`coalesce(sum(${memories.bytes}), 0)` }).from(memories),
-      db.select({ n: count() }).from(faceScans),
+      db.select({ n: count() }).from(faceScans).where(gte(faceScans.faces, 0)),
       db.select({ n: count() }).from(faces),
       db.select({ n: count(faces.personId) }).from(faces),
       db.select({ name: people.name }).from(people).where(eq(people.faceOptOut, true)),
@@ -161,6 +161,7 @@ export default async function FamilyPage({ searchParams }: PageProps<"/family">)
         <FacesSettings
           lang={lang}
           on={settings.facesOn}
+          auto={settings.facesAuto}
           stats={{ photos: Number(scannedPhotos?.n ?? 0), faces: Number(foundFaces?.n ?? 0), named: Number(namedFaces?.n ?? 0) }}
           optedOut={optedOut.map((row) => row.name)}
         />

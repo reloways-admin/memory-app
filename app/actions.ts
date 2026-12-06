@@ -2,6 +2,7 @@
 import { isSubjectCard, nameFromSubjectCard, nameSubjectCard } from "@/lib/subject-name";
 import { mayTouch, reachOf, requireArchive } from "@/lib/calm-access";
 import { freshIds } from "@/lib/media-access";
+import { dropWaiting, findableOf, keepWaiting } from "@/lib/face-look";
 import { isDoorMember, isPublicDemo } from "@/lib/demo";
 
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
@@ -217,6 +218,13 @@ const photoItem = dateInput.extend({
   tags: z.array(text(40)).max(12).default([]),
   aiNote: optionalText(1000),
   phash: z.string().regex(/^[0-9a-f]{16}$/).optional().nullable(),
+  /** Who is in this photo, when chosen photo by photo (else the people chosen for all: personIds). */
+  people: z.array(z.string().max(20)).max(50).optional(),
+  /** What was said about the faces found on it while it was being added (lib/face-look.ts). */
+  faces: z
+    .array(z.object({ id: z.string().regex(/^[a-z0-9]{8,20}$/), personId: z.string().regex(/^[a-z0-9]{8,20}$/), how: z.enum(["sure", "yes", "no"]), addedWho: z.boolean() }))
+    .max(80)
+    .optional(),
 });
 
 const shared = z.object({
@@ -284,11 +292,20 @@ export async function createPhotoMemories(input: unknown): Promise<{ ok: true; c
     if (item.fullPath !== `m/${item.id}/full.jpg` || item.thumbPath !== `m/${item.id}/thumb.jpg`) return { ok: false };
   }
   const db = await getDb();
+  // Saved already by this member on an earlier try whose answer never came (the photos go up once,
+  // components/add/PhotoUploader.tsx): those are left as they are, and the rest saved.
+  const saved = new Set(
+    (await db.select({ id: memories.id, fullPath: memories.fullPath }).from(memories).where(and(inArray(memories.id, items.map((item) => item.id)), eq(memories.authorId, viewer.id))))
+      .filter((row) => row.fullPath === `m/${row.id}/full.jpg`)
+      .map((row) => row.id),
+  );
+  const fresh = items.filter((item) => !saved.has(item.id));
   // Each in a folder of its own (prepareUploads): never another memory's or member's files.
-  if (!(await freshIds(db, items.map((item) => item.id)))) return { ok: false };
+  if (!(await freshIds(db, fresh.map((item) => item.id)))) return { ok: false };
   const { validPeople, validPlace } = await knownIds(db, personIds, placeId, { placeName, spot, viewerId: viewer.id });
   const share = await shareCalm(db, where, "photo", viewer);
-  for (const item of items) {
+  const facesOn = !!(await getSettings(db))?.facesOn;
+  for (const item of fresh) {
     const date = parseDate(item.date, item.approx);
     await db.insert(memories).values({
       ...share,
@@ -315,16 +332,45 @@ export async function createPhotoMemories(input: unknown): Promise<{ ok: true; c
       spot: spot ?? null,
       authorId: viewer.id,
     });
-    if (validPeople.length) {
-      await db.insert(memoryPeople).values(validPeople.map((personId) => ({ memoryId: item.id, personId })));
+    const who = item.people ? await peopleThatExist(db, item.people) : validPeople;
+    if (who.length) {
+      await db.insert(memoryPeople).values(who.map((personId) => ({ memoryId: item.id, personId })));
     }
+    // The faces found while it was being added become its faces, as answered (lib/face-look.ts).
+    if (facesOn) await keepWaiting(db, item.id, viewer.id, item.faces ?? [], await findableOf(db, (item.faces ?? []).map((face) => face.personId)));
   }
-  translateLater(items.flatMap((item) => memoryRefs(item.id)), viewer.id);
+  translateLater(fresh.flatMap((item) => memoryRefs(item.id)), viewer.id);
   // Photos with the camera's point and no chosen spot get their exact address in the background.
-  spotsLater(items.map((item) => item.id));
+  spotsLater(fresh.map((item) => item.id));
   alertLater();
   refresh();
   return { ok: true, count: items.length };
+}
+
+/** The people of these ids that still exist. */
+async function peopleThatExist(db: Db, ids: string[]): Promise<string[]> {
+  const list = [...new Set(ids)];
+  if (!list.length) return [];
+  return (await db.select({ id: people.id }).from(people).where(inArray(people.id, list))).map((row) => row.id);
+}
+
+/**
+ * Photos taken off the add page before they were saved: they went up already (to be looked at for
+ * faces, lib/face-look.ts), so their files go, with what was found on them. Never a saved photo's.
+ */
+export async function dropUploads(ids: unknown): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  const parsed = z.array(z.string().regex(/^[a-z0-9]{8,20}$/)).max(50).safeParse(ids);
+  if (!parsed.success) return { ok: false };
+  const db = await getDb();
+  const gone: string[] = [];
+  for (const id of parsed.data) {
+    if (!(await freshIds(db, [id]))) continue;
+    await deleteMedia([`m/${id}/full.jpg`, `m/${id}/thumb.jpg`]);
+    gone.push(id);
+  }
+  await dropWaiting(db, gone, viewer.id);
+  return { ok: true };
 }
 
 const storyOrVideo = dateInput.and(shared).and(
