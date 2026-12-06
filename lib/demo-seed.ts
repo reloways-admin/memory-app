@@ -150,7 +150,7 @@ export async function seedDemo(db: Db): Promise<{ memories: number }> {
     .onConflictDoNothing();
   await db
     .insert(members)
-    .values(DEMO.members.map((member) => ({ id: member.id, name: member.name, role: member.role, fullView: "fullView" in member ? Boolean(member.fullView) : false, lang: null })))
+    .values(DEMO.members.map((member) => ({ id: member.id, name: member.name, names: member.names, role: member.role, fullView: "fullView" in member ? Boolean(member.fullView) : false, lang: null })))
     .onConflictDoNothing();
   // Names come in all three languages already (lib/local-names.ts), so the demo's AI need not make them.
   await db.insert(people).values(DEMO.people.map((person) => ({ id: person.id, name: person.name, names: person.names, relation: person.relation || null, createdBy: "demoowner001" })));

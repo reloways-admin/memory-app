@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { asc, eq, isNull } from "drizzle-orm";
 import { isAdmin } from "@/lib/auth";
 import { members, memories } from "@/lib/db/schema";
+import { localMemberName } from "@/lib/local-names";
 import { faceUrl } from "@/lib/face";
 import { cardPortrait } from "@/lib/member-face";
 import { formatDate } from "@/lib/dates";
@@ -28,7 +29,7 @@ export default async function CalmPage() {
     loadCards(db, eq(memories.calm, "in")).then((cards) => maybeTranslated(db, cards, lang, true)),
     // Everyone who can come in, for "who sees everything".
     db
-      .select({ id: members.id, name: members.name, role: members.role, fullView: members.fullView, photo: members.photo, picture: members.picture, portrait: cardPortrait })
+      .select({ id: members.id, name: localMemberName(), role: members.role, fullView: members.fullView, photo: members.photo, picture: members.picture, portrait: cardPortrait })
       .from(members)
       .where(isNull(members.revokedAt))
       .orderBy(asc(members.createdAt)),

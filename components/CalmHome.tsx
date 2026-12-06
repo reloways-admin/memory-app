@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { or } from "drizzle-orm";
 import { aiEnabled } from "@/lib/ai";
-import type { Viewer } from "@/lib/auth";
+import { isAdmin, type Viewer } from "@/lib/auth";
 import { keptWhere, selectionWhere } from "@/lib/calm-access";
 import { chatFaces } from "@/lib/chat-faces";
 import type { Db } from "@/lib/db/client";
@@ -19,6 +19,7 @@ import { listNotes, noteTone } from "@/lib/wall";
 import { AreaSwitch } from "./AreaSwitch";
 import { Avatar } from "./Avatar";
 import { CalmLeave } from "./CalmList";
+import { EditableNote, NoteEditButton, NoteText } from "./NoteEdit";
 import { NoteSquare } from "./NoteSquare";
 import { TimeCanvas } from "./TimeCanvas";
 import { Translatable } from "./Translate";
@@ -187,16 +188,27 @@ export async function CalmHome({
             <div className="masonry notes mt-8">
               {notes.map((note) => (
                 <article key={note.id} id={`note-${note.id}`} className={`note-${noteTone(note.id)} scroll-mt-24 rounded-[var(--radius)] p-5`}>
-                  <Translatable lang={lang} canTranslate={aiEnabled()} kept={kept} parts={[{ kind: "note", id: note.id, text: note.text, className: "words text-[17px] leading-relaxed" }]} />
-                  <footer className="mt-4 flex items-center gap-2.5 text-xs text-soft">
-                    <Avatar name={note.memberName} src={note.memberFace} size={28} />
-                    <span className="min-w-0 flex-1">
-                      <bdi className="block truncate font-medium text-ink/80">{note.memberName ?? "—"}</bdi>
-                      <span className="block">{when.format(note.createdAt)}</span>
-                    </span>
-                    {/* The writer's own personal note: here only for them; everyone else who may see it, in the personal area. */}
-                    {note.personal && <span className="shrink-0 rounded-full bg-paper/70 px-2 py-0.5 text-[11px] font-semibold text-soft ring-1 ring-line">{t.calm.personalTag}</span>}
-                  </footer>
+                  {/* Its writer or an admin can put it right (components/NoteEdit.tsx); it then says so, and by whom. */}
+                  <EditableNote id={note.id} text={note.text} lang={lang} canEdit={note.memberId === viewer.id || isAdmin(viewer)}>
+                    <NoteText>
+                      <Translatable lang={lang} canTranslate={aiEnabled()} kept={kept} parts={[{ kind: "note", id: note.id, text: note.text, className: "words text-[17px] leading-relaxed" }]} />
+                    </NoteText>
+                    <footer className="mt-4 flex items-center gap-2.5 text-xs text-soft">
+                      <Avatar name={note.memberName} src={note.memberFace} size={28} />
+                      <span className="min-w-0 flex-1">
+                        <bdi className="block truncate font-medium text-ink/80">{note.memberName ?? "—"}</bdi>
+                        <span className="block">
+                          {when.format(note.createdAt)}
+                          {note.editedAt && <> · {note.editedBy && note.editedBy !== note.memberId && note.editorName ? t.wall.editedBy(note.editorName) : t.wall.edited}</>}
+                        </span>
+                      </span>
+                      {/* The writer's own personal note: here only for them; everyone else who may see it, in the personal area. */}
+                      {note.personal && <span className="shrink-0 rounded-full bg-paper/70 px-2 py-0.5 text-[11px] font-semibold text-soft ring-1 ring-line">{t.calm.personalTag}</span>}
+                      <span className="shrink-0">
+                        <NoteEditButton />
+                      </span>
+                    </footer>
+                  </EditableNote>
                 </article>
               ))}
             </div>

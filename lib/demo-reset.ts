@@ -85,6 +85,7 @@ export async function resetDemo(db: Db): Promise<void> {
       .update(members)
       .set({
         name: member.name,
+        names: member.names,
         role: member.role,
         fullView: "fullView" in member ? Boolean(member.fullView) : false,
         email: null,

@@ -1,5 +1,6 @@
 import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import { faces as foundFaces, members, memories, people as allPeople } from "@/lib/db/schema";
+import { localMemberName } from "@/lib/local-names";
 import { photoStamps, takenOffBySite } from "@/lib/face-fix";
 import { SiteTookOff } from "@/components/faces/SiteTookOff";
 import Link from "next/link";
@@ -304,7 +305,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
 
   // Kept for a few: for whom (and, for whoever may change it, "show it to everyone"); else hidden as before.
   const keptNames = card.onlyFor?.length
-    ? (await db.select({ id: members.id, name: members.name }).from(members).where(inArray(members.id, card.onlyFor))).map((row) => row.name).join(", ")
+    ? (await db.select({ id: members.id, name: localMemberName() }).from(members).where(inArray(members.id, card.onlyFor))).map((row) => row.name).join(", ")
     : null;
   const hiddenNote = keptNames ? (
     <OnlyForNote memoryId={card.id} note={keptForMe && !canEdit ? t.calm.onlyYou : t.calm.onlyForNote(keptNames)} canEdit={canEdit} labels={{ showEveryone: t.calm.showEveryone, error: t.common.error }} />
@@ -315,7 +316,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
   // Where it appears (for everyone, personal, kept for a few): not while it is simply hidden.
   const canPlace = canEdit && (!card.hiddenAt || !!card.onlyFor?.length);
   const pickable = canPlace
-    ? (await db.select({ id: members.id, name: members.name }).from(members).where(isNull(members.revokedAt))).filter((row) => row.id !== viewer.id)
+    ? (await db.select({ id: members.id, name: localMemberName() }).from(members).where(isNull(members.revokedAt))).filter((row) => row.id !== viewer.id)
     : [];
   const details = (
     <>

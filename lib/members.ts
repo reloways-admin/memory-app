@@ -2,6 +2,7 @@ import "server-only";
 import { asc, inArray, isNull } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { comments, hearts, inbox, members, memories, notes, people, places, slideshows } from "@/lib/db/schema";
+import { localMemberName } from "@/lib/local-names";
 
 /**
  * The members (of these) who have added nothing here: no memory, comment, note, heart, person,
@@ -26,5 +27,5 @@ export async function membersWithNothing(db: Db, ids: string[]): Promise<Set<str
 
 /** Everyone who can come in (not blocked), by name: to choose who sees a slideshow. */
 export async function listMembers(db: Db): Promise<{ id: string; name: string }[]> {
-  return db.select({ id: members.id, name: members.name }).from(members).where(isNull(members.revokedAt)).orderBy(asc(members.name));
+  return db.select({ id: members.id, name: localMemberName() }).from(members).where(isNull(members.revokedAt)).orderBy(asc(members.name));
 }

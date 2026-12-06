@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.42",
+      "date": "2026-12-06",
+      "notes": {
+        "he": [
+          "שמות של מי שהוזמן מוצגים עכשיו בשפה של מי שקורא, כמו שמות האנשים בכרטיסים: מרים, Miriam. זה בפתקים, ב„נוספו לאחרונה”, בציר הזמן, בתגובות, בזיכרונות ובלבבות. ה־AI כותב כל שם פעם אחת בכל שפה, ומי שמשנה את השם שלו מקבל אותו מחדש.",
+          "אפשר עכשיו לערוך פתק: מי שכתב אותו, או מנהל שמתקן טעות קטנה כמו שם. על הפתק כתוב „נערך”, ו„נערך על ידי” כשזה לא הכותב, והתרגומים נעשים מחדש מהמילים המתוקנות."
+        ],
+        "de": [
+          "Die Namen der Eingeladenen stehen jetzt in der Sprache dessen, der liest, wie die Namen auf den Karten: מרים, Miriam. So bei Notizen, „Zuletzt hinzugefügt“, der Zeitleiste, Kommentaren, Erinnerungen und Herzen. Die KI schreibt jeden Namen einmal in jeder Sprache, neu nach einer Namensänderung.",
+          "Ein Zettel lässt sich jetzt bearbeiten: von dem, der ihn schrieb, oder von einem Admin, der einen kleinen Fehler wie einen Namen korrigiert. Er zeigt „bearbeitet“, „bearbeitet von“, wenn es nicht der Schreiber war, und wird neu übersetzt."
+        ],
+        "en": [
+          "The names of those invited now show in the reader's language, like the names on the cards: מרים, Miriam. This is on notes, “Recently added”, the timeline, comments, memories and hearts. The AI writes each name once in each language, and again when someone changes their name.",
+          "A note can now be edited: by whoever wrote it, or by an admin putting a small mistake right, like a name. It shows “edited”, or “edited by” when it wasn't its writer, and its translations are made again from the corrected words."
+        ]
+      }
+    },
+    {
       "version": "0.6.41",
       "date": "2026-12-06",
       "notes": {

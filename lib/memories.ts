@@ -6,7 +6,7 @@ import { alias } from "drizzle-orm/pg-core";
 import type { Db } from "@/lib/db/client";
 import { faceUrl } from "@/lib/face";
 import { cardPortrait } from "@/lib/member-face";
-import { localName } from "@/lib/local-names";
+import { localMemberName, localName } from "@/lib/local-names";
 import { comments, hearts, memories, memoryPeople, members, people, places, settings } from "@/lib/db/schema";
 
 /** Everything a card or a memory page shows, read in a few queries. */
@@ -131,7 +131,7 @@ export async function loadCards(
       placeName: localName(places),
       placeOriginal: places.name,
       authorId: memories.authorId,
-      authorName: members.name,
+      authorName: localMemberName(),
       authorPhoto: members.photo,
       authorPicture: members.picture,
       authorPortrait: cardPortrait,
@@ -498,7 +498,7 @@ export async function memoryComments(db: Db, memoryId: string, forSelection?: { 
       editedAt: comments.editedAt,
       personal: comments.personal,
       memberId: comments.memberId,
-      memberName: members.name,
+      memberName: localMemberName(),
       memberPhoto: members.photo,
       memberPicture: members.picture,
       memberPortrait: cardPortrait,
@@ -517,7 +517,7 @@ export async function memoryComments(db: Db, memoryId: string, forSelection?: { 
 /** Who left a heart on a memory: names, never a count. */
 export async function heartNames(db: Db, memoryId: string): Promise<{ id: string; name: string }[]> {
   return db
-    .select({ id: members.id, name: members.name })
+    .select({ id: members.id, name: localMemberName() })
     .from(hearts)
     .innerJoin(members, eq(members.id, hearts.memberId))
     .where(eq(hearts.memoryId, memoryId))

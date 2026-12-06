@@ -467,10 +467,10 @@ export const DEMO = {
    * visitor be the owner (an admin), Daniel (let see everything) or Miriam (the selection only).
    */
   members: [
-    { id: "demoowner001", name: "Demo", role: "owner" as const },
-    { id: "demolena0001", name: "Lena", role: "member" as const, fullView: true },
-    { id: "demodaniel01", name: "Daniel", role: "member" as const, fullView: true },
-    { id: "demomiriam01", name: "Miriam", role: "member" as const },
+    { id: "demoowner001", name: "Demo", names: { de: "Demo", en: "Demo", he: "דמו" }, role: "owner" as const },
+    { id: "demolena0001", name: "Lena", names: { de: "Lena", en: "Lena", he: "לנה" }, role: "member" as const, fullView: true },
+    { id: "demodaniel01", name: "Daniel", names: { de: "Daniel", en: "Daniel", he: "דניאל" }, role: "member" as const, fullView: true },
+    { id: "demomiriam01", name: "Miriam", names: { de: "Miriam", en: "Miriam", he: "מרים" }, role: "member" as const },
   ],
   people: [
     { id: RUTH, name: "Ruth", relation: "", names: { de: "Ruth", en: "Ruth", he: "רות" } },

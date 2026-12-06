@@ -75,6 +75,8 @@ export const settings = pgTable("settings", {
 export const members = pgTable("members", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
+  /** The name as each language writes it (מרים, Miriam), filled in by the AI (lib/translate-run.ts namesLater); `name` when one is missing. */
+  names: jsonb("names").$type<Partial<Record<"he" | "de" | "en", string>>>().notNull().default({}),
   role: text("role", { enum: ["owner", "admin", "member"] }).notNull().default("member"),
   /** Lowercase. Lets the member sign in with Google or an email link, besides the personal link. */
   email: text("email").unique(),
@@ -840,6 +842,9 @@ export const notes = pgTable(
     /** Written as personal: only in the personal area (the writer, admins and whoever sees everything), not on the selection (lib/calm.ts). */
     personal: boolean("personal").notNull().default(false),
     createdAt: createdAt(),
+    /** Put right after it was written (app/actions.ts editNote): when, and by whom (its writer, or an admin), shown on the note. */
+    editedAt: timestamp("edited_at", { withTimezone: true }),
+    editedBy: text("edited_by").references(() => members.id, { onDelete: "set null" }),
   },
   (t) => [index("notes_created").on(t.createdAt)],
 );

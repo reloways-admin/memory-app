@@ -1310,6 +1310,24 @@ export async function addNote(body: string, personal: unknown = false): Promise<
   return { ok: true };
 }
 
+/**
+ * Puts a note right (a name written wrong, a typo): its writer, or an admin. It is marked as edited,
+ * and by whom when that isn't its writer; its translations are made again from the new words.
+ */
+export async function editNote(id: string, body: string): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  const value = typeof body === "string" ? body.trim().slice(0, 4000) : "";
+  if (!value) return { ok: false };
+  const db = await getDb();
+  const rows = await db.select({ memberId: notes.memberId, text: notes.text }).from(notes).where(eq(notes.id, id)).limit(1);
+  if (!rows[0] || (rows[0].memberId !== viewer.id && !isAdmin(viewer))) return { ok: false };
+  if (rows[0].text === value) return { ok: true };
+  await db.update(notes).set({ text: value, editedAt: new Date(), editedBy: viewer.id }).where(eq(notes.id, id));
+  translateLater([{ kind: "note", id }], viewer.id);
+  refresh();
+  return { ok: true };
+}
+
 export async function deleteNote(id: string): Promise<void> {
   const viewer = await requireArchive();
   const db = await getDb();
@@ -1463,13 +1481,11 @@ export async function updateMyName(name: string): Promise<{ ok: boolean }> {
   const clean = name.trim().slice(0, 80);
   if (!clean) return { ok: false };
   const db = await getDb();
-  await db.update(members).set({ name: clean }).where(eq(members.id, viewer.id));
-  // My own card on the People page carries my name, written again in each language.
+  // Written again in each language (lib/translate-run.ts namesLater), as is my own card on the People page.
+  await db.update(members).set({ name: clean, names: {} }).where(and(eq(members.id, viewer.id), sql`${members.name} <> ${clean}`));
   const me = (await db.select({ personId: members.personId }).from(members).where(eq(members.id, viewer.id)).limit(1))[0];
-  if (me?.personId) {
-    await db.update(people).set({ name: clean, names: {} }).where(and(eq(people.id, me.personId), sql`${people.name} <> ${clean}`));
-    namesLater(viewer.id);
-  }
+  if (me?.personId) await db.update(people).set({ name: clean, names: {} }).where(and(eq(people.id, me.personId), sql`${people.name} <> ${clean}`));
+  namesLater(viewer.id);
   refresh();
   return { ok: true };
 }

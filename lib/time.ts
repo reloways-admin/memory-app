@@ -4,6 +4,7 @@ import { asc, eq, type SQL } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { getDb, type Db } from "@/lib/db/client";
 import { eventTitles, hearts, members, people, places } from "@/lib/db/schema";
+import { localMemberName } from "@/lib/local-names";
 import type { Lang } from "@/lib/dates";
 import { isLang } from "@/lib/i18n/messages";
 import { getSettings, loadCards } from "@/lib/memories";
@@ -50,7 +51,7 @@ export async function timeItems(
   const [cards, heartRows, titleRows] = await Promise.all([
     loadCards(db, only?.where, undefined, undefined, only?.withHidden ?? false).then((list) => maybeTranslated(db, list, lang, true)),
     db
-      .select({ memoryId: hearts.memoryId, id: members.id, name: members.name })
+      .select({ memoryId: hearts.memoryId, id: members.id, name: localMemberName() })
       .from(hearts)
       .innerJoin(members, eq(members.id, hearts.memberId))
       .orderBy(asc(hearts.createdAt)),

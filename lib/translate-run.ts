@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { after } from "next/server";
 import { getDb, type Db } from "@/lib/db/client";
-import { people, places } from "@/lib/db/schema";
+import { members, people, places } from "@/lib/db/schema";
 import { aiEnabled, localizeNames, translateBatch } from "@/lib/ai";
 import type { Lang } from "@/lib/dates";
 import { LANGS } from "@/lib/i18n/messages";
@@ -59,13 +59,16 @@ export function namesLater(memberId: string | null, now = true): void {
   after(async () => {
     try {
       const db = await getDb();
-      const [ppl, plc] = await Promise.all([
+      // Members too: whoever wrote a note or a memory shows by name in every language (lib/local-names.ts localMemberName).
+      const [ppl, plc, mem] = await Promise.all([
         db.select({ id: people.id, name: people.name }).from(people).where(sql`${people.names} = '{}'::jsonb`).limit(40),
         db.select({ id: places.id, name: places.name }).from(places).where(sql`${places.names} = '{}'::jsonb`).limit(40),
+        db.select({ id: members.id, name: members.name }).from(members).where(sql`${members.names} = '{}'::jsonb`).limit(40),
       ]);
       const items = [
         ...ppl.map((row) => ({ key: `person:${row.id}`, kind: "person" as const, name: row.name })),
         ...plc.map((row) => ({ key: `place:${row.id}`, kind: "place" as const, name: row.name })),
+        ...mem.map((row) => ({ key: `member:${row.id}`, kind: "person" as const, name: row.name })),
       ];
       if (items.length === 0) return;
       const asked = new Map(items.map((item) => [item.key, item.name]));
@@ -74,6 +77,8 @@ export function namesLater(memberId: string | null, now = true): void {
         const name = asked.get(item.key)!;
         if (kind === "person") {
           await db.update(people).set({ names: item.names }).where(and(eq(people.id, id), eq(people.name, name), sql`${people.names} = '{}'::jsonb`));
+        } else if (kind === "member") {
+          await db.update(members).set({ names: item.names }).where(and(eq(members.id, id), eq(members.name, name), sql`${members.names} = '{}'::jsonb`));
         } else {
           await db.update(places).set({ names: item.names }).where(and(eq(places.id, id), eq(places.name, name), sql`${places.names} = '{}'::jsonb`));
         }

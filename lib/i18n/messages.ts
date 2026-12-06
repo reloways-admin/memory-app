@@ -971,6 +971,10 @@ const en = {
     post: "Pin it",
     empty: "The wall is still empty. Write the first note.",
     confirmDelete: "Remove this note?",
+    editing: "Editing the note",
+    edited: "edited",
+    editedBy: (name: string) => `edited by \u2068${name}\u2069`,
+    editHelp: "The translations are made again from the corrected words.",
   },
   suggest: {
     title: "Suggest someone to invite",
@@ -2513,6 +2517,10 @@ const de: Messages = {
     post: "Anheften",
     empty: "Die Pinnwand ist noch leer. Schreib den ersten Zettel.",
     confirmDelete: "Den Zettel entfernen?",
+    editing: "Zettel bearbeiten",
+    edited: "bearbeitet",
+    editedBy: (name: string) => `bearbeitet von \u2068${name}\u2069`,
+    editHelp: "Die Übersetzungen entstehen neu aus den korrigierten Worten.",
   },
   suggest: {
     title: "Jemanden zum Einladen vorschlagen",
@@ -4061,6 +4069,10 @@ const he: Messages = {
     post: "להצמיד לקיר",
     empty: "הקיר עוד ריק. אפשר לכתוב את הפתק הראשון.",
     confirmDelete: "להסיר את הפתק?",
+    editing: "עריכת הפתק",
+    edited: "נערך",
+    editedBy: (name: string) => `נערך על ידי \u2068${name}\u2069`,
+    editHelp: "התרגומים ייעשו מחדש מהמילים המתוקנות.",
   },
   suggest: {
     title: "להציע מישהו להזמנה",
