@@ -39,7 +39,7 @@ export default async function WallPage() {
       {list.length === 0 ? (
         <p className="mt-10 text-soft">{t.wall.empty}</p>
       ) : (
-        <div className="masonry mt-10">
+        <div className="masonry notes mt-10">
           {list.map((note) => (
             <article key={note.id} id={`note-${note.id}`} className={`note-${noteTone(note.id)} scroll-mt-24 rounded-[var(--radius)] p-5`}>
               <Translatable

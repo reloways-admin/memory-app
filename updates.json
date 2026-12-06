@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.40",
+      "date": "2026-12-06",
+      "notes": {
+        "he": [
+          "בטלפון כל פתק בקיר מקבל עכשיו את כל רוחב המסך, אחד מתחת לשני, במקום שני טורים צרים. כך פתק ארוך נקרא בנוחות. במחשב זה נשאר כמו שהיה.",
+          "פס השנים בצד ותווית התאריך למעלה נעלמים כשגוללים אל מתחת לציר הזמן, כדי שלא יכסו את הפתקים ואת הכתיבה."
+        ],
+        "de": [
+          "Auf dem Handy hat jede Notiz an der Pinnwand jetzt die ganze Bildschirmbreite, eine unter der anderen, statt zwei schmaler Spalten. So liest sich auch eine lange Notiz gut. Am Computer bleibt es wie bisher.",
+          "Die Jahresleiste am Rand und das Datum oben verschwinden, sobald man unter die Zeitleiste scrollt, damit sie die Notizen und das Schreibfeld nicht verdecken."
+        ],
+        "en": [
+          "On a phone, each note on the wall now takes the full width of the screen, one below the other, instead of two narrow columns. A long note reads comfortably. On a computer it stays as before.",
+          "The years along the edge and the date at the top fade away once you scroll below the timeline, so they no longer cover the notes and the writing box."
+        ]
+      }
+    },
+    {
       "version": "0.6.39",
       "date": "2026-12-06",
       "notes": {

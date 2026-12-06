@@ -114,6 +114,12 @@ body {
   margin-bottom: 1.5rem;
 }
 
+/* Notes are words: on a phone one to a row, so a long note isn't a narrow strip. */
+@media (max-width: 639px) {
+  .masonry.notes { columns: 1; }
+  .masonry.notes > * { margin-bottom: 1rem; }
+}
+
 /* A photo tile that grows a little under the pointer. */
 .zoom img {
   transition: transform 600ms cubic-bezier(0.2, 0.7, 0.2, 1);

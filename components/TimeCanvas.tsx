@@ -558,7 +558,10 @@ export function TimeCanvas({
     const update = () => {
       frame = 0;
       const canvas = canvasRef.current;
-      setActive(!!canvas && canvas.getBoundingClientRect().top < window.innerHeight * 0.3);
+      // On while the timeline fills the screen; off again once it has gone up past the middle (the notes below it on the
+      // selection home), so the years and the date pill don't sit over what follows.
+      const box = canvas?.getBoundingClientRect();
+      setActive(!!box && box.top < window.innerHeight * 0.3 && box.bottom > window.innerHeight * 0.5);
       let current: HTMLElement | null = null;
       for (const el of document.querySelectorAll<HTMLElement>("[data-when]")) {
         if (el.getBoundingClientRect().top <= 104) current = el;

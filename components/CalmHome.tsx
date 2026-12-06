@@ -184,7 +184,7 @@ export async function CalmHome({
             <WallComposer lang={lang} me={{ name: viewer.name, face: await viewerFace(db, viewer) }} choice />
           </div>
           {notes.length > 0 && (
-            <div className="masonry mt-8">
+            <div className="masonry notes mt-8">
               {notes.map((note) => (
                 <article key={note.id} id={`note-${note.id}`} className={`note-${noteTone(note.id)} scroll-mt-24 rounded-[var(--radius)] p-5`}>
                   <Translatable lang={lang} canTranslate={aiEnabled()} kept={kept} parts={[{ kind: "note", id: note.id, text: note.text, className: "words text-[17px] leading-relaxed" }]} />
