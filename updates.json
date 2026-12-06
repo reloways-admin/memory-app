@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.34",
+      "date": "2026-12-06",
+      "notes": {
+        "he": [
+          "ב„מי בתמונה?” אפשר לגעת בכל פרצוף בתמונה ולומר מי זה, בכל סדר, גם פרצוף שכבר יש לו שם. „לבחור מכל האנשים” פותח את כל האנשים שכבר באתר."
+        ],
+        "de": [
+          "Unter „Wer ist auf dem Foto?“ lässt sich jedes Gesicht auf dem Foto antippen und benennen, in jeder Reihenfolge, auch eines mit Namen. „Aus allen wählen“ zeigt alle Menschen, die es schon gibt."
+        ],
+        "en": [
+          "On “Who's in the photo?” you can tap any face on the photo and say who it is, in any order, also one that has a name. “Pick from everyone” lists everyone already on the site."
+        ]
+      }
+    },
+    {
       "version": "0.6.33",
       "date": "2026-12-06",
       "notes": {

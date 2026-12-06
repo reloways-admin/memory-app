@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { confirmPhotoFaces } from "@/app/actions";
 import { fixFace, keepOnPhoto, putBackOnPhoto } from "@/app/face-actions";
 import type { Lang } from "@/lib/dates";
@@ -29,6 +29,9 @@ export function WhoQuestions({ lang, people: first, photos: firstPhotos }: { lan
   const [skipped, setSkipped] = useState<string[]>([]);
   const [other, setOther] = useState(false);
   const [gone, setGone] = useState<{ memoryId: string; ids: string[] } | null>(null);
+  // A face tapped on the photo: asked about now, in any order, named already or not.
+  const [chosen, setChosen] = useState<string | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const [pending, start] = useTransition();
   const photo = photos[at];
   const nameOf = (id: string) => people.find((one) => one.id === id)?.name ?? "…";
@@ -36,7 +39,7 @@ export function WhoQuestions({ lang, people: first, photos: firstPhotos }: { lan
 
   if (!photo) return <p className="mt-6 max-w-prose text-soft">{f.whoNone}</p>;
   const open = photo.faces.filter((face) => !face.personId && !skipped.includes(face.id));
-  const face = open[0] ?? null;
+  const face = (chosen ? photo.faces.find((one) => one.id === chosen) : null) ?? open[0] ?? null;
   const used = new Set(photo.faces.flatMap((one) => (one.personId ? [one.personId] : [])));
   const choices = photo.options.filter((id) => !used.has(id));
   // Every face answered (none skipped), and names without a face nobody kept: are they in it?
@@ -48,13 +51,22 @@ export function WhoQuestions({ lang, people: first, photos: firstPhotos }: { lan
     setSkipped([]);
     setOther(false);
     setGone(null);
+    setChosen(null);
+  };
+
+  const pick = (id: string) => {
+    setChosen(id);
+    setOther(false);
+    // On a phone the question is under the photo: a tap brings it into view.
+    window.setTimeout(() => panel.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 60);
   };
 
   const answer = (personId: string) =>
     start(async () => {
       if (!face) return;
-      const result = await fixFace(face.id, personId);
+      const result = face.personId === personId ? { ok: true, gone: [] as string[] } : await fixFace(face.id, personId);
       if (!result.ok) return;
+      setChosen(null);
       const left = result.gone ?? [];
       update((one) => ({ ...one, faces: one.faces.map((item) => (item.id === face.id ? { ...item, personId, auto: false } : item)), extras: one.extras.filter((id) => !left.includes(id)) }));
       setOther(false);
@@ -87,20 +99,23 @@ export function WhoQuestions({ lang, people: first, photos: firstPhotos }: { lan
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={photo.src} alt="" className="block h-auto max-h-[42vh] w-auto max-w-full md:max-h-[62vh]" />
             {photo.faces.map((one) => (
-              <span
+              <button
                 key={one.id}
-                aria-hidden="true"
-                className={`absolute rounded-md ${one.id === face?.id ? "ring-[3px] ring-glow" : one.personId ? "ring-1 ring-white/80" : "ring-1 ring-white/40"}`}
+                type="button"
+                aria-pressed={one.id === face?.id}
+                aria-label={one.personId ? nameOf(one.personId) : f.whoAsk}
+                onClick={() => pick(one.id)}
+                className={`absolute rounded-md transition ${one.id === face?.id ? "ring-[3px] ring-glow" : one.personId ? "ring-2 ring-white/85" : "ring-2 ring-white/60"} hover:ring-[3px] hover:ring-glow focus-visible:ring-[3px] focus-visible:ring-glow`}
                 style={{ left: `${one.box.x * 100}%`, top: `${one.box.y * 100}%`, width: `${one.box.w * 100}%`, height: `${one.box.h * 100}%` }}
               >
                 {one.personId && (
                   <span className={`absolute -top-6 start-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] text-paper ${one.auto ? "bg-ink/55" : "bg-ink/75"}`}>{nameOf(one.personId)}</span>
                 )}
-              </span>
+              </button>
             ))}
           </div>
         </div>
-        <div className="mt-4 md:mt-0">
+        <div ref={panel} className="mt-4 scroll-mb-28 md:mt-0">
           {gone && gone.memoryId === photo.memoryId && (
             <p role="status" className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[14px] bg-glow-soft px-4 py-3 text-sm font-medium">
               {f.followGone(list(gone.ids), gone.ids.length)}
@@ -124,6 +139,7 @@ export function WhoQuestions({ lang, people: first, photos: firstPhotos }: { lan
           {face ? (
             <div className="rounded-[18px] bg-card p-4 ring-1 ring-line">
               <p className="text-lg font-semibold">{f.whoAsk}</p>
+              {face.personId && <p className="mt-1 text-sm font-medium">{f.whoNow(nameOf(face.personId))}</p>}
               <p className="mt-1 text-sm text-soft">{f.whoAskHelp}</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 {choices.map((id) => (
@@ -134,8 +150,16 @@ export function WhoQuestions({ lang, people: first, photos: firstPhotos }: { lan
                 <button type="button" onClick={() => setOther(!other)} className="rounded-full bg-card px-4 py-2 text-sm ring-1 ring-line hover:ring-ink/30">
                   {f.whoSomeoneElse}
                 </button>
-                <button type="button" onClick={() => setSkipped([...skipped, face.id])} className="rounded-full px-4 py-2 text-sm text-soft hover:text-ink">
-                  {f.whoDontKnow}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!face.personId) setSkipped([...skipped, face.id]);
+                    setChosen(null);
+                    setOther(false);
+                  }}
+                  className="rounded-full px-4 py-2 text-sm text-soft hover:text-ink"
+                >
+                  {face.personId ? f.whoLeave : f.whoDontKnow}
                 </button>
               </div>
               {other && (
