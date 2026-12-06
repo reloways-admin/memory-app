@@ -116,6 +116,8 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
   const video = card.kind === "video" ? parseVideoUrl(card.videoUrl) : null;
   const full = mediaUrl(card.fullPath);
   const aiOn = aiEnabled();
+  // Translating the family's words (components/Translate.tsx): with the AI, or its stand-in on a computer.
+  const canTranslate = aiOn || fakeAi();
   // Whoever can't edit it may still add a missing date (or a better one than "around") or place.
   const needDate = card.precision === "none" || card.approx;
   const needPlace = !card.placeId;
@@ -255,7 +257,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
               labels={{ play: t.voice.play, pause: t.voice.pause, cantPlay: t.voice.cantPlay, download: t.voice.download, seek: t.voice.seek }}
             />
           </div>
-          <Transcript lang={lang} target={{ kind: "memory", id: card.id }} text={card.transcript} canWrite={canEdit && transcriptionAvailable()} canEdit={canEdit} kept={kept} canTranslate={aiOn} />
+          <Transcript lang={lang} target={{ kind: "memory", id: card.id }} text={card.transcript} canWrite={canEdit && transcriptionAvailable()} canEdit={canEdit} kept={kept} canTranslate={canTranslate} />
           {card.chatApp && (
             <p className="mt-4 text-sm text-soft">
               <bdi>{chatLine({ app: card.chatApp, name: card.chatName, speaker: card.speaker }, t.voiceReview.sentBy)}</bdi>
@@ -266,7 +268,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
       {card.kind === "chat" && card.thread && (
         // A moment from a chat, as it was written: its first messages, and all of them a tap away.
         <div style={shown} className="rounded-[24px] bg-card p-4 ring-1 ring-line md:p-6">
-          <ChatMoment lang={lang} thread={threadWithUrls(card.thread, await hiddenFor(db, viewer, threadPhotoIds([card.thread]))) ?? []} faces={faces} memoryId={card.id} kept={kept} canTranslate={aiOn || fakeAi()} />
+          <ChatMoment key={lang} lang={lang} thread={threadWithUrls(card.thread, await hiddenFor(db, viewer, threadPhotoIds([card.thread]))) ?? []} faces={faces} memoryId={card.id} kept={kept} canTranslate={canTranslate} />
           {card.chatApp && (
             <p className="mt-4 text-sm text-soft">
               <bdi>{chatLine({ app: card.chatApp, name: card.chatName, speaker: null }, t.voiceReview.sentBy)}</bdi>
@@ -279,7 +281,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
           <Expandable lang={lang}>
             <Translatable
               lang={lang}
-              canTranslate={aiOn}
+              canTranslate={canTranslate}
               kept={kept}
               parts={[
                 { kind: "memory.title", id: card.id, text: card.title ?? "", as: "h1", className: "mb-6 font-display text-3xl leading-tight md:text-4xl" },
@@ -326,7 +328,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
           {hasWords ? (
             <Translatable
               lang={lang}
-              canTranslate={aiOn}
+              canTranslate={canTranslate}
               kept={kept}
               parts={[
                 { kind: "memory.title", id: card.id, text: card.title ?? "", as: "h1", className: "mb-3 font-display text-3xl leading-tight" },
@@ -485,7 +487,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
         admin={isAdmin(viewer)}
         lang={lang}
         choice={settings.calmOn}
-        canTranslate={aiOn}
+        canTranslate={canTranslate}
         kept={kept}
         comments={notes.map((note) => ({ ...note, createdAt: note.createdAt.toISOString(), editedAt: note.editedAt ? note.editedAt.toISOString() : null }))}
         labels={{ title: t.memory.comments, placeholder: t.memory.writeComment, send: t.memory.send, remove: t.memory.deleteComment }}

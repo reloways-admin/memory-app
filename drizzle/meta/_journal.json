@@ -372,6 +372,13 @@
       "when": 1796542932101,
       "tag": "0052_face_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796545786622,
+      "tag": "0053_people_merged",
+      "breakpoints": true
     }
   ]
 }

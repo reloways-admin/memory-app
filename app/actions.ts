@@ -3,6 +3,7 @@ import { isSubjectCard, nameFromSubjectCard, nameSubjectCard } from "@/lib/subje
 import { mayTouch, reachOf, requireArchive } from "@/lib/calm-access";
 import { freshIds } from "@/lib/media-access";
 import { dropWaiting, findableOf, keepWaiting } from "@/lib/face-look";
+import { mergePeople } from "@/lib/people-merge";
 import { isDoorMember, isPublicDemo } from "@/lib/demo";
 
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
@@ -885,6 +886,23 @@ export async function deletePerson(id: string): Promise<void> {
   await db.delete(people).where(eq(people.id, id));
   refresh();
   redirect("/people");
+}
+
+/**
+ * An admin makes two cards of one person one (lib/people-merge.ts): the card they are on stays,
+ * and everything of the other comes to it.
+ */
+export async function mergePerson(keepId: unknown, goneId: unknown): Promise<{ ok: true } | { ok: false; reason?: "same" | "missing" | "two-members" }> {
+  const viewer = await requireAdmin();
+  const parsed = z.object({ keepId: z.string().regex(/^[a-z0-9]{8,20}$/), goneId: z.string().regex(/^[a-z0-9]{8,20}$/) }).safeParse({ keepId, goneId });
+  if (!parsed.success) return { ok: false };
+  const db = await getDb();
+  const result = await mergePeople(db, parsed.data.keepId, parsed.data.goneId, viewer.id);
+  if (result.ok) {
+    revalidatePath(`/people/${parsed.data.keepId}`);
+    refresh();
+  }
+  return result;
 }
 
 export async function createPlace(name: string): Promise<{ id: string; name: string } | null> {

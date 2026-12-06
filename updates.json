@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.28",
+      "date": "2026-12-06",
+      "notes": {
+        "he": [
+          "לאחד שני כרטיסים של אותו אדם: בכרטיס של אדם, מנהלים בוחרים כרטיס כפול, וכל מה שבו עובר לכרטיס אחד: זיכרונות, פנים וחשבון באתר. קישור ישן לכרטיס הכפול מוביל לכרטיס שנשאר.",
+          "תרגום לבד: מילים, כותרות ותגובות בשפה אחרת מתורגמות מיד כשהן מופיעות, נשמרות לכולם ומוצגות בשפת האתר. כשמחליפים שפה, הכול מתחלף מיד. „להציג במקור” נשאר."
+        ],
+        "de": [
+          "Zwei Karten derselben Person zusammenführen: Auf der Karte einer Person wählen Admins eine doppelte Karte, und alles darauf kommt auf eine Karte: Erinnerungen, Gesichter und das Konto. Ein alter Link zur doppelten Karte führt zur bleibenden.",
+          "Übersetzen von selbst: Worte, Titel und Kommentare in einer anderen Sprache werden übersetzt, sobald sie erscheinen, für alle gespeichert und in der Sprache der Seite gezeigt. Beim Wechsel der Sprache wechselt alles sofort. „Original zeigen“ bleibt."
+        ],
+        "en": [
+          "Merge two cards of one person: on a person's card, admins choose a duplicate card, and everything on it comes to one card: memories, faces and the account. An old link to the duplicate leads to the card that stays.",
+          "Translation by itself: words, titles and comments in another language are translated as soon as they show, kept for everyone and shown in the site's language. Switching the language changes everything at once. “Show original” stays."
+        ]
+      }
+    },
+    {
       "version": "0.6.27",
       "date": "2026-12-06",
       "notes": {

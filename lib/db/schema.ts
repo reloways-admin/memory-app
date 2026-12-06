@@ -158,6 +158,23 @@ export const people = pgTable("people", {
   createdAt: createdAt(),
 });
 
+/**
+ * Two cards of one person, made one (lib/people-merge.ts): the card that went into another, as it
+ * was, so its words are kept and an old link to it still leads to the card it became part of.
+ */
+export const peopleMerged = pgTable("people_merged", {
+  /** The card that went. */
+  id: text("id").primaryKey(),
+  /** The card it went into. */
+  intoId: text("into_id").references((): AnyPgColumn => people.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  names: jsonb("names").$type<Partial<Record<"he" | "de" | "en", string>>>().notNull().default({}),
+  relation: text("relation"),
+  about: text("about"),
+  mergedBy: text("merged_by").references(() => members.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
+
 export const places = pgTable("places", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),

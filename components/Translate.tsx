@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { translateRefs } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
@@ -11,30 +11,72 @@ import type { TextKind, TextRef } from "@/lib/translate";
 export type Part = { kind: TextKind; id: string; text: string; className?: string; as?: "p" | "h1" | "h2" | "h3" };
 
 /**
- * The family's words in the reader's language. A translation kept already (made in the background
- * when the words were saved, lib/translate-run.ts) shows at once, with "show original" under it.
- * Without one yet, a quiet "translate" makes it now: one call for all the parts, kept for everyone.
- * Offered only when the words aren't already in the reader's language.
+ * Whether words are in another language than the reader's. A short text without a sure language
+ * ("Danke") counts as foreign unless it is written in the reader's letters (the AI gives back
+ * unchanged whatever is already in their language).
  */
-export function Translatable({ lang, parts, canTranslate, kept }: { lang: Lang; parts: Part[]; canTranslate: boolean; kept?: Record<string, string> }) {
+export function foreignTo(text: string, lang: Lang): boolean {
+  const guess = guessLang(text);
+  if (guess) return guess !== lang;
+  const hebrew = /[\u0590-\u05FF]/.test(text);
+  return lang === "he" ? !hebrew : hebrew || /\p{L}/u.test(text);
+}
+
+/**
+ * The family's words in the reader's language, by itself: a translation kept already (made in the
+ * background when the words were saved, lib/translate-run.ts) shows at once; one still missing is
+ * made the moment the words are shown, kept for everyone, and shows when it comes. "Show original"
+ * is a tap away. A new language for the page (components/LangSwitch.tsx) starts over in it.
+ */
+export function Translatable(props: { lang: Lang; parts: Part[]; canTranslate: boolean; kept?: Record<string, string> }) {
+  return <TranslatableIn key={props.lang} {...props} />;
+}
+
+function TranslatableIn({ lang, parts, canTranslate, kept }: { lang: Lang; parts: Part[]; canTranslate: boolean; kept?: Record<string, string> }) {
   const t = MESSAGES[lang];
   const filled = parts.filter((part) => part.text.trim());
+  const keyOf = (part: Part) => `${part.kind}:${part.id}`;
   // Whether a set of translations changes anything here (a text already in this language maps to itself).
-  const changes = (map: Record<string, string> | null | undefined) =>
-    !!map && filled.some((part) => (map[`${part.kind}:${part.id}`]?.trim() ?? part.text.trim()) !== part.text.trim());
-  const [texts, setTexts] = useState<Record<string, string> | null>(() => (changes(kept) ? kept! : null));
-  const [showing, setShowing] = useState(() => changes(kept));
+  const changes = (map: Record<string, string> | null | undefined) => !!map && filled.some((part) => (map[keyOf(part)]?.trim() ?? part.text.trim()) !== part.text.trim());
+  const foreignParts = filled.filter((part) => foreignTo(part.text, lang));
+  const foreign = foreignParts.length > 0;
+  const [texts, setTexts] = useState<Record<string, string>>(() => kept ?? {});
+  const [showing, setShowing] = useState(() => changes(kept) || (canTranslate && foreign));
   const [failed, setFailed] = useState(false);
   const [pending, start] = useTransition();
-  const foreign = filled.some((part) => guessLang(part.text) !== lang);
+  const [making, setMaking] = useState(false);
   const source = filled.map((part) => guessLang(part.text)).find((code) => code && code !== lang) ?? null;
+  const missing = foreignParts.filter((part) => !texts[keyOf(part)]);
+
+  // Shown in the reader's language, but some words have no translation yet: made now, once.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!showing || !canTranslate || asked.current || missing.length === 0) return;
+    asked.current = true;
+    let live = true;
+    void Promise.resolve()
+      .then(() => live && setMaking(true))
+      .then(() => translateRefs(missing.map((part) => ({ kind: part.kind, id: part.id })), lang))
+      .then((result) => {
+        if (!live) return;
+        setMaking(false);
+        if (result.ok) setTexts((had) => ({ ...had, ...result.texts }));
+        else setFailed(true);
+      })
+      .catch(() => live && (setMaking(false), setFailed(true)));
+    return () => {
+      live = false;
+    };
+    // Once, when the words first show in translation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showing]);
 
   return (
     <>
       {parts.map((part) => {
         const Tag = part.as ?? "p";
         const key = `${part.kind}:${part.id}`;
-        const translated = showing && texts?.[key] ? texts[key] : null;
+        const translated = showing && texts[key]?.trim() && texts[key].trim() !== part.text.trim() ? texts[key] : null;
         if (!part.text.trim()) return null;
         return (
           <Tag key={key} className={part.className} lang={translated ? lang : undefined} dir="auto">
@@ -44,32 +86,32 @@ export function Translatable({ lang, parts, canTranslate, kept }: { lang: Lang; 
       })}
       {(changes(texts) || (canTranslate && foreign)) && (
         <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-faint">
-          {showing && source && <span>{t.translate.from(t.translate.langNames[source] ?? source)}</span>}
+          {showing && source && changes(texts) && <span>{t.translate.from(t.translate.langNames[source] ?? source)}</span>}
           <button
             type="button"
-            disabled={pending}
+            disabled={pending || making}
             onClick={() => {
-              if (showing) {
+              if (showing && changes(texts)) {
                 setShowing(false);
                 return;
               }
-              if (texts) {
+              if (!missing.length) {
                 setShowing(true);
                 return;
               }
               setFailed(false);
               start(async () => {
-                const refs: TextRef[] = filled.map((part) => ({ kind: part.kind, id: part.id }));
+                const refs: TextRef[] = missing.map((part) => ({ kind: part.kind, id: part.id }));
                 const result = await translateRefs(refs, lang);
                 if (result.ok) {
-                  setTexts(result.texts);
+                  setTexts((had) => ({ ...had, ...result.texts }));
                   setShowing(true);
                 } else setFailed(true);
               });
             }}
             className="font-medium text-soft underline-offset-2 hover:text-ink hover:underline disabled:opacity-60"
           >
-            {pending ? t.translate.working : showing ? t.translate.original : t.translate.button}
+            {pending || making ? t.translate.working : showing && changes(texts) ? t.translate.original : t.translate.button}
           </button>
           {failed && <span>{t.translate.failed}</span>}
         </span>

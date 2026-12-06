@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { notFound, redirect } from "next/navigation";
+import { asc, eq, ne } from "drizzle-orm";
 import { isAdmin } from "@/lib/auth";
-import { members } from "@/lib/db/schema";
+import { members, people } from "@/lib/db/schema";
+import { likelySame, mergedInto } from "@/lib/people-merge";
 import { getPerson, oftenTogether, personMemories, personPicture } from "@/lib/memories";
 import { maybeTranslated, mediaUrl, pageContext } from "@/lib/page";
 import { aiEnabled } from "@/lib/ai";
@@ -14,6 +15,7 @@ import { MakeShowButton } from "@/components/shows/MakeShowButton";
 import { MemoryTile } from "@/components/MemoryTile";
 
 import { EntityEditor } from "@/components/EntityEditor";
+import { MergePerson } from "@/components/MergePerson";
 import { TitleRow } from "@/components/BackButton";
 import { Avatar } from "@/components/Avatar";
 import { roleIn } from "@/lib/roles";
@@ -25,7 +27,12 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
   const person = await getPerson(db, id);
   // Their own card: they may say who they are (lib: updatePerson allows only them or an admin).
   const own = (await db.select({ personId: members.personId }).from(members).where(eq(members.id, viewer.id)).limit(1))[0]?.personId === id;
-  if (!person) notFound();
+  if (!person) {
+    // A card that was made one with another: its old link leads there.
+    const into = await mergedInto(db, id);
+    if (into) redirect(`/people/${into}`);
+    notFound();
+  }
   const [original, together, picture] = await Promise.all([personMemories(db, id), oftenTogether(db, id), personPicture(db, id)]);
   const cards = await maybeTranslated(db, original, lang, translated);
   const years = cards.map((card) => card.year).filter((year): year is number => year !== null);
@@ -102,6 +109,15 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
             </>
           )}
         </div>
+        {isAdmin(viewer) && (
+          <MergePerson
+            lang={lang}
+            personId={person.id}
+            name={name}
+            others={(await db.select({ id: people.id, name: people.name, names: people.names }).from(people).where(ne(people.id, person.id)).orderBy(asc(people.name))).map((other) => ({ id: other.id, name: nameFor(other, lang) }))}
+            likely={await likelySame(db, person.id)}
+          />
+        )}
       </header>
 
       {together.length > 0 && (
