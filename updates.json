@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.33",
+      "date": "2026-12-06",
+      "notes": {
+        "he": [
+          "„לאשר N תמונות” במעבר על התמונות עובד גם על מאות תמונות בבת אחת: האישור נשלח בחלקים, והמספר מתקדם בזמן שהוא עובד."
+        ],
+        "de": [
+          "„N Fotos bestätigen“ beim Durchgehen der Fotos klappt auch mit Hunderten auf einmal: Es wird in Teilen gesendet, und die Zahl zählt mit."
+        ],
+        "en": [
+          "“Confirm N photos” while going through the photos now works for hundreds at once: it is sent in parts, and the count moves as it goes."
+        ]
+      }
+    },
+    {
       "version": "0.6.32",
       "date": "2026-12-06",
       "notes": {

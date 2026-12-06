@@ -481,7 +481,7 @@ export async function confirmFaces(memoryId: unknown, faceId: unknown = null): P
  */
 export async function confirmPhotos(memoryIds: unknown): Promise<{ ok: boolean; confirmed: number }> {
   await requireAdmin();
-  const parsed = z.array(z.string().regex(ID)).min(1).max(100).safeParse(memoryIds);
+  const parsed = z.array(z.string().regex(ID)).min(1).max(50).safeParse(memoryIds);
   if (!parsed.success) return { ok: false, confirmed: 0 };
   const db = await getDb();
   if (!(await getSettings(db))?.facesOn) return { ok: false, confirmed: 0 };

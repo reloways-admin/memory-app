@@ -22,6 +22,8 @@ export function PersonScan({ lang, look, site }: { lang: Lang; look: Item[]; sit
   const [skip, setSkip] = useState<string[]>([]);
   const [done, setDone] = useState<string[]>([]);
   const [pending, start] = useTransition();
+  // Many at once go in parts (the server takes up to 50 photos a call), and the count moves as they go.
+  const [sent, setSent] = useState<number | null>(null);
   const left = site.filter((item) => !done.includes(item.id));
   const chosen = left.filter((item) => !skip.includes(item.id));
   const flip = (id: string) => setSkip((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id]));
@@ -76,18 +78,22 @@ export function PersonScan({ lang, look, site }: { lang: Lang; look: Item[]; sit
             })}
           </div>
           <div className="sticky bottom-24 z-10 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-card/95 p-3 shadow-[var(--shadow)] ring-1 ring-line backdrop-blur md:bottom-4">
-            <span className="text-sm text-soft">{f.scanChosen(chosen.length, left.length)}</span>
+            <span className="text-sm text-soft">{sent === null ? f.scanChosen(chosen.length, left.length) : f.scanSending(sent)}</span>
             <button
               type="button"
               disabled={pending || chosen.length === 0}
               onClick={() =>
                 start(async () => {
                   const ids = chosen.map((item) => item.id);
-                  if ((await confirmPhotos(ids)).ok) {
-                    setDone((now) => [...now, ...ids]);
-                    setSkip([]);
-                    router.refresh();
+                  for (let at = 0; at < ids.length; at += 50) {
+                    const part = ids.slice(at, at + 50);
+                    setSent(at);
+                    if (!(await confirmPhotos(part)).ok) break;
+                    setDone((now) => [...now, ...part]);
                   }
+                  setSent(null);
+                  setSkip([]);
+                  router.refresh();
                 })
               }
               className="btn-primary rounded-full px-5 py-2.5 text-sm font-medium disabled:opacity-50"
