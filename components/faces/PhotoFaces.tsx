@@ -7,7 +7,7 @@ import { confirmFaces, fixFace, ignoreFace, keepOnPhoto, putBackOnPhoto } from "
 import type { Lang } from "@/lib/dates";
 import type { FaceBox } from "@/lib/faces";
 import { MESSAGES } from "@/lib/i18n/messages";
-import { PeoplePicker } from "../PeoplePicker";
+import { NameMenu } from "./NameMenu";
 
 type PhotoFace = { id: string; box: FaceBox; personId: string | null; name: string | null; auto?: boolean; ignored?: boolean };
 
@@ -26,6 +26,7 @@ export function PhotoFaces({
   people: first,
   memoryId,
   extras = [],
+  inPhoto = [],
   canConfirm = false,
 }: {
   lang: Lang;
@@ -35,6 +36,8 @@ export function PhotoFaces({
   memoryId: string;
   /** In "Who's in it" without a face here, once every face is named (app/m/[id]/faces), for whoever may edit the photo. */
   extras?: { id: string; name: string }[];
+  /** Everyone in "Who's in it" here: first in the menu of names. */
+  inPhoto?: string[];
   /** An admin: the site's own names here can be confirmed. */
   canConfirm?: boolean;
 }) {
@@ -186,21 +189,6 @@ export function PhotoFaces({
               </button>
             </>
           )}
-          {face.personId && face.name && (
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() => save(null)}
-              className="mt-3 flex items-center gap-1.5 rounded-full bg-card px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink/30 disabled:opacity-50"
-            >
-              <span aria-hidden="true" className="text-base leading-none">×</span> {f.fixNot(face.name)}
-            </button>
-          )}
-          {!face.personId && !face.ignored && (
-            <button type="button" disabled={pending} onClick={() => leave(true)} className="mt-3 rounded-full px-4 py-2 text-sm text-soft ring-1 ring-line hover:text-ink hover:ring-ink/30 disabled:opacity-50">
-              {f.ignoreFace}
-            </button>
-          )}
           {face.ignored && !face.personId && (
             <p className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-soft">
               {f.ignoredNote}
@@ -209,17 +197,31 @@ export function PhotoFaces({
               </button>
             </p>
           )}
-          <p className="mt-4 text-sm text-soft">{f.fixWho}</p>
-          <p className="text-xs text-faint">{f.fixWhoHelp}</p>
-          {/* Chosen is saved at once; a new name makes a new card (components/PeoplePicker.tsx). */}
-          <div className={`mt-2 ${pending ? "pointer-events-none opacity-60" : ""}`}>
-            <PeoplePicker
-              all={people.filter((person) => person.id !== face.personId)}
-              selected={[]}
-              onChange={(ids) => ids[0] && save(ids[0])}
-              onCreated={(created) => setPeople((all) => [...all, created])}
-              labels={{ newPerson: MESSAGES[lang].edit.newPerson, add: MESSAGES[lang].edit.addPerson }}
-            />
+          <p className="mt-4 text-xs text-faint">{f.fixWhoHelp}</p>
+          {/* Who it is: one menu, the photo's names first; chosen is saved at once, a new name makes a new card (components/faces/NameMenu.tsx). */}
+          <NameMenu
+            lang={lang}
+            value={face.personId}
+            first={[...new Set([...faces.flatMap((one) => (one.personId ? [one.personId] : [])), ...inPhoto])]
+              .filter((id) => people.some((person) => person.id === id))
+              .map((id) => ({ id, name: nameOf(id), note: id !== face.personId && faces.some((one) => one.personId === id) ? f.sheetOnOther : undefined }))}
+            all={people}
+            onChoose={(id) => save(id)}
+            onCreated={(created) => setPeople((all) => [...all, created])}
+            disabled={pending}
+          />
+          {/* The rest, quiet: take the name off, or leave an unknown face. */}
+          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+            {face.personId && face.name && (
+              <button type="button" disabled={pending} onClick={() => save(null)} className="text-soft underline-offset-2 hover:text-ink hover:underline disabled:opacity-50">
+                × {f.fixNot(face.name)}
+              </button>
+            )}
+            {!face.personId && !face.ignored && (
+              <button type="button" disabled={pending} onClick={() => leave(true)} className="text-soft underline-offset-2 hover:text-ink hover:underline disabled:opacity-50">
+                {f.ignoreFace}
+              </button>
+            )}
           </div>
         </div>
       )}

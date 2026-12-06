@@ -2,7 +2,7 @@ import { asc, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { isAdmin } from "@/lib/auth";
 import { faces, memoryPeople, people } from "@/lib/db/schema";
-import { clearFace } from "@/lib/faces";
+import { clearFace, strayFaces } from "@/lib/faces";
 import { getMemory } from "@/lib/memories";
 import { mediaUrl, pageContext } from "@/lib/page";
 import { nameFor } from "@/lib/names";
@@ -25,11 +25,14 @@ export default async function PhotoFacesPage({ params }: { params: Promise<{ id:
   if (!card || card.hiddenAt || !settings.facesOn) notFound();
   const src = mediaUrl(card.fullPath);
   if (!src) notFound();
-  const [found, everyone, who] = await Promise.all([
+  const [all, everyone, who] = await Promise.all([
     db.select({ id: faces.id, box: faces.box, personId: faces.personId, score: faces.score, auto: faces.auto, ignored: faces.ignored }).from(faces).where(eq(faces.memoryId, card.id)).orderBy(asc(faces.id)),
     db.select({ id: people.id, name: people.name, names: people.names, out: people.faceOptOut }).from(people).orderBy(asc(people.name)),
     db.select({ id: memoryPeople.personId }).from(memoryPeople).where(eq(memoryPeople.memoryId, card.id)),
   ]);
+  // Not the bits of a face the finder took for faces of their own (an ear, a chin: lib/faces.ts).
+  const stray = strayFaces(all);
+  const found = all.filter((face) => !stray.has(face.id));
   const names = new Map(everyone.map((person) => [person.id, nameFor(person, lang)]));
   const choices = everyone
     .filter((person) => !person.out)
@@ -51,6 +54,7 @@ export default async function PhotoFacesPage({ params }: { params: Promise<{ id:
         people={choices}
         memoryId={card.id}
         extras={canEdit ? extras : []}
+        inPhoto={who.map((row) => row.id)}
         canConfirm={isAdmin(viewer)}
       />
     </div>

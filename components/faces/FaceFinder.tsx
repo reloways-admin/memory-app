@@ -22,7 +22,7 @@ import type { Lang } from "@/lib/dates";
 import { FACES_TO_LEARN, faceCrop } from "@/lib/faces";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { CheckIcon } from "../Icons";
-import { AutoCheck, FaceFrame } from "./AutoCheck";
+import { FaceFrame } from "./FaceFrame";
 
 /**
  * Finding someone in the photos by their face (app/people/[id]/faces, lib/faces.ts): the site's
@@ -108,7 +108,6 @@ export function FaceFinder({
       {left > 0 && <p className="mt-6 max-w-xl text-sm text-soft">{f.stillLooking(left)}</p>}
       {step === "pick" && <Pick lang={lang} personId={personId} name={name} named={named} onNamed={setNamed} />}
       {step === "ask" && <Ask lang={lang} personId={personId} name={name} named={named} onNamed={setNamed} admin={admin} />}
-      {step === "ask" && admin && <NotFound lang={lang} personId={personId} name={name} named={named} />}
       <p className="mt-8 text-xs text-faint">{f.privacy}</p>
       {optOut}
     </>
@@ -124,7 +123,7 @@ function Note({ children }: { children: React.ReactNode }) {
  * named "for all"). All are ticked to come off; the ones where they are there after all are untapped
  * first. Done in one go, and undone the same way (app/face-actions.ts: takeOffPhotos, putBackPhotos).
  */
-function NotFound({ lang, personId, name, named }: { lang: Lang; personId: string; name: string; named: number }) {
+export function NotFound({ lang, personId, name, named }: { lang: Lang; personId: string; name: string; named: number }) {
   const f = MESSAGES[lang].faces;
   const [items, setItems] = useState<NotFoundPhoto[] | null>(null);
   const [keep, setKeep] = useState<string[]>([]);
@@ -330,11 +329,10 @@ type AutoState = Awaited<ReturnType<typeof autoFaces>>;
 /**
  * Step 2: yes or no to the faces that may be theirs, a batch at a time. For an admin, once enough
  * faces were said yes to by hand, the site can mark the ones it is sure of at once (lib/faces.ts:
- * sureFaces), and what it marked is gone through after (AutoCheck).
+ * sureFaces), and what it marked is confirmed on Faces to confirm (app/faces).
  */
 function Ask({ lang, personId, name, named, onNamed, admin }: { lang: Lang; personId: string; name: string; named: number; onNamed: (n: number) => void; admin: boolean }) {
   const f = MESSAGES[lang].faces;
-  const [mode, setMode] = useState<"ask" | "check">("ask");
   const [auto, setAuto] = useState<AutoState | null>(null);
   const [items, setItems] = useState<FaceSuggestion[] | null>(null);
   const [left, setLeft] = useState(0);
@@ -365,20 +363,6 @@ function Ask({ lang, personId, name, named, onNamed, admin }: { lang: Lang; pers
   // "Yes to all": every face of this batch that isn't already a no. Then a glance, the wrong ones set to no, and save.
   const allYes = () => setAnswers((now) => Object.fromEntries((items ?? []).map((item) => [item.faceId, now[item.faceId] === "no" ? "no" : "yes"])));
   const allAnswered = !!items?.length && items.every((item) => answers[item.faceId]);
-
-  if (mode === "check")
-    return (
-      <AutoCheck
-        lang={lang}
-        personId={personId}
-        name={name}
-        onNamed={onNamed}
-        onBack={() => {
-          setMode("ask");
-          setRound(round + 1);
-        }}
-      />
-    );
 
   return (
     <section className="mt-6">
@@ -417,13 +401,12 @@ function Ask({ lang, personId, name, named, onNamed, admin }: { lang: Lang; pers
             </>
           ) : null}
           {auto.unchecked > 0 && (
-            <button
-              type="button"
-              onClick={() => setMode("check")}
-              className={`${auto.hand < auto.need || auto.sure > 0 ? "mt-3 " : ""}rounded-full bg-card px-5 py-2.5 text-sm font-medium ring-1 ring-line hover:ring-ink/30`}
+            <Link
+              href={`/faces?step=site&person=${personId}`}
+              className={`${auto.hand < auto.need || auto.sure > 0 ? "mt-3 " : ""}inline-block rounded-full bg-card px-5 py-2.5 text-sm font-medium ring-1 ring-line hover:ring-ink/30`}
             >
-              {f.checkOpen(auto.unchecked)}
-            </button>
+              {f.siteInHub}
+            </Link>
           )}
         </div>
       )}

@@ -513,8 +513,8 @@ export async function confirmFaces(memoryId: unknown, faceId: unknown = null): P
 }
 
 /**
- * Many photos confirmed in one go (a person's page, going through their photos: components/faces/
- * PersonScan.tsx; admins): on each, the names the site gave by itself count as checked, and "Who's
+ * Many photos confirmed in one go ("Marked by the site" on Faces to confirm: components/faces/
+ * SiteGrid.tsx; admins): on each, the names the site gave by itself count as checked, and "Who's
  * in the photo" follows the faces, as with "All right" on one photo (confirmFaces).
  */
 export async function confirmPhotos(memoryIds: unknown): Promise<{ ok: boolean; confirmed: number }> {

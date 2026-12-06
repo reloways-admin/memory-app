@@ -226,3 +226,60 @@ describe("the photos to ask about", () => {
     expect(after.find((one) => one.memoryId === "mem00020")).toMatchObject({ options: ["personpaul"], extras: [] });
   });
 });
+
+describe("the photos the site marked", () => {
+  it("lists those with a name the site gave by itself that nobody checked, for everyone or for one person", async () => {
+    const { photosToConfirm } = await import("@/lib/face-fix");
+    await db.insert(memories).values([photo("mem00070"), photo("mem00071")]);
+    await db.insert(memoryPeople).values([
+      { memoryId: "mem00070", personId: "personanna" },
+      { memoryId: "mem00071", personId: "personanna" },
+    ]);
+    await db.insert(faces).values([
+      { ...face("face0701", "mem00070", near(6, 30), "personanna"), auto: true },
+      face("face0711", "mem00071", near(6, 31), "personanna"),
+    ]);
+    const all = await photosToConfirm(db);
+    expect(all.photos.find((one) => one.memoryId === "mem00070")).toMatchObject({ autoIds: ["personanna"], thumb: "m/mem00070/thumb.jpg" });
+    // Named by hand: nothing to confirm there.
+    expect(all.photos.some((one) => one.memoryId === "mem00071")).toBe(false);
+    expect((await photosToConfirm(db, "personanna")).photos.map((one) => one.memoryId)).toContain("mem00070");
+    expect((await photosToConfirm(db, "personpaul")).photos.map((one) => one.memoryId)).not.toContain("mem00070");
+  });
+
+  it("leaves the bits of a face out of the questions", async () => {
+    const { photosToAsk } = await import("@/lib/face-fix");
+    await db.insert(memories).values(photo("mem00073"));
+    await db.insert(memoryPeople).values([
+      { memoryId: "mem00073", personId: "personanna" },
+      { memoryId: "mem00073", personId: "personpaul" },
+    ]);
+    await db.insert(faces).values([
+      { ...face("face0731", "mem00073", near(6, 32), "personanna"), box: { x: 0.3, y: 0.3, w: 0.4, h: 0.4 } },
+      // A chin the finder took for a face of its own, inside Anna's.
+      { ...face("face0732", "mem00073", near(7, 33)), box: { x: 0.45, y: 0.6, w: 0.08, h: 0.08 } },
+    ]);
+    const asked = (await photosToAsk(db, null)).find((one) => one.memoryId === "mem00073");
+    // Still asked about (Paul is named without a face), but only Anna's face is there.
+    expect(asked?.faces.map((one) => one.id)).toEqual(["face0731"]);
+    expect(asked?.extras).toEqual(["personpaul"]);
+  });
+});
+
+describe("an animal the site took off before its card said so", () => {
+  it("comes back to the photos the site took it off, never those a member did", async () => {
+    const { animalsBack } = await import("@/lib/face-fix");
+    await db.insert(people).values({ id: "personlena", name: "Lena" });
+    await db.insert(memories).values([photo("mem00080"), photo("mem00081")]);
+    await db.insert(peopleNotIn).values([
+      { memoryId: "mem00080", personId: "personlena", bySite: true },
+      { memoryId: "mem00081", personId: "personlena", bySite: false },
+    ]);
+    // Not known as an animal yet: nothing comes back.
+    expect(await animalsBack(db)).toBe(0);
+    await db.update(people).set({ relation: "הכלבה של המשפחה" }).where(eq(people.id, "personlena"));
+    expect(await animalsBack(db, "personlena")).toBe(1);
+    expect((await db.select().from(memoryPeople).where(eq(memoryPeople.personId, "personlena"))).map((row) => row.memoryId)).toEqual(["mem00080"]);
+    expect((await db.select().from(peopleNotIn).where(eq(peopleNotIn.personId, "personlena"))).map((row) => row.memoryId)).toEqual(["mem00081"]);
+  });
+});

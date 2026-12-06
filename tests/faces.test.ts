@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUTO_AFTER, distance, faceCrop, FACES_TO_LEARN, GROUP_FACE, groupFaces, nearestFaces, portraitQuality, portraitSquare, PATTERN_LENGTH, recognise, SAME_FACE, stillSure, SURE_FACE, SURE_VOTES, sureFaces, validBox, votesNeeded, frameInCrop, clearFace, MIN_FACE_SCORE } from "@/lib/faces";
+import { AUTO_AFTER, distance, faceCrop, FACES_TO_LEARN, GROUP_FACE, groupFaces, nearestFaces, portraitQuality, portraitSquare, PATTERN_LENGTH, recognise, SAME_FACE, stillSure, SURE_FACE, SURE_VOTES, sureFaces, validBox, votesNeeded, frameInCrop, clearFace, MIN_FACE_SCORE, strayFaces } from "@/lib/faces";
 
 /**
  * A pattern of length 1 at distance `d` (one minus the cosine) from the direction `base`, turned
@@ -268,5 +268,20 @@ describe("the best face for someone's picture", () => {
     expect(portraitSquare(null, 1000, 800)).toEqual({ left: 100, top: 0, side: 800 });
     const corner = portraitSquare({ x: 0, y: 0, w: 0.3, h: 0.3 }, 1000, 1000);
     expect(corner).toMatchObject({ left: 0, top: 0 });
+  });
+});
+
+describe("the bits of a face taken for faces of their own", () => {
+  const big = { id: "big", box: { x: 0.3, y: 0.2, w: 0.3, h: 0.4 }, personId: "anna", score: 0.95 };
+  it("leaves out an unclear small box touching a face (an ear), and a small box inside one (a chin)", () => {
+    const ear = { id: "ear", box: { x: 0.26, y: 0.45, w: 0.05, h: 0.06 }, personId: null, score: 0.7 };
+    const chin = { id: "chin", box: { x: 0.4, y: 0.5, w: 0.06, h: 0.06 }, personId: null, score: 0.9 };
+    expect([...strayFaces([big, ear, chin])].sort()).toEqual(["chin", "ear"]);
+  });
+  it("keeps a real small face beside someone (a child), a box far away, and anything named", () => {
+    const child = { id: "child", box: { x: 0.6, y: 0.5, w: 0.1, h: 0.12 }, personId: null, score: 0.92 };
+    const far = { id: "far", box: { x: 0.85, y: 0.85, w: 0.04, h: 0.04 }, personId: null, score: 0.65 };
+    const named = { id: "named", box: { x: 0.4, y: 0.5, w: 0.06, h: 0.06 }, personId: "paul", score: 0.9 };
+    expect(strayFaces([big, child, far, named]).size).toBe(0);
   });
 });

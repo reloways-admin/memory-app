@@ -1,9 +1,9 @@
 import "server-only";
-import { and, asc, eq, gt, inArray, isNotNull, notExists, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, notExists, sql } from "drizzle-orm";
 import type { Db } from "./db/client";
 import { faceScans, faces, facesNot, memories, memoryPeople, people, peopleKeptIn, peopleNotIn } from "./db/schema";
 import { decodePattern } from "./face-model";
-import { clearFace, nearestFaces, type FaceBox, type Pattern } from "./faces";
+import { clearFace, nearestFaces, strayFaces, type FaceBox, type Pattern } from "./faces";
 import { animalOf } from "./find-words";
 import { SHOWN } from "./memories";
 
@@ -146,6 +146,31 @@ export async function siteBack(db: Db, memoryId: string): Promise<string[]> {
   return rows.map((row) => row.id);
 }
 
+/**
+ * Animals the site took off photos by itself, before their card said they are one (lib/find-words.ts:
+ * animalOf; the faces can't show them, so they are never taken off for want of a face), come back to
+ * those photos: only what the site took off, never what a member did. Everyone's, or one card's.
+ * Returns how many came back.
+ */
+export async function animalsBack(db: Db, personId?: string): Promise<number> {
+  const rows = await db
+    .select({ memoryId: peopleNotIn.memoryId, personId: peopleNotIn.personId, relation: people.relation })
+    .from(peopleNotIn)
+    .innerJoin(people, eq(people.id, peopleNotIn.personId))
+    .where(and(eq(peopleNotIn.bySite, true), personId ? eq(peopleNotIn.personId, personId) : undefined));
+  const back = rows.filter((row) => animalOf(row.relation));
+  const byAnimal = new Map<string, string[]>();
+  for (const row of back) byAnimal.set(row.personId, [...(byAnimal.get(row.personId) ?? []), row.memoryId]);
+  for (const [animal, photoIds] of byAnimal) {
+    for (let at = 0; at < photoIds.length; at += 500) {
+      const part = photoIds.slice(at, at + 500);
+      await db.insert(memoryPeople).values(part.map((memoryId) => ({ memoryId, personId: animal }))).onConflictDoNothing();
+      await db.delete(peopleNotIn).where(and(eq(peopleNotIn.personId, animal), eq(peopleNotIn.bySite, true), inArray(peopleNotIn.memoryId, part)));
+    }
+  }
+  return back.length;
+}
+
 /** Who the site took off a photo by itself (shown there, to be put back: app/face-actions.ts: putBackOnPhoto). */
 export async function takenOffBySite(db: Db, memoryId: string): Promise<string[]> {
   const onIt = db.select({ one: sql`1` }).from(memoryPeople).where(and(eq(memoryPeople.memoryId, peopleNotIn.memoryId), eq(memoryPeople.personId, peopleNotIn.personId)));
@@ -254,13 +279,13 @@ function matchOf(list: FaceRow[], who: string[], kept: (personId: string) => boo
 
 /** The faces, names (of people who may be found) and kept names of some photos, by photo. */
 async function matchData(db: Db, photoIds: string[]) {
-  const facesOn = new Map<string, FaceRow[]>();
+  const facesOn = new Map<string, (FaceRow & { id: string; box: FaceBox })[]>();
   const whoOn = new Map<string, string[]>();
   const keptOn = new Set<string>();
   for (let at = 0; at < photoIds.length; at += 500) {
     const part = photoIds.slice(at, at + 500);
     const [found, who, kept] = await Promise.all([
-      db.select({ memoryId: faces.memoryId, personId: faces.personId, score: faces.score, auto: faces.auto }).from(faces).where(and(inArray(faces.memoryId, part), eq(faces.ignored, false))),
+      db.select({ id: faces.id, memoryId: faces.memoryId, box: faces.box, personId: faces.personId, score: faces.score, auto: faces.auto }).from(faces).where(and(inArray(faces.memoryId, part), eq(faces.ignored, false))),
       db
         .select({ memoryId: memoryPeople.memoryId, personId: memoryPeople.personId, faceOptOut: people.faceOptOut, relation: people.relation })
         .from(memoryPeople)
@@ -271,6 +296,11 @@ async function matchData(db: Db, photoIds: string[]) {
     for (const row of found) facesOn.set(row.memoryId, [...(facesOn.get(row.memoryId) ?? []), row]);
     for (const row of who) if (findable(row)) whoOn.set(row.memoryId, [...(whoOn.get(row.memoryId) ?? []), row.personId]);
     for (const row of kept) keptOn.add(`${row.memoryId} ${row.personId}`);
+  }
+  // The bits of a face the finder took for faces of their own (an ear, a chin) don't count (lib/faces.ts: strayFaces).
+  for (const [memoryId, list] of facesOn) {
+    const stray = strayFaces(list);
+    if (stray.size) facesOn.set(memoryId, list.filter((face) => !stray.has(face.id)));
   }
   return { facesOn, whoOn, keptOn };
 }
@@ -341,6 +371,11 @@ export async function photosToAsk(db: Db, authorId: string | null, limit = 400, 
   ]);
   const byPhoto = new Map<string, typeof rows>();
   for (const row of rows) byPhoto.set(row.memoryId, [...(byPhoto.get(row.memoryId) ?? []), row]);
+  // Not asked about: the bits of a face the finder took for faces of their own (lib/faces.ts: strayFaces).
+  for (const [memoryId, list] of byPhoto) {
+    const stray = strayFaces(list);
+    if (stray.size) byPhoto.set(memoryId, list.filter((face) => !stray.has(face.id)));
+  }
   const whoOn = new Map<string, string[]>();
   for (const row of who) if (findable(row)) whoOn.set(row.memoryId, [...(whoOn.get(row.memoryId) ?? []), row.personId]);
   const keptOn = new Set(kept.map((row) => `${row.memoryId} ${row.personId}`));
@@ -369,4 +404,57 @@ export async function photosToAsk(db: Db, authorId: string | null, limit = 400, 
     .sort((a, b) => b.created - a.created)
     .slice(0, limit)
     .map((photo) => ({ memoryId: photo.memoryId, full: photo.full, width: photo.width, height: photo.height, faces: photo.faces, options: photo.options, extras: photo.extras }));
+}
+
+/** A photo the site named someone on by itself, to be confirmed (app/faces, "Marked by the site"). */
+export type SitePhoto = { memoryId: string; thumb: string; title: string; text: string; autoIds: string[] };
+
+/**
+ * The photos whose names are all matched and at least one was named by the site by itself, nobody
+ * having checked it yet (the "site" stamp), the newest first; only those with someone on them when
+ * `personId` is given (named on a face there, or in "Who's in it"). `total` counts them all, `photos`
+ * holds the first `limit`.
+ */
+export async function photosToConfirm(db: Db, personId?: string, limit = 300): Promise<{ total: number; photos: SitePhoto[] }> {
+  const onPhoto = and(eq(memories.kind, "photo"), SHOWN, isNotNull(memories.thumbPath));
+  const marked = await db
+    .selectDistinct({ id: faces.memoryId })
+    .from(faces)
+    .innerJoin(memories, eq(memories.id, faces.memoryId))
+    .where(and(onPhoto, eq(faces.auto, true), isNotNull(faces.personId), eq(faces.ignored, false)));
+  let ids = marked.map((row) => row.id);
+  if (personId && ids.length) {
+    const theirs = new Set<string>();
+    for (let at = 0; at < ids.length; at += 500) {
+      const part = ids.slice(at, at + 500);
+      const [onFace, inIt] = await Promise.all([
+        db.selectDistinct({ id: faces.memoryId }).from(faces).where(and(inArray(faces.memoryId, part), eq(faces.personId, personId))),
+        db.selectDistinct({ id: memoryPeople.memoryId }).from(memoryPeople).where(and(inArray(memoryPeople.memoryId, part), eq(memoryPeople.personId, personId))),
+      ]);
+      for (const row of [...onFace, ...inIt]) theirs.add(row.id);
+    }
+    ids = ids.filter((id) => theirs.has(id));
+  }
+  const stamps = await photoStamps(db, ids);
+  const site = ids.filter((id) => stamps.get(id) === "site");
+  if (!site.length) return { total: 0, photos: [] };
+  const rows = await db
+    .select({ id: memories.id, thumb: memories.thumbPath, title: memories.title, text: memories.text })
+    .from(memories)
+    .where(inArray(memories.id, site))
+    .orderBy(desc(memories.createdAt), asc(memories.id))
+    .limit(limit);
+  const shownIds = rows.map((row) => row.id);
+  const auto = shownIds.length
+    ? await db
+        .select({ memoryId: faces.memoryId, personId: faces.personId })
+        .from(faces)
+        .where(and(inArray(faces.memoryId, shownIds), eq(faces.auto, true), eq(faces.ignored, false), isNotNull(faces.personId)))
+    : [];
+  const autoOn = new Map<string, string[]>();
+  for (const row of auto) if (row.personId && !autoOn.get(row.memoryId)?.includes(row.personId)) autoOn.set(row.memoryId, [...(autoOn.get(row.memoryId) ?? []), row.personId]);
+  return {
+    total: site.length,
+    photos: rows.map((row) => ({ memoryId: row.id, thumb: row.thumb!, title: row.title ?? "", text: row.text ?? "", autoIds: autoOn.get(row.id) ?? [] })),
+  };
 }

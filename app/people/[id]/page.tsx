@@ -19,7 +19,6 @@ import { EntityEditor } from "@/components/EntityEditor";
 import { MergePerson } from "@/components/MergePerson";
 import { PortraitPicker } from "@/components/PortraitPicker";
 import { SiteFound } from "@/components/faces/SiteFound";
-import { PersonScan } from "@/components/faces/PersonScan";
 import { MoreMenu } from "@/components/MoreMenu";
 import { TitleRow } from "@/components/BackButton";
 import { Avatar } from "@/components/Avatar";
@@ -29,8 +28,8 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
   const { id } = await params;
   const asked = await searchParams;
   const translated = asked.tr !== "0";
-  // Going through their photos (admins): a process of its own, apart from browsing (components/faces/PersonScan.tsx).
-  const scanning = asked.scan === "1";
+  // Going through their photos (admins) is now on Faces to confirm (app/faces), only theirs: old links lead there.
+  if (asked.scan === "1") redirect(`/faces?step=site&person=${id}`);
   const { db, viewer, settings, lang, t } = await pageContext();
   const person = await getPerson(db, id);
   // Their own card: they may say who they are (lib: updatePerson allows only them or an admin).
@@ -53,16 +52,13 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
   const stamps = settings.facesOn && isAdmin(viewer) ? await photoStamps(db, original.filter((card) => card.kind === "photo").map((card) => card.id)) : null;
   const counted = { confirmed: 0, site: 0, look: 0 };
   for (const stamp of stamps?.values() ?? []) counted[stamp] += 1;
-  // The faces the site named for them by itself that nobody checked yet: gone through right here (SiteFound).
+  // The faces the site named for them by itself that nobody checked yet (SiteFound shows the card while there are any).
   const unchecked =
     settings.facesOn && isAdmin(viewer)
       ? Number(
           (await db.select({ n: count() }).from(faces).innerJoin(memories, eq(memories.id, faces.memoryId)).where(and(eq(faces.personId, person.id), eq(faces.auto, true), SHOWN)))[0]?.n ?? 0,
         )
       : 0;
-  const scan = scanning && stamps;
-  const scanItems = (kind: "look" | "site") =>
-    original.flatMap((card) => (stamps?.get(card.id) === kind && card.thumbPath && mediaUrl(card.thumbPath) ? [{ id: card.id, thumb: mediaUrl(card.thumbPath)!, label: card.title || card.text.slice(0, 80) || name }] : []));
   const markOf = (id: string) => {
     const stamp = stamps?.get(id);
     return stamp ? { kind: stamp, meaning: `${t.faces.stamp[stamp]}: ${t.faces.stampHelp[stamp]}` } : undefined;
@@ -154,7 +150,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
           </MoreMenu>
         </div>
         {/* For admins, one card for their photos and faces: where they stand, and what to do next. */}
-        {stamps && (stamps.size > 0 || unchecked > 0) && <SiteFound lang={lang} personId={person.id} name={name} count={unchecked} counts={counted} scanning={!!scan} />}
+        {stamps && (stamps.size > 0 || unchecked > 0) && <SiteFound lang={lang} personId={person.id} name={name} counts={counted} />}
       </header>
 
       {together.length > 0 && (
@@ -170,9 +166,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<"/p
         </section>
       )}
 
-      {scan ? (
-        <PersonScan lang={lang} look={scanItems("look")} site={scanItems("site")} />
-      ) : cards.length === 0 ? (
+      {cards.length === 0 ? (
         <p className="text-soft">{t.people.noMemories}</p>
       ) : (
         <div className="masonry">

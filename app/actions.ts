@@ -3,7 +3,8 @@ import { isSubjectCard, nameFromSubjectCard, nameSubjectCard } from "@/lib/subje
 import { mayTouch, reachOf, requireArchive } from "@/lib/calm-access";
 import { freshIds } from "@/lib/media-access";
 import { dropWaiting, findableOf, keepWaiting } from "@/lib/face-look";
-import { keptOnPhoto, leftPhoto, notInByHand } from "@/lib/face-fix";
+import { animalsBack, keptOnPhoto, leftPhoto, notInByHand } from "@/lib/face-fix";
+import { animalOf } from "@/lib/find-words";
 import { mergePeople } from "@/lib/people-merge";
 import { choosePortraitPhoto, portraitBackToSite } from "@/lib/portrait";
 import { isDoorMember, isPublicDemo } from "@/lib/demo";
@@ -947,6 +948,8 @@ export async function updatePerson(input: unknown): Promise<{ ok: boolean }> {
     const card = (await db.select({ name: people.name, names: people.names }).from(people).where(eq(people.id, parsed.data.id)).limit(1))[0];
     if (card) await nameFromSubjectCard(db, card.name, card.names);
   }
+  // Now said to be an animal: back on the photos the site took it off by itself (lib/face-fix.ts: animalsBack).
+  if (animalOf(relation) && !animalOf(before[0].relation)) await animalsBack(db, parsed.data.id);
   namesLater(viewer.id);
   translateLater(personRefs(parsed.data.id), viewer.id);
   refresh();

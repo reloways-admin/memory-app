@@ -6,7 +6,7 @@ import { knownFaces } from "./face-job";
 import { decodePattern } from "./face-model";
 import { AUTO_AFTER, distance, GROUP_FACE, GROUP_PHOTOS, groupFaces, MIN_FACE_SCORE, SAME_FACE, stillSure, SURE_FACE, sureFaces, type FaceBox, type Pattern } from "./faces";
 import { getSettings, SHOWN } from "./memories";
-import { followAllFaces, followFaces, siteBack } from "./face-fix";
+import { animalsBack, followAllFaces, followFaces, siteBack } from "./face-fix";
 import { refreshPortraits } from "./portrait";
 
 /**
@@ -107,6 +107,8 @@ async function recheckOwn(db: Db, known: Map<string, Pattern[]>): Promise<number
 export async function sweepFaces(db: Db, force = false): Promise<{ swept: boolean; named: number; freed: number; groups: number }> {
   const place = await getSettings(db);
   if (!place?.facesOn) return { swept: false, named: 0, freed: 0, groups: 0 };
+  // Animals the site took off photos before their card said what they are come back (lib/face-fix.ts: animalsBack).
+  await animalsBack(db);
   const before = await signatureOf(db, place.facesAuto);
   const [last] = await db.select({ signature: faceSweeps.signature }).from(faceSweeps).where(eq(faceSweeps.id, 1));
   if (!force && last?.signature === before) return { swept: false, named: 0, freed: 0, groups: 0 };

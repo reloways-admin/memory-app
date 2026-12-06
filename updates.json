@@ -2,6 +2,27 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.37",
+      "date": "2026-12-06",
+      "notes": {
+        "he": [
+          "„פנים לאישור”: מקום אחד לכל מה שמחכה לאישור בפנים, בשלושה שלבים: מי זה?, לא מתאים, האתר סימן. בעמוד של אדם יש כפתור אחד שפותח אותו רק עם התמונות שלו.",
+          "מי זה: תפריט נפתח אחד במקום הרבה כפתורים, השמות שבתמונה ראשונים. „לדלג על התמונה” שקט יותר, ויש קישור לכל הריבועים בתמונה. ריבוע קטן על אוזן או סנטר כבר לא מוצג.",
+          "כשכותבים בכרטיס שמישהו הוא כלב או חתול, הוא חוזר לבד לכל התמונות שהאתר הוריד אותו מהן. רק מה שהאתר הוריד, לא מה שמישהו הוריד ביד."
+        ],
+        "de": [
+          "„Gesichter bestätigen“: ein Ort für alles, was bei Gesichtern auf ein Ja wartet, in drei Schritten: Wer ist das?, Passt nicht, Von der Seite. Auf der Seite einer Person führt ein Knopf dorthin, nur mit ihren Fotos.",
+          "Wer ist das: ein Menü statt vieler Knöpfe, die Namen auf dem Foto zuerst. „Foto überspringen“ ist ruhiger, mit Link zu allen Rahmen. Kleine Rahmen auf Ohr oder Kinn werden nicht mehr gezeigt.",
+          "Steht auf einer Karte, dass jemand ein Hund oder eine Katze ist, kommt das Tier von selbst auf alle Fotos zurück, von denen die Seite es genommen hat. Nur was die Seite genommen hat, nicht was jemand von Hand genommen hat."
+        ],
+        "en": [
+          "“Faces to confirm”: one place for everything about faces that waits for a yes, in three steps: Who is this?, Don't match, Marked by the site. A person's page has one button that opens it with only their photos.",
+          "Who it is: one menu instead of many buttons, the photo's names first. “Skip this photo” is quieter, with a link to every box on the photo. A small box on an ear or a chin is no longer shown.",
+          "When a card says someone is a dog or a cat, they come back by themselves to every photo the site took them off. Only what the site took off, never what someone took off by hand."
+        ]
+      }
+    },
+    {
       "version": "0.6.36",
       "date": "2026-12-06",
       "notes": {

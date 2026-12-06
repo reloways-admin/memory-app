@@ -60,6 +60,34 @@ export function votesNeeded(own: number): number {
 /** Where a face is on a photo, as parts of its width and height (0 to 1). */
 export type FaceBox = { x: number; y: number; w: number; h: number };
 
+/**
+ * The unnamed faces that are only a part of a bigger face beside them, such as an ear, a cheek or a
+ * chin (the finder's own mistakes), next to a face at least four times their size that is clear or
+ * named: mostly inside it, or, when not clear themselves (below MIN_FACE_SCORE), just touching it.
+ * They are left off the photo's faces page and out of the questions; nothing is deleted.
+ */
+export function strayFaces(list: { id: string; box: FaceBox; personId: string | null; score: number | null }[]): Set<string> {
+  const out = new Set<string>();
+  for (const face of list) {
+    if (face.personId) continue;
+    const { x, y, w, h } = face.box;
+    const area = w * h;
+    if (!(area > 0)) continue;
+    const beside = list.some((other) => {
+      if (other.id === face.id || !(other.personId || clearFace(other.score)) || other.box.w * other.box.h < area * 4) return false;
+      const inside = Math.max(0, Math.min(x + w, other.box.x + other.box.w) - Math.max(x, other.box.x)) * Math.max(0, Math.min(y + h, other.box.y + other.box.h) - Math.max(y, other.box.y));
+      if (inside >= area * 0.6) return true;
+      if (clearFace(face.score)) return false;
+      // A little room around the small box, so one that just touches the bigger face counts too.
+      const padX = w * 0.15;
+      const padY = h * 0.15;
+      return x - padX < other.box.x + other.box.w && other.box.x < x + w + padX && y - padY < other.box.y + other.box.h && other.box.y < y + h + padY;
+    });
+    if (beside) out.add(face.id);
+  }
+  return out;
+}
+
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
 /** A box that lies on the photo and has a size. */

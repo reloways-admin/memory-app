@@ -23,8 +23,10 @@ export default async function PeoplePage({ searchParams }: PageProps<"/people">)
   const view = (await searchParams).view === "tree" ? "tree" : "list";
   const { db, viewer, settings, lang, t, calm } = await pageContext();
   const everyone = await listPeople(db);
-  // Photos whose names and faces don't match yet, to be asked about (app/who): every photo for an admin, else their own.
-  const toAsk = settings.facesOn && !onlyCalm(calm.ready, calm.access) ? (await photosToAsk(db, isAdmin(viewer) ? null : viewer.id)).length : 0;
+  // Faces to confirm (app/faces), the one place for them: for an admin always while faces are on; anyone else
+  // only while photos they added have names and faces that don't match. The count is those photos.
+  const facesHere = settings.facesOn && !onlyCalm(calm.ready, calm.access);
+  const toAsk = facesHere ? (await photosToAsk(db, isAdmin(viewer) ? null : viewer.id)).length : 0;
   const subject = settings.subjectPersonId ? (everyone.find((person) => person.id === settings.subjectPersonId) ?? null) : null;
   const people = everyone.filter((person) => person.id !== settings.subjectPersonId);
   const who = nameFor(settings, lang);
@@ -43,9 +45,9 @@ export default async function PeoplePage({ searchParams }: PageProps<"/people">)
       <header className="mb-8">
         <TitleRow title={t.people.title} back={{ href: "/", label: t.common.back }} />
         <p className="mt-2 text-soft">{t.people.intro}</p>
-        {toAsk > 0 && (
-          <Link href="/who" className="btn-primary mt-4 inline-block rounded-full px-5 py-2.5 text-sm font-medium">
-            {t.faces.whoLink(toAsk)}
+        {facesHere && (toAsk > 0 || isAdmin(viewer)) && (
+          <Link href="/faces" className="btn-primary mt-4 inline-block rounded-full px-5 py-2.5 text-sm font-medium">
+            {toAsk > 0 ? t.faces.hubLinkN(toAsk) : t.faces.hubLink}
           </Link>
         )}
         {/* The person remembered: their own card, first and apart, or for an admin the way to make it. */}
@@ -71,11 +73,6 @@ export default async function PeoplePage({ searchParams }: PageProps<"/people">)
               {settings.facesOn && (
                 <Link href={`/people/${subject.id}/faces`} className="rounded-full px-5 py-2.5 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
                   {t.faces.button(who)}
-                </Link>
-              )}
-              {settings.facesOn && isAdmin(viewer) && (
-                <Link href="/faces" className="rounded-full px-5 py-2.5 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
-                  {t.faces.hubLink}
                 </Link>
               )}
             </div>
