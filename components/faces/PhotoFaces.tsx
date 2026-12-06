@@ -3,24 +3,27 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { removeFromPhoto } from "@/app/actions";
-import { confirmFaces, fixFace, keepOnPhoto, putBackOnPhoto } from "@/app/face-actions";
+import { confirmFaces, fixFace, ignoreFace, keepOnPhoto, putBackOnPhoto } from "@/app/face-actions";
 import type { Lang } from "@/lib/dates";
 import type { FaceBox } from "@/lib/faces";
 import { MESSAGES } from "@/lib/i18n/messages";
+import { PeoplePicker } from "../PeoplePicker";
 
-type PhotoFace = { id: string; box: FaceBox; personId: string | null; name: string | null; auto?: boolean };
+type PhotoFace = { id: string; box: FaceBox; personId: string | null; name: string | null; auto?: boolean; ignored?: boolean };
 
 /**
  * One photo with a frame on every face found and the name of whoever it was named for
  * (app/m/[id]/faces). A tap on a face: "not them" takes the name back, or someone else is chosen
- * for it (app/face-actions.ts: fixFace). The photo's "Who's in it" follows. For an admin, a name the
- * site gave by itself can be confirmed right here, one face or the whole photo (confirmFaces).
+ * for it (app/face-actions.ts: fixFace), saved as it is chosen; a new name makes a new card, so the
+ * person is everywhere on the site at once. A face of someone not known can be left (ignoreFace). The
+ * photo's "Who's in it" follows. For an admin, a name the site gave by itself can be confirmed right
+ * here, one face or the whole photo (confirmFaces).
  */
 export function PhotoFaces({
   lang,
   src,
   faces,
-  people,
+  people: first,
   memoryId,
   extras = [],
   canConfirm = false,
@@ -38,7 +41,7 @@ export function PhotoFaces({
   const f = MESSAGES[lang].faces;
   const router = useRouter();
   const [at, setAt] = useState<string | null>(faces.length === 1 ? faces[0].id : null);
-  const [pick, setPick] = useState("");
+  const [people, setPeople] = useState(first);
   const [pending, start] = useTransition();
   const face = faces.find((one) => one.id === at) ?? null;
   const panel = useRef<HTMLDivElement>(null);
@@ -59,7 +62,16 @@ export function PhotoFaces({
     start(async () => {
       const result = face ? await fixFace(face.id, to) : null;
       if (result?.ok) {
-        setPick("");
+        if (result.gone?.length) setGone(result.gone);
+        router.refresh();
+      }
+    });
+
+  // "Don't know them, leave it" (or undo): the site stops asking about this face.
+  const leave = (ignore: boolean) =>
+    start(async () => {
+      const result = face ? await ignoreFace(face.id, ignore) : null;
+      if (result?.ok) {
         if (result.gone?.length) setGone(result.gone);
         router.refresh();
       }
@@ -142,18 +154,18 @@ export function PhotoFaces({
             <button
               key={one.id}
               type="button"
-              aria-label={one.name ?? f.fixUnknown}
+              aria-label={one.name ?? (one.ignored ? f.ignoredLabel : f.fixUnknown)}
               aria-pressed={one.id === at}
               onClick={() => {
                 setAt(one.id);
-                setPick("");
                 // On a phone the choices are under the photo: a tap brings them into view.
                 window.setTimeout(() => panel.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 60);
               }}
-              className={`absolute rounded-[10px] outline outline-1 outline-black/30 transition ${one.id === at ? "border-[3px] border-glow" : one.personId ? "border-2 border-white" : "border-2 border-dashed border-white/80"} hover:border-[3px] hover:border-glow focus-visible:border-[3px] focus-visible:border-glow`}
+              className={`absolute rounded-[10px] outline outline-1 outline-black/30 transition ${one.id === at ? "border-[3px] border-glow" : one.personId ? "border-2 border-white" : one.ignored ? "border border-dotted border-white/50" : "border-2 border-dashed border-white/80"} hover:border-[3px] hover:border-glow focus-visible:border-[3px] focus-visible:border-glow`}
               style={{ left: `${one.box.x * 100}%`, top: `${one.box.y * 100}%`, width: `${one.box.w * 100}%`, height: `${one.box.h * 100}%` }}
             >
               {one.name && <span className="absolute -top-6 start-0 whitespace-nowrap rounded-full bg-black/60 px-2 py-0.5 text-xs text-white">{one.name}</span>}
+              {!one.name && one.ignored && <span className="absolute -top-6 start-0 whitespace-nowrap rounded-full bg-black/40 px-2 py-0.5 text-xs text-white/80">{f.ignoredLabel}</span>}
             </button>
           ))}
         </div>
@@ -184,23 +196,30 @@ export function PhotoFaces({
               <span aria-hidden="true" className="text-base leading-none">×</span> {f.fixNot(face.name)}
             </button>
           )}
-          <label className="mt-4 block text-sm text-soft" htmlFor="face-who">
-            {f.fixWho}
-          </label>
-          <div className="mt-1.5 flex flex-wrap gap-2">
-            <select id="face-who" value={pick} onChange={(event) => setPick(event.target.value)} className="min-w-0 flex-1 rounded-full bg-card px-4 py-2 text-sm ring-1 ring-line">
-              <option value="">{f.fixPick}</option>
-              {people
-                .filter((person) => person.id !== face.personId)
-                .map((person) => (
-                  <option key={person.id} value={person.id}>
-                    {person.name}
-                  </option>
-                ))}
-            </select>
-            <button type="button" disabled={pending || !pick} onClick={() => save(pick)} className="btn-primary rounded-full px-5 py-2 text-sm font-medium disabled:opacity-50">
-              {f.fixSave}
+          {!face.personId && !face.ignored && (
+            <button type="button" disabled={pending} onClick={() => leave(true)} className="mt-3 rounded-full px-4 py-2 text-sm text-soft ring-1 ring-line hover:text-ink hover:ring-ink/30 disabled:opacity-50">
+              {f.ignoreFace}
             </button>
+          )}
+          {face.ignored && !face.personId && (
+            <p className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-soft">
+              {f.ignoredNote}
+              <button type="button" disabled={pending} onClick={() => leave(false)} className="underline underline-offset-2 hover:text-ink disabled:opacity-50">
+                {f.undo}
+              </button>
+            </p>
+          )}
+          <p className="mt-4 text-sm text-soft">{f.fixWho}</p>
+          <p className="text-xs text-faint">{f.fixWhoHelp}</p>
+          {/* Chosen is saved at once; a new name makes a new card (components/PeoplePicker.tsx). */}
+          <div className={`mt-2 ${pending ? "pointer-events-none opacity-60" : ""}`}>
+            <PeoplePicker
+              all={people.filter((person) => person.id !== face.personId)}
+              selected={[]}
+              onChange={(ids) => ids[0] && save(ids[0])}
+              onCreated={(created) => setPeople((all) => [...all, created])}
+              labels={{ newPerson: MESSAGES[lang].edit.newPerson, add: MESSAGES[lang].edit.addPerson }}
+            />
           </div>
         </div>
       )}

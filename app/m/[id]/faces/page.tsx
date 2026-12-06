@@ -26,7 +26,7 @@ export default async function PhotoFacesPage({ params }: { params: Promise<{ id:
   const src = mediaUrl(card.fullPath);
   if (!src) notFound();
   const [found, everyone, who] = await Promise.all([
-    db.select({ id: faces.id, box: faces.box, personId: faces.personId, score: faces.score, auto: faces.auto }).from(faces).where(eq(faces.memoryId, card.id)).orderBy(asc(faces.id)),
+    db.select({ id: faces.id, box: faces.box, personId: faces.personId, score: faces.score, auto: faces.auto, ignored: faces.ignored }).from(faces).where(eq(faces.memoryId, card.id)).orderBy(asc(faces.id)),
     db.select({ id: people.id, name: people.name, names: people.names, out: people.faceOptOut }).from(people).orderBy(asc(people.name)),
     db.select({ id: memoryPeople.personId }).from(memoryPeople).where(eq(memoryPeople.memoryId, card.id)),
   ]);
@@ -38,7 +38,7 @@ export default async function PhotoFacesPage({ params }: { params: Promise<{ id:
   // Once every clear face here is named: the people in "Who's in it" whose face isn't on it, to be
   // taken off by whoever may edit the photo (app/actions.ts: removeFromPhoto).
   const named = new Set(found.flatMap((face) => (face.personId ? [face.personId] : [])));
-  const allNamed = named.size > 0 && !found.some((face) => !face.personId && clearFace(face.score));
+  const allNamed = named.size > 0 && !found.some((face) => !face.personId && !face.ignored && clearFace(face.score));
   const extras = allNamed ? who.filter((row) => !named.has(row.id)).map((row) => ({ id: row.id, name: names.get(row.id) ?? "" })) : [];
   const canEdit = isAdmin(viewer) || card.authorId === viewer.id;
   return (
@@ -47,7 +47,7 @@ export default async function PhotoFacesPage({ params }: { params: Promise<{ id:
       <PhotoFaces
         lang={lang}
         src={src}
-        faces={found.map((face) => ({ id: face.id, box: face.box, personId: face.personId, name: face.personId ? (names.get(face.personId) ?? null) : null, auto: face.auto }))}
+        faces={found.map((face) => ({ id: face.id, box: face.box, personId: face.personId, name: face.personId ? (names.get(face.personId) ?? null) : null, auto: face.auto, ignored: face.ignored }))}
         people={choices}
         memoryId={card.id}
         extras={canEdit ? extras : []}

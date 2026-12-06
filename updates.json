@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.36",
+      "date": "2026-12-06",
+      "notes": {
+        "he": [
+          "„לא מכיר – להתעלם” על פרצוף בלי שם: האתר לא ישאל עליו שוב, לא יקבץ אותו ולא ייתן לו שם, והוא לא מעכב את אישור התמונה. אפשר לבטל.",
+          "ב„פנים בתמונה” מה שבוחרים נשמר מיד, בלי „לשמור”, ואפשר לכתוב שם חדש: נוצר כרטיס חדש, והאדם מופיע בכל האתר."
+        ],
+        "de": [
+          "„Kenne ich nicht – ignorieren“ bei einem Gesicht ohne Namen: Die Seite fragt nicht mehr danach, gruppiert und benennt es nicht, und es hält das Foto nicht auf. Rückgängig möglich.",
+          "Unter „Gesichter auf dem Foto“ wird die Wahl sofort gespeichert, ohne „Speichern“, und ein neuer Name lässt sich eintippen: Er bekommt eine eigene Karte."
+        ],
+        "en": [
+          "“Don't know them – leave it” on a face with no name: the site won't ask about it again, group it or name it, and it doesn't hold the photo back. It can be undone.",
+          "On a photo's faces, what you choose is saved at once, with no “Save”, and you can type a new name: it gets its own card and shows across the site."
+        ]
+      }
+    },
+    {
       "version": "0.6.35",
       "date": "2026-12-06",
       "notes": {

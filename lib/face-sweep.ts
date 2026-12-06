@@ -27,7 +27,7 @@ async function signatureOf(db: Db, auto: boolean): Promise<string> {
   const [row] = await db
     .select({
       all: count(),
-      named: sql<string>`coalesce(sum(hashtext(coalesce(${faces.personId}, '') || ${faces.auto}::text)), 0)::text`,
+      named: sql<string>`coalesce(sum(hashtext(coalesce(${faces.personId}, '') || ${faces.auto}::text || ${faces.ignored}::text)), 0)::text`,
       last: sql<string>`coalesce(max(${faces.createdAt})::text, '')`,
     })
     .from(faces);
@@ -50,7 +50,7 @@ function decoded<T extends { pattern: string | null }>(rows: T[]): (Omit<T, "pat
 async function nameOne(db: Db, face: { id: string; memoryId: string }, personId: string, by: string | null, auto: boolean): Promise<boolean> {
   const named = await db
     .update(faces)
-    .set({ personId, namedBy: by, auto, addedWho: false, groupId: null })
+    .set({ personId, namedBy: by, auto, addedWho: false, groupId: null, ignored: false })
     .where(and(eq(faces.id, face.id), isNull(faces.personId)))
     .returning({ id: faces.id });
   if (!named.length) return false;
@@ -120,7 +120,7 @@ export async function sweepFaces(db: Db, force = false): Promise<{ swept: boolea
       .select({ id: faces.id, memoryId: faces.memoryId, pattern: faces.pattern })
       .from(faces)
       .innerJoin(memories, eq(memories.id, faces.memoryId))
-      .where(and(isNull(faces.personId), isNotNull(faces.pattern), SHOWN, or(isNull(faces.score), gte(faces.score, MIN_FACE_SCORE))))
+      .where(and(isNull(faces.personId), eq(faces.ignored, false), isNotNull(faces.pattern), SHOWN, or(isNull(faces.score), gte(faces.score, MIN_FACE_SCORE))))
       .orderBy(asc(faces.id)),
   );
 

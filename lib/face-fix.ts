@@ -85,7 +85,8 @@ export async function putBack(db: Db, personId: string, memoryIds: string[]): Pr
  * still be in it). Never someone a member kept. Returns who went.
  */
 export async function followFaces(db: Db, memoryId: string, bySite = false): Promise<string[]> {
-  const found = await db.select({ personId: faces.personId, score: faces.score, auto: faces.auto }).from(faces).where(eq(faces.memoryId, memoryId));
+  // A face a member said they don't know counts for nothing here (ignored).
+  const found = await db.select({ personId: faces.personId, score: faces.score, auto: faces.auto }).from(faces).where(and(eq(faces.memoryId, memoryId), eq(faces.ignored, false)));
   if (!followsNow(found)) return [];
   const named = new Set(found.flatMap((face) => (face.personId ? [face.personId] : [])));
   const [who, kept] = await Promise.all([
@@ -194,7 +195,7 @@ export async function keptOnPhoto(db: Db, memoryId: string, personIds: string[])
  * surely by the site, follows them (followFaces, by the site). Returns how many people left photos.
  */
 export async function followAllFaces(db: Db): Promise<number> {
-  const rows = await db.select({ memoryId: faces.memoryId, personId: faces.personId, score: faces.score, auto: faces.auto }).from(faces);
+  const rows = await db.select({ memoryId: faces.memoryId, personId: faces.personId, score: faces.score, auto: faces.auto }).from(faces).where(eq(faces.ignored, false));
   const byPhoto = new Map<string, typeof rows>();
   for (const row of rows) byPhoto.set(row.memoryId, [...(byPhoto.get(row.memoryId) ?? []), row]);
   const ready = [...byPhoto.entries()].filter(([, list]) => followsNow(list)).map(([memoryId]) => memoryId);
@@ -259,7 +260,7 @@ async function matchData(db: Db, photoIds: string[]) {
   for (let at = 0; at < photoIds.length; at += 500) {
     const part = photoIds.slice(at, at + 500);
     const [found, who, kept] = await Promise.all([
-      db.select({ memoryId: faces.memoryId, personId: faces.personId, score: faces.score, auto: faces.auto }).from(faces).where(inArray(faces.memoryId, part)),
+      db.select({ memoryId: faces.memoryId, personId: faces.personId, score: faces.score, auto: faces.auto }).from(faces).where(and(inArray(faces.memoryId, part), eq(faces.ignored, false))),
       db
         .select({ memoryId: memoryPeople.memoryId, personId: memoryPeople.personId, faceOptOut: people.faceOptOut, relation: people.relation })
         .from(memoryPeople)
@@ -329,7 +330,7 @@ export async function photosToAsk(db: Db, authorId: string | null, limit = 400, 
       .select({ id: faces.id, memoryId: faces.memoryId, box: faces.box, personId: faces.personId, score: faces.score, auto: faces.auto, full: memories.fullPath, width: memories.width, height: memories.height, created: memories.createdAt })
       .from(faces)
       .innerJoin(memories, eq(memories.id, faces.memoryId))
-      .where(theirs),
+      .where(and(theirs, eq(faces.ignored, false))),
     db
       .select({ memoryId: memoryPeople.memoryId, personId: memoryPeople.personId, faceOptOut: people.faceOptOut, relation: people.relation })
       .from(memoryPeople)

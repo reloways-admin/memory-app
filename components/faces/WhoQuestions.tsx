@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { confirmPhotoFaces } from "@/app/actions";
-import { fixFace, keepOnPhoto, putBackOnPhoto } from "@/app/face-actions";
+import { fixFace, ignoreFace, keepOnPhoto, putBackOnPhoto } from "@/app/face-actions";
 import type { Lang } from "@/lib/dates";
 import { faceCrop, type FaceBox } from "@/lib/faces";
 import { MESSAGES } from "@/lib/i18n/messages";
@@ -88,6 +88,20 @@ export function WhoQuestions({ lang, people: first, photos: firstPhotos }: { lan
       const result = await fixFace(face.id, null);
       if (!result.ok) return;
       update((one) => ({ ...one, faces: one.faces.map((item) => (item.id === face.id ? { ...item, personId: null, auto: false } : item)) }));
+      router.refresh();
+    });
+
+  // "Don't know them, leave it": the face leaves the questions for good (and stops holding the photo back).
+  const leave = () =>
+    start(async () => {
+      if (!face || face.personId) return;
+      const result = await ignoreFace(face.id, true);
+      if (!result.ok) return;
+      const left = result.gone ?? [];
+      update((one) => ({ ...one, faces: one.faces.filter((item) => item.id !== face.id), extras: one.extras.filter((id) => !left.includes(id)) }));
+      if (left.length) setGone({ memoryId: photo.memoryId, ids: left });
+      setChosen(null);
+      setOther(false);
       router.refresh();
     });
 
@@ -215,16 +229,21 @@ export function WhoQuestions({ lang, people: first, photos: firstPhotos }: { lan
                     {f.whoSomeoneElse}
                   </button>
                   {!face.personId && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSkipped([...skipped, face.id]);
-                        close();
-                      }}
-                      className="rounded-full px-4 py-2 text-sm text-soft hover:text-ink"
-                    >
-                      {f.whoDontKnow}
-                    </button>
+                    <>
+                      <button type="button" disabled={pending} onClick={leave} className="rounded-full px-4 py-2 text-sm text-soft ring-1 ring-line hover:text-ink hover:ring-ink/30 disabled:opacity-50">
+                        {f.ignoreFace}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSkipped([...skipped, face.id]);
+                          close();
+                        }}
+                        className="rounded-full px-4 py-2 text-sm text-soft hover:text-ink"
+                      >
+                        {f.whoDontKnow}
+                      </button>
+                    </>
                   )}
                 </div>
                 {other && (

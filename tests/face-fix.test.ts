@@ -152,6 +152,25 @@ describe("those the faces can't show", () => {
   });
 });
 
+describe("a face nobody knows", () => {
+  it("holds nothing back once a member says so: the photo follows its faces and is confirmed", async () => {
+    const { followFaces, photoStamps } = await import("@/lib/face-fix");
+    await db.insert(memories).values(photo("mem00060"));
+    await db.insert(memoryPeople).values([
+      { memoryId: "mem00060", personId: "personanna" },
+      { memoryId: "mem00060", personId: "personpaul" },
+    ]);
+    await db.insert(faces).values([face("face0601", "mem00060", near(0, 101), "personanna"), face("face0602", "mem00060", near(9, 102))]);
+    // A clear face with no name: Paul may be it, so nothing follows yet, and the photo needs a look.
+    expect(await followFaces(db, "mem00060")).toEqual([]);
+    expect((await photoStamps(db, ["mem00060"])).get("mem00060")).toBe("look");
+    // Someone they don't know: it counts for nothing now.
+    await db.update(faces).set({ ignored: true }).where(eq(faces.id, "face0602"));
+    expect(await followFaces(db, "mem00060")).toEqual(["personpaul"]);
+    expect((await photoStamps(db, ["mem00060"])).get("mem00060")).toBe("confirmed");
+  });
+});
+
 describe("taking someone out of a photo by hand", () => {
   it("takes their name off its faces too, which the site won't name for them again", async () => {
     const { leftPhoto } = await import("@/lib/face-fix");

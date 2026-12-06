@@ -131,7 +131,7 @@ export async function unnameFace(faceId: unknown): Promise<{ ok: boolean }> {
 /** Names a face for someone, and puts them in the photo's "Who's in it" (noting whether it did). */
 async function nameIt(db: Db, face: { id: string; memoryId: string }, personId: string, by: string, auto = false): Promise<void> {
   const added = await db.insert(memoryPeople).values({ memoryId: face.memoryId, personId }).onConflictDoNothing().returning({ id: memoryPeople.memoryId });
-  await db.update(faces).set({ personId, namedBy: by, auto, addedWho: added.length > 0 }).where(eq(faces.id, face.id));
+  await db.update(faces).set({ personId, namedBy: by, auto, addedWho: added.length > 0, ignored: false }).where(eq(faces.id, face.id));
   await db.delete(facesNot).where(and(eq(facesNot.faceId, face.id), eq(facesNot.personId, personId)));
 }
 
@@ -199,7 +199,7 @@ export async function faceSuggestions(personId: unknown, limit: unknown = 24): P
       .select({ id: faces.id, memoryId: faces.memoryId, box: faces.box, pattern: faces.pattern })
       .from(faces)
       .innerJoin(memories, eq(memories.id, faces.memoryId))
-      .where(and(isNull(faces.personId), notInArray(faces.id, notThem), SHOWN, CLEAR, isNotNull(faces.pattern))),
+      .where(and(isNull(faces.personId), eq(faces.ignored, false), notInArray(faces.id, notThem), SHOWN, CLEAR, isNotNull(faces.pattern))),
     othersByHand(db, parsed.data.personId),
   ]);
   const open = patternsOf(rows);
@@ -293,7 +293,7 @@ async function sureFor(db: Db, personId: string): Promise<{ hand: number; sure: 
       .select({ id: faces.id, memoryId: faces.memoryId, pattern: faces.pattern })
       .from(faces)
       .innerJoin(memories, eq(memories.id, faces.memoryId))
-      .where(and(isNull(faces.personId), notInArray(faces.id, notThem), SHOWN, CLEAR, isNotNull(faces.pattern))),
+      .where(and(isNull(faces.personId), eq(faces.ignored, false), notInArray(faces.id, notThem), SHOWN, CLEAR, isNotNull(faces.pattern))),
     db.select({ id: faces.memoryId }).from(faces).where(eq(faces.personId, personId)),
   ]);
   const sure = sureFaces(own, others, patternsOf(rows), new Set(theirs.map((row) => row.id)));
@@ -451,6 +451,32 @@ export async function fixFace(faceId: unknown, to: unknown): Promise<{ ok: boole
   revalidatePath(`/m/${face.memoryId}`);
   for (const id of [was, target, ...gone]) if (id) revalidatePath(`/people/${id}`);
   return { ok: true, gone, moved };
+}
+
+/**
+ * "Don't know them, leave it" on a face with no name (or undone): the site never asks about it,
+ * groups it or names it, and it holds nothing back; "Who's in the photo" may then follow the faces
+ * (returns who left, a tap from coming back). Anyone in the family who sees the whole place, as fixFace.
+ */
+export async function ignoreFace(faceId: unknown, ignore: unknown): Promise<{ ok: boolean; gone?: string[] }> {
+  await requireArchive();
+  const parsed = z.object({ faceId: z.string().regex(ID), ignore: z.boolean() }).safeParse({ faceId, ignore });
+  if (!parsed.success) return { ok: false };
+  const db = await getDb();
+  if (!(await getSettings(db))?.facesOn) return { ok: false };
+  const face = (
+    await db
+      .select({ id: faces.id, memoryId: faces.memoryId, personId: faces.personId })
+      .from(faces)
+      .innerJoin(memories, eq(memories.id, faces.memoryId))
+      .where(and(eq(faces.id, parsed.data.faceId), SHOWN))
+      .limit(1)
+  )[0];
+  if (!face || face.personId) return { ok: false };
+  await db.update(faces).set({ ignored: parsed.data.ignore, groupId: null }).where(eq(faces.id, face.id));
+  const gone = parsed.data.ignore ? await followFaces(db, face.memoryId) : [];
+  revalidatePath(`/m/${face.memoryId}`);
+  return { ok: true, gone };
 }
 
 /** "Keep": these people are in the photo though no face of theirs is named (followFaces leaves them). */

@@ -636,6 +636,8 @@ export const faces = pgTable(
     namedBy: text("named_by").references(() => members.id, { onDelete: "set null" }),
     /** Named by the site itself, as very near the faces named by hand (app/face-actions.ts), until someone checks it. */
     auto: boolean("auto").notNull().default(false),
+    /** A member said it's someone they don't know: never asked about, grouped or named by the site, and it holds nothing back. */
+    ignored: boolean("ignored").notNull().default(false),
     /** Whether naming this face put the person in the photo's "Who's in it" (null: named before this was kept). */
     addedWho: boolean("added_who"),
     /** Unnamed faces that look alike share a group, asked about once: "Who is this?" (lib/face-sweep.ts). */
