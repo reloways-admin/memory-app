@@ -1,16 +1,27 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // PGlite (the local Postgres) loads its own WASM and data files at runtime.
-  serverExternalPackages: ["@electric-sql/pglite"],
-  // Never ship the local database, local photos or env files with a build.
+  // PGlite (the local Postgres) loads its own WASM and data files at runtime; the face models'
+  // runtime (onnxruntime-node) and sharp are native and stay outside the bundle too.
+  serverExternalPackages: ["@electric-sql/pglite", "onnxruntime-node", "sharp"],
+  // Never ship the local database, local photos or env files with a build. Of the face models'
+  // runtime, only the Linux x64 files are needed on the server (Vercel); the rest would pass its size limit.
   outputFileTracingExcludes: {
-    "*": ["data/**", ".env*"],
+    "*": [
+      "data/**",
+      ".env*",
+      "node_modules/onnxruntime-node/bin/napi-v6/darwin/**",
+      "node_modules/onnxruntime-node/bin/napi-v6/win32/**",
+      "node_modules/onnxruntime-node/bin/napi-v6/linux/arm64/**",
+    ],
   },
   // The demo's door stores the demo's photos and recordings when it starts (lib/demo-reset.ts):
   // only that page carries them.
   outputFileTracingIncludes: {
     "/demo": ["./demo/photos/**", "./demo/audio/**"],
+    // The second face model, tried quietly behind the scenes (lib/face-server.ts): only its job carries the models.
+    // Its runtime loads its Linux x64 files by a path made at run time, which the tracing can't follow.
+    "/api/news/faces": ["./models/faces/*.onnx", "./node_modules/onnxruntime-node/bin/napi-v6/linux/x64/*"],
   },
   poweredByHeader: false,
   experimental: {

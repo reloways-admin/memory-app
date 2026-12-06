@@ -10,6 +10,7 @@ import { AUTO_AFTER, FACES_TO_LEARN, MIN_FACE_SCORE, nearestFaces, sureFaces, va
 import { reachOf, requireArchive, visibleWhere } from "@/lib/calm-access";
 import { newId } from "@/lib/ids";
 import { getSettings, SHOWN } from "@/lib/memories";
+import { deleteTrials, forgetTrialFacesOf } from "@/lib/face-trial";
 import { mediaUrl } from "@/lib/page";
 
 /**
@@ -283,7 +284,7 @@ export async function answerFaces(personId: unknown, yes: unknown, no: unknown):
   return { ok: true, named: await named(db, who) };
 }
 
-/** Faces on or off for the whole place; off deletes every face pattern and every answer. */
+/** Faces on or off for the whole place; off deletes every face pattern and every answer (the trial's too, lib/face-trial.ts). */
 export async function setFacesOn(on: unknown): Promise<{ ok: boolean }> {
   await requireAdmin();
   if (typeof on !== "boolean") return { ok: false };
@@ -292,6 +293,7 @@ export async function setFacesOn(on: unknown): Promise<{ ok: boolean }> {
     await db.delete(facesNot);
     await db.delete(faces);
     await db.delete(faceScans);
+    await deleteTrials(db);
   }
   await db.update(settings).set({ facesOn: on, updatedAt: new Date() }).where(eq(settings.id, 1));
   revalidatePath("/", "layout");
@@ -312,6 +314,8 @@ export async function setFaceOptOut(personId: unknown, out: unknown): Promise<{ 
   if (!own && !isAdmin(viewer)) return { ok: false };
   await db.update(people).set({ faceOptOut: parsed.data.out }).where(eq(people.id, parsed.data.personId));
   if (parsed.data.out) {
+    // The second model's faces at the same spots go first, while their named faces still show where.
+    await forgetTrialFacesOf(db, parsed.data.personId);
     await db.delete(faces).where(eq(faces.personId, parsed.data.personId));
     await db.delete(facesNot).where(eq(facesNot.personId, parsed.data.personId));
   }

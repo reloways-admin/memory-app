@@ -1,6 +1,6 @@
 {
   "name": "memory-app",
-  "version": "0.6.25",
+  "version": "0.6.26",
   "private": true,
   "description": "An open-source place for a family's memories of someone they love: photos with a few words each, stories and videos on a timeline of years, months and days.",
   "license": "MIT",
@@ -30,10 +30,12 @@
     "drizzle-orm": "^0.45.4",
     "exifr": "^7.1.3",
     "next": "^16.4.6",
+    "onnxruntime-node": "1.31.1",
     "openai": "^7.65.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "server-only": "^0.0.1",
+    "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {

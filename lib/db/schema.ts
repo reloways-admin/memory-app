@@ -590,6 +590,42 @@ export const faceScans = pgTable("face_scans", {
   createdAt: createdAt(),
 });
 
+/**
+ * The second face model's faces (lib/face-model.ts), tried quietly on the server beside the first:
+ * kept apart, named for nobody and shown to nobody; only compared with the faces named by hand
+ * (lib/face-trial-eval.ts). Deleted with the others when faces are turned off.
+ */
+export const faceTrials = pgTable(
+  "face_trials",
+  {
+    id: text("id").primaryKey(),
+    memoryId: text("memory_id")
+      .notNull()
+      .references(() => memories.id, { onDelete: "cascade" }),
+    box: jsonb("box").$type<{ x: number; y: number; w: number; h: number }>().notNull(),
+    /** Eyes, nose and mouth corners: ten numbers, as parts of the photo's width and height. */
+    points: jsonb("points").$type<number[]>().notNull(),
+    score: doublePrecision("score").notNull(),
+    /** 512 numbers as 4-byte floats, in base64 (lib/face-model.ts: encodePattern). */
+    pattern: text("pattern").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("face_trials_memory").on(t.memoryId)],
+);
+
+/** The photos the second model has looked at (also those with no face, or that couldn't be read). */
+export const faceTrialScans = pgTable("face_trial_scans", {
+  memoryId: text("memory_id")
+    .primaryKey()
+    .references(() => memories.id, { onDelete: "cascade" }),
+  faces: integer("faces").notNull(),
+  /** How long the look took, in milliseconds. */
+  ms: integer("ms"),
+  /** Why the photo couldn't be looked at, when it couldn't. */
+  error: text("error"),
+  createdAt: createdAt(),
+});
+
 /** "Not them": a face a member said is not this person, so it isn't suggested for them again. */
 export const facesNot = pgTable(
   "faces_not",

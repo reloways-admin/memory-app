@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.26",
+      "date": "2026-12-06",
+      "notes": {
+        "he": [
+          "זיהוי פנים: מודל פנים חדש ומדויק יותר נבדק בשקט ברקע, בשרת של המקום. עוד לא משתנה כלום לאף אחד; התוצאות נמדדות מול הפרצופים שכבר סומנו ביד, ורק אחר כך יוחלט אם לעבור אליו."
+        ],
+        "de": [
+          "Gesichter: Ein neues, genaueres Gesichtsmodell wird still im Hintergrund auf dem Server des Ortes ausprobiert. Für niemanden ändert sich schon etwas; es wird an den von Hand benannten Gesichtern gemessen, erst dann wird entschieden."
+        ],
+        "en": [
+          "Faces: a newer, more accurate face model is being tried quietly in the background, on the place's own server. Nothing changes for anyone yet; it is measured against the faces already named by hand before anything is decided."
+        ]
+      }
+    },
+    {
       "version": "0.6.25",
       "date": "2026-12-06",
       "notes": {
