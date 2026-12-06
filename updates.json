@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.41",
+      "date": "2026-12-06",
+      "notes": {
+        "he": [
+          "בעמוד „פנים בתמונה” מחליקים שמאלה או ימינה, על התמונה או על הכרטיס שמתחתיה, ועוברים לפנים הבאות. בכרטיס יש עכשיו גם תמונה קטנה של הפנים שנבחרו, „2 מתוך 5” וחיצים. במחשב גם החצים במקלדת עובדים.",
+          "בטלפון, רשימת השמות נפתחת כפאנל מלמטה, כמו באייפון, עם חיפוש למעלה. היא נשארת מעל המקלדת, ונסגרת בנגיעה מחוץ לה, ב„לסגור” או במשיכה למטה. במחשב היא נשארת מתחת לשם."
+        ],
+        "de": [
+          "Auf „Gesichter auf diesem Foto“ wischt man nach links oder rechts, auf dem Foto oder auf der Karte darunter, und kommt zum nächsten Gesicht. Die Karte zeigt jetzt auch das gewählte Gesicht klein, „2 von 5“ und Pfeile. Am Computer gehen auch die Pfeiltasten.",
+          "Auf dem Handy öffnet sich die Namensliste als Fenster von unten, wie auf dem iPhone, mit der Suche oben. Sie bleibt über der Tastatur und schließt mit einem Tipp daneben, mit „Schließen“ oder nach unten gezogen. Am Computer bleibt sie unter dem Namen."
+        ],
+        "en": [
+          "On “Faces in this photo”, swipe left or right, on the photo or on the card below it, to go to the next face. The card now also shows the chosen face small, “2 of 5” and arrows. On a computer the arrow keys work too.",
+          "On a phone, the list of names opens as a sheet from the bottom, as on an iPhone, with the search at the top. It stays above the keyboard and closes with a tap beside it, “Close”, or a pull down. On a computer it stays under the name."
+        ]
+      }
+    },
+    {
       "version": "0.6.40",
       "date": "2026-12-06",
       "notes": {

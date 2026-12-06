@@ -1,11 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { type TouchEvent, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { removeFromPhoto } from "@/app/actions";
 import { confirmFaces, fixFace, ignoreFace, keepOnPhoto, putBackOnPhoto } from "@/app/face-actions";
 import type { Lang } from "@/lib/dates";
-import type { FaceBox } from "@/lib/faces";
+import { faceCrop, type FaceBox } from "@/lib/faces";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { NameMenu } from "./NameMenu";
 
@@ -17,11 +17,14 @@ type PhotoFace = { id: string; box: FaceBox; personId: string | null; name: stri
  * for it (app/face-actions.ts: fixFace), saved as it is chosen; a new name makes a new card, so the
  * person is everywhere on the site at once. A face of someone not known can be left (ignoreFace). The
  * photo's "Who's in it" follows. For an admin, a name the site gave by itself can be confirmed right
- * here, one face or the whole photo (confirmFaces).
+ * here, one face or the whole photo (confirmFaces). A swipe left or right, on the photo or on the
+ * chosen face's card (or the arrows, or the keyboard's), goes to the face beside it, so a photo full
+ * of people is named one after the other.
  */
 export function PhotoFaces({
   lang,
   src,
+  size = null,
   faces,
   people: first,
   memoryId,
@@ -31,6 +34,8 @@ export function PhotoFaces({
 }: {
   lang: Lang;
   src: string;
+  /** The photo's own size, for the chosen face's close-up (else read once it has loaded). */
+  size?: { width: number; height: number } | null;
   faces: PhotoFace[];
   people: { id: string; name: string }[];
   memoryId: string;
@@ -51,6 +56,55 @@ export function PhotoFaces({
   // Who left "Who's in it" as the faces were named (lib/face-fix.ts: followFaces), a tap from coming back.
   const [gone, setGone] = useState<string[]>([]);
   const [kept, setKept] = useState(false);
+  const [loaded, setLoaded] = useState<{ width: number; height: number } | null>(null);
+  const whole = size ?? loaded;
+
+  // The faces as they stand on the photo, left to right; numbered in reading order (right to left in Hebrew).
+  const rtl = lang === "he";
+  const row = useMemo(() => [...faces].sort((a, b) => a.box.x + a.box.w / 2 - (b.box.x + b.box.w / 2) || a.box.y - b.box.y), [faces]);
+  const place = row.findIndex((one) => one.id === at);
+  // -1: the face on the left, 1: the face on the right. With none chosen yet, the first in reading order.
+  const go = (side: -1 | 1) => {
+    if (!row.length) return;
+    const next = place < 0 ? row[rtl ? row.length - 1 : 0] : row[place + side];
+    if (next) setAt(next.id);
+  };
+  const goRef = useRef(go);
+  useEffect(() => {
+    goRef.current = go;
+  });
+  // The keyboard's arrows on a computer, unless typing or choosing in a list.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.key !== "ArrowLeft" && event.key !== "ArrowRight") || event.altKey || event.metaKey || event.ctrlKey) return;
+      if ((document.activeElement as HTMLElement | null)?.closest("input, textarea, select, [role=listbox], [role=dialog]")) return;
+      event.preventDefault();
+      goRef.current(event.key === "ArrowLeft" ? -1 : 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  // A swipe: a quick, mostly sideways move of one finger. The finger to the left brings the face on
+  // the right, as a page turns; not while the page is zoomed in (the finger moves around it then).
+  const touch = useRef<{ x: number; y: number; at: number } | null>(null);
+  const swipe = {
+    onTouchStart: (event: TouchEvent) => {
+      const point = event.touches[0];
+      touch.current = event.touches.length === 1 ? { x: point.clientX, y: point.clientY, at: Date.now() } : null;
+    },
+    onTouchEnd: (event: TouchEvent) => {
+      const from = touch.current;
+      touch.current = null;
+      if (!from || (window.visualViewport?.scale ?? 1) > 1.01) return;
+      if ((event.target as HTMLElement).closest("input, textarea")) return;
+      const point = event.changedTouches[0];
+      const dx = point.clientX - from.x;
+      const dy = point.clientY - from.y;
+      if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5 || Date.now() - from.at > 700) return;
+      go(dx < 0 ? 1 : -1);
+    },
+  };
+
   const nameOf = (id: string) => people.find((one) => one.id === id)?.name ?? extras.find((one) => one.id === id)?.name ?? "…";
   const list = (ids: string[]) => new Intl.ListFormat(lang, { type: "conjunction" }).format(ids.map(nameOf));
 
@@ -149,10 +203,15 @@ export function PhotoFaces({
       )}
       {/* On a computer the choices sit beside the photo; on a phone, under it. */}
       <div className="mt-5 md:grid md:grid-cols-[minmax(0,1fr)_300px] md:items-start md:gap-5">
-      <div className="flex justify-center overflow-hidden rounded-[18px] bg-print">
+      <div className="flex justify-center overflow-hidden rounded-[18px] bg-print" {...swipe}>
         <div className="relative w-fit">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={src} alt="" className="block h-auto max-h-[70vh] w-auto max-w-full" />
+          <img
+            src={src}
+            alt=""
+            onLoad={(event) => setLoaded({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
+            className="block h-auto max-h-[70vh] w-auto max-w-full"
+          />
           {faces.map((one) => (
             <button
               key={one.id}
@@ -174,8 +233,42 @@ export function PhotoFaces({
         </div>
       </div>
       {face && (
-        <div ref={panel} className="mt-4 scroll-mb-28 rounded-[18px] bg-card p-4 ring-1 ring-line md:sticky md:top-24 md:mt-0">
-          <p className="font-medium">{face.name ?? f.fixUnknown}</p>
+        <div ref={panel} {...swipe} className="mt-4 scroll-mb-28 rounded-[18px] bg-card p-4 ring-1 ring-line md:sticky md:top-24 md:mt-0">
+          {/* The face itself, close, so it is clear which one this is after a swipe; and the way to the next. */}
+          <div className="flex items-center gap-3">
+            {whole && (() => {
+              const crop = faceCrop(face.box, whole.width, whole.height);
+              return (
+                <span
+                  aria-hidden="true"
+                  className="h-12 w-12 shrink-0 rounded-xl bg-print bg-no-repeat ring-2 ring-glow"
+                  style={{ backgroundImage: `url(${src})`, backgroundSize: `${crop.size}%`, backgroundPosition: `${crop.x}% ${crop.y}%` }}
+                />
+              );
+            })()}
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-medium">{face.name ?? (face.ignored ? f.ignoredLabel : f.fixUnknown)}</p>
+              {row.length > 1 && <p className="text-xs tabular-nums text-soft">{f.faceCount(rtl ? row.length - place : place + 1, row.length)}</p>}
+            </div>
+            {row.length > 1 && (
+              <div dir="ltr" className="flex shrink-0 gap-1.5">
+                {([-1, 1] as const).map((side) => (
+                  <button
+                    key={side}
+                    type="button"
+                    onClick={() => go(side)}
+                    disabled={!row[place + side]}
+                    aria-label={side < 0 ? f.faceLeft : f.faceRight}
+                    className="grid h-9 w-9 place-items-center rounded-full ring-1 ring-line hover:ring-ink/30 disabled:opacity-30"
+                  >
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d={side < 0 ? "m15 6-6 6 6 6" : "m9 6 6 6-6 6"} />
+                    </svg>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           {canConfirm && face.auto && face.personId && face.name && (
             <>
               <p className="mt-1 text-sm text-soft">{f.siteNamedOne}</p>
@@ -200,6 +293,7 @@ export function PhotoFaces({
           <p className="mt-4 text-xs text-faint">{f.fixWhoHelp}</p>
           {/* Who it is: one menu, the photo's names first; chosen is saved at once, a new name makes a new card (components/faces/NameMenu.tsx). */}
           <NameMenu
+            key={face.id}
             lang={lang}
             value={face.personId}
             first={[...new Set([...faces.flatMap((one) => (one.personId ? [one.personId] : [])), ...inPhoto])]

@@ -50,6 +50,7 @@ export default async function PhotoFacesPage({ params }: { params: Promise<{ id:
       <PhotoFaces
         lang={lang}
         src={src}
+        size={card.width && card.height ? { width: card.width, height: card.height } : null}
         faces={found.map((face) => ({ id: face.id, box: face.box, personId: face.personId, name: face.personId ? (names.get(face.personId) ?? null) : null, auto: face.auto, ignored: face.ignored }))}
         people={choices}
         memoryId={card.id}
