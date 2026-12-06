@@ -972,6 +972,8 @@ export async function inviteMember(
   role: "admin" | "member",
   email?: string | null,
   relation?: string | null,
+  /** Their language: the invitation email is in it, and the site opens in it (else the place's main language). */
+  language?: string | null,
 ): Promise<{ id: string; token: string; emailed: boolean } | { error: "email" | "taken" } | null> {
   const viewer = await requireAdmin();
   const clean = name.trim().slice(0, 80);
@@ -990,9 +992,8 @@ export async function inviteMember(
   }
   const id = newId();
   const settingsRow = await getSettings(db);
-  await db
-    .insert(members)
-    .values({ id, name: clean, role: safeRole, email: address, lang: settingsRow?.defaultLang ?? null, invitedBy: viewer.name });
+  const theirs: Lang = isLang(language) ? language : isLang(settingsRow?.defaultLang) ? settingsRow.defaultLang : DEFAULT_LANG;
+  await db.insert(members).values({ id, name: clean, role: safeRole, email: address, lang: theirs, invitedBy: viewer.name });
   // Who they are, when the inviter knows: their card on the People page (lib/my-card.ts).
   const words = relation?.trim().slice(0, 120);
   if (words) {
@@ -1003,8 +1004,7 @@ export async function inviteMember(
   const token = await makeInvite(db, id);
   let emailed = false;
   if (address) {
-    const lang = isLang(settingsRow?.defaultLang) ? settingsRow.defaultLang : DEFAULT_LANG;
-    emailed = await sendInvitation(address, lang, nameFor(settingsRow, lang), clean, `${await appUrl()}/join/${token}`, viewer.name, await invitePhotoUrl(settingsRow)).catch(() => false);
+    emailed = await sendInvitation(address, theirs, nameFor(settingsRow, theirs), clean, `${await appUrl()}/join/${token}`, viewer.name, await invitePhotoUrl(settingsRow)).catch(() => false);
   }
   refresh();
   return { id, token, emailed };

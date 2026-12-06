@@ -92,6 +92,8 @@ export function FamilyAdmin({
   const [note, setNote] = useState<string | null>(null);
   const [role, setRole] = useState<"member" | "admin">("member");
   const [relation, setRelation] = useState("");
+  // The invitation's language: the place's main language unless chosen otherwise.
+  const [inviteLang, setInviteLang] = useState(settings.defaultLang);
   const [links, setLinks] = useState<Record<string, string>>({});
   const [form, setForm] = useState(settings);
   const [saved, setSaved] = useState(false);
@@ -196,7 +198,7 @@ export function FamilyAdmin({
             event.preventDefault();
             start(async () => {
               setNote(null);
-              const result = await inviteMember(name, role, email, relation);
+              const result = await inviteMember(name, role, email, relation, inviteLang);
               if (!result) return;
               if ("error" in result) {
                 setNote(result.error === "taken" ? t.me.emailTaken : t.signin.invalidEmail);
@@ -207,6 +209,7 @@ export function FamilyAdmin({
               setName("");
               setEmail("");
               setRelation("");
+              setInviteLang(settings.defaultLang);
             });
           }}
           className="mt-6 space-y-5 rounded-[22px] bg-card p-5 ring-1 ring-line md:p-6"
@@ -238,6 +241,17 @@ export function FamilyAdmin({
             <p className="mb-3 mt-0.5 text-xs text-faint">{t.family.relationHelp}</p>
             <RelationPicker lang={lang} value={relation} onChange={setRelation} label={t.family.relationLabel(who)} />
           </div>
+          <label className="block max-w-xs">
+            <span className="mb-1 block text-sm text-soft">{t.family.inviteLang}</span>
+            <select value={inviteLang} onChange={(event) => setInviteLang(event.target.value)} className="field">
+              {LANGS.map((code) => (
+                <option key={code} value={code}>
+                  {MESSAGES[code].langName}
+                </option>
+              ))}
+            </select>
+            <span className="mt-1 block text-xs text-faint">{t.family.inviteLangHelp}</span>
+          </label>
           {viewer.role === "owner" && (
             <label className="block max-w-xs">
               <span className="mb-1 block text-sm text-soft">{t.family.access}</span>

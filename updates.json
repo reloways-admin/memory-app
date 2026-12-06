@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.29",
+      "date": "2026-12-06",
+      "notes": {
+        "he": [
+          "בהזמנה בוחרים את השפה של המוזמן: מייל ההזמנה נשלח בשפה הזאת, והאתר נפתח לו בה. בלי בחירה, נשארת השפה הראשית של המקום."
+        ],
+        "de": [
+          "Beim Einladen wählt man die Sprache der eingeladenen Person: Die Einladung kommt in dieser Sprache, und die Seite öffnet sich darin. Ohne Wahl bleibt die Hauptsprache des Ortes."
+        ],
+        "en": [
+          "When inviting, choose the person's language: the invitation email comes in it, and the site opens in it for them. Without a choice, the place's main language stays."
+        ]
+      }
+    },
+    {
       "version": "0.6.28",
       "date": "2026-12-06",
       "notes": {

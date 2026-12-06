@@ -1336,6 +1336,8 @@ const en = {
     noRelation: "No role yet",
     relationLabel: (who: string) => `Who are they to ${who}?`,
     relationHelp: "Optional. If you don't know, leave it empty: they'll be asked when they first come in, and can change it anytime.",
+    inviteLang: "Their language",
+    inviteLangHelp: "The invitation email is in it, and the site opens in it for them. They can change it anytime.",
   },
   join: {
     chooseHow: "Come in with Google or your email, and you can come back from any device.",
@@ -2744,6 +2746,8 @@ const de: Messages = {
     noRelation: "Noch keine Rolle",
     relationLabel: (who) => `Wer ist die Person für ${who}?`,
     relationHelp: "Freiwillig. Wenn du es nicht weißt, lass es leer: Die Frage kommt beim ersten Besuch, und man kann es jederzeit ändern.",
+    inviteLang: "Sprache der eingeladenen Person",
+    inviteLangHelp: "Die Einladung kommt in dieser Sprache, und die Seite öffnet sich darin. Das lässt sich jederzeit ändern.",
   },
   join: {
     chooseHow: "Komm mit Google oder deiner E-Mail herein, dann kannst du von jedem Gerät zurückkommen.",
@@ -4150,6 +4154,8 @@ const he: Messages = {
     noRelation: "עוד בלי תפקיד",
     relationLabel: (who: string) => `מה הקשר ל${/^[\u0590-\u05FF]/.test(who) ? "" : "־"}${who}?`,
     relationHelp: "לא חובה. אם לא ידוע, אפשר להשאיר ריק: השאלה תופיע בכניסה הראשונה, ותמיד אפשר לשנות.",
+    inviteLang: "השפה של המוזמן",
+    inviteLangHelp: "המייל של ההזמנה נשלח בשפה הזאת, והאתר נפתח בה. אפשר להחליף אחר כך.",
   },
   join: {
     chooseHow: "נכנסים עם Google או עם המייל, ואז אפשר לחזור מכל מכשיר.",
