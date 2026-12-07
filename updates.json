@@ -2,6 +2,36 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.54",
+      "date": "2026-12-07",
+      "notes": {
+        "he": [
+          "דוח עלויות ב«ניהול → AI ואחסון»: כמה עלה ה־AI היום, החודש ומההתחלה, לפי חשבון (אנתרופיק, OpenAI), וגרף של 30 יום. לחיצה על יום מראה מה נעשה בו ומה עלה כל סוג עבודה. מעכשיו גם כל תמלול נרשם עם המחיר שלו."
+        ],
+        "de": [
+          "Ein Kostenbericht unter „Verwalten → KI & Speicher“: was die KI heute, diesen Monat und seit Beginn gekostet hat, nach Rechnung (Anthropic, OpenAI), und ein Diagramm der letzten 30 Tage. Ein Tipp auf einen Tag zeigt, was jede Art von Arbeit gekostet hat. Abschriften jetzt mit Preis."
+        ],
+        "en": [
+          "A cost report under “Manage → AI & storage”: what the AI cost today, this month and since the start, by bill (Anthropic, OpenAI), and a chart of the last 30 days. Tapping a day shows what each kind of work cost on it. Every transcription is now recorded with its price."
+        ]
+      }
+    },
+    {
+      "version": "0.6.53",
+      "date": "2026-12-07",
+      "notes": {
+        "he": [
+          "הקישורים למעלה: שם האתר מוביל תמיד לראש ציר הזמן. כשדף בדרך, רץ למעלה פס דק, ו«לאזור האישי» כותב «נפתח…» עד שהזיכרונות מגיעים. וגם: ציר הזמן כבר לא מבקש בכל כניסה לתרגם את מה שנאמר בהקלטות."
+        ],
+        "de": [
+          "Die Links oben: Der Name führt immer an den Anfang der Zeitleiste. Ist eine Seite unterwegs, läuft oben eine feine Linie, und „Zum persönlichen Bereich“ zeigt „Wird geöffnet…“, bis die Erinnerungen da sind. Die Zeitleiste lässt das Gesprochene nicht mehr bei jedem Besuch übersetzen."
+        ],
+        "en": [
+          "The links at the top: the site's name always goes to the top of the timeline. While a page is on its way, a thin line runs at the top, and “To the personal area” says “Opening…” until the memories arrive. The timeline no longer asks for recordings to be translated on every visit."
+        ]
+      }
+    },
+    {
       "version": "0.6.52",
       "date": "2026-12-07",
       "notes": {

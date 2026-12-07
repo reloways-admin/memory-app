@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useFormStatus } from "react-dom";
 import { setLanguage, signOut } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { LANGS, MESSAGES } from "@/lib/i18n/messages";
@@ -9,6 +10,7 @@ import type { Theme } from "@/lib/theme";
 import { AlbumIcon, BellIcon, GlobeIcon, HeartIcon, InboxIcon, KeyIcon, MenuIcon, PlaceIcon, ShowsIcon, SignOutIcon, StackIcon, UserIcon, VoiceIcon } from "./Icons";
 import { ThemeMenuItem } from "./ThemeSwitch";
 import { chooseView } from "@/app/calm-actions";
+import { useNavLine } from "./NavProgress";
 
 /** In the order people look for them on this site, each in its own letters. */
 const ORDER: Lang[] = ["he", "de", "en"].filter((code): code is Lang => (LANGS as readonly string[]).includes(code));
@@ -62,9 +64,11 @@ export function UserMenu({
     language: string;
     toDark: string;
     toLight: string;
+    opening: string;
   };
 }) {
   const [open, setOpen] = useState(false);
+  const closeMenu = useCallback(() => setOpen(false), []);
   const [changing, start] = useTransition();
   const ref = useRef<HTMLDivElement>(null);
 
@@ -119,10 +123,7 @@ export function UserMenu({
           {/* Between the quiet selection and all the memories (app/calm-actions.ts: chooseView). */}
           {((calm && canLeave) || (!calm && calmReady)) && (
             <form action={() => chooseView(calm ? "all" : "calm")}>
-              <button type="submit" className={`${item} w-full text-start`}>
-                <StackIcon size={19} className={icon} />
-                {calm ? labels.calmAll : labels.calmBack}
-              </button>
+              <ViewSwitchButton label={calm ? labels.calmAll : labels.calmBack} opening={labels.opening} className={item} iconClass={icon} onDone={closeMenu} />
             </form>
           )}
           {!calm && (
@@ -202,5 +203,20 @@ export function UserMenu({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Between the selection and all the memories. All the memories take a few seconds to come, so the
+ * item says it is opening (and the line at the top runs) instead of seeming to do nothing.
+ */
+function ViewSwitchButton({ label, opening, className, iconClass, onDone }: { label: string; opening: string; className: string; iconClass: string; onDone: () => void }) {
+  const { pending } = useFormStatus();
+  useNavLine(pending, onDone);
+  return (
+    <button type="submit" disabled={pending} aria-busy={pending} className={`${className} w-full text-start disabled:cursor-wait`}>
+      <StackIcon size={19} className={`${iconClass} ${pending ? "animate-pulse" : ""}`} />
+      {pending ? opening : label}
+    </button>
   );
 }

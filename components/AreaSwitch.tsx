@@ -2,6 +2,7 @@
 
 import { useTransition } from "react";
 import { chooseView } from "@/app/calm-actions";
+import { useNavLine } from "./NavProgress";
 
 /**
  * The two areas, for whoever may see both (lib/calm.ts): the selection (what everyone invited
@@ -10,6 +11,8 @@ import { chooseView } from "@/app/calm-actions";
  */
 export function AreaSwitch({ now, labels }: { now: "calm" | "all"; labels: { label: string; calm: string; all: string } }) {
   const [pending, start] = useTransition();
+  // All the memories take a few seconds to come: the line at the top shows they are on their way.
+  useNavLine(pending);
   const pill = (view: "calm" | "all", text: string) => (
     <button
       type="button"

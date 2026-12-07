@@ -3,6 +3,7 @@ import type { Db } from "@/lib/db/client";
 import { aiCalls } from "@/lib/db/schema";
 import { readMedia } from "@/lib/storage";
 import { demoAi, AiError, fakeAi } from "./provider";
+import { transcriptionCost, type TranscribeUsage } from "./transcribe-price";
 
 /**
  * Writing down what is said in a recording: OpenAI's speech-to-text with the family's own
@@ -46,6 +47,18 @@ export async function transcribe(db: Db, path: string, memberId: string | null):
   const model = process.env.OPENAI_TRANSCRIBE_MODEL || TRANSCRIBE_DEFAULT_MODEL;
   const name = path.split("/").pop() ?? "audio.ogg";
   const result = await client.audio.transcriptions.create({ file: await toFile(body, name), model });
-  await db.insert(aiCalls).values({ kind: "transcribe", model, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0, ok: true, memberId });
+  // What OpenAI says it billed (tokens, or the length), priced as in lib/ai/transcribe-price.ts.
+  const usage = (result as { usage?: TranscribeUsage }).usage ?? null;
+  await db.insert(aiCalls).values({
+    kind: "transcribe",
+    model,
+    inputTokens: usage?.type === "tokens" ? usage.input_tokens : 0,
+    outputTokens: usage?.type === "tokens" ? usage.output_tokens : 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    costUsd: transcriptionCost(model, usage),
+    ok: true,
+    memberId,
+  });
   return (result.text ?? "").trim();
 }

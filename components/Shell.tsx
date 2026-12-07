@@ -12,6 +12,8 @@ import { UserMenu } from "./UserMenu";
 import { ReviewBanner } from "./ReviewBanner";
 import { AskIcon, BellIcon, PeopleIcon, PlusIcon, TimelineIcon, WallIcon } from "./Icons";
 import { NavMore } from "./NavMore";
+import { HomeLink } from "./HomeLink";
+import { NavProgress } from "./NavProgress";
 import type { Theme } from "@/lib/theme";
 
 /** The frame of every signed-in page: a glass top bar, and on phones a floating bar below. */
@@ -74,11 +76,16 @@ export function Shell({
           )}
         </p>
       )}
+      {/* A line at the top while the next page is on its way (a slow page no longer looks stuck). */}
+      <Suspense fallback={null}>
+        <NavProgress label={t.common.opening} />
+      </Suspense>
       <header className="site-header glass sticky top-0 z-30 border-b border-line/60">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 md:px-8">
-          <Link href="/" title={name} className="min-w-0 max-w-[60vw] truncate font-display text-lg min-[1120px]:max-w-[13rem] xl:max-w-[20rem]">
+          {/* Always to the top of the timeline, not back to the memory last opened (components/HomeLink.tsx). */}
+          <HomeLink title={name} className="min-w-0 max-w-[60vw] truncate font-display text-lg min-[1120px]:max-w-[13rem] xl:max-w-[20rem]">
             {name}
-          </Link>
+          </HomeLink>
           {!calm && (
           <nav className="hidden min-w-0 flex-1 items-center gap-1 min-[1120px]:flex" aria-label={t.nav.timeline}>
             <NavLink href="/" exact>
@@ -140,6 +147,7 @@ export function Shell({
               calmReady={calmReady}
               canLeave={canLeave}
               labels={{
+                opening: t.common.opening,
                 calmAll: t.calm.all,
                 calmBack: t.calm.back,
                 calmManage: t.calm.title,

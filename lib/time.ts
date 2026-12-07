@@ -66,13 +66,8 @@ export async function timeItems(
       .where(eq(comments.personal, false)),
     db.select({ day: eventTitles.day, title: eventTitles.title, names: eventTitles.names, kind: eventTitles.kind, source: eventTitles.source, until: eventTitles.until }).from(eventTitles),
   ]);
-  // What is said in recordings, in the reader's language where kept (the missing ones are made after the page).
-  const spoken = await keptTranslations(
-    db,
-    cards.filter((card) => card.transcript?.trim()).map((card) => ({ kind: "memory.transcript" as const, id: card.id })),
-    lang,
-    null,
-  );
+  // What is said in recordings is not read here: the timeline is sent without it (lib/time-item.ts
+  // packTimeline), and asking for it on every visit had every missing transcript translated again.
   // The first messages of each chat moment (all the timeline shows), in the reader's language where kept.
   const said = await keptTranslations(
     db,
@@ -116,7 +111,7 @@ export async function timeItems(
       ownVoice: card.ownVoice,
       chat: card.chatApp ? { app: card.chatApp, name: card.chatName, speaker: card.speaker } : null,
       transcript: card.transcript,
-      transcriptTr: spoken[`memory.transcript:${card.id}`] && spoken[`memory.transcript:${card.id}`] !== card.transcript ? spoken[`memory.transcript:${card.id}`] : null,
+      transcriptTr: null,
       thread: threadWithUrls(inMyLanguage(card.id, card.thread), unseen),
       ratio: card.width && card.height ? card.width / card.height : card.kind === "video" ? 16 / 9 : 1,
       people: card.people,

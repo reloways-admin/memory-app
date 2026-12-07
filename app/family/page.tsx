@@ -1,6 +1,6 @@
 import { asc, count, eq, gte, sql } from "drizzle-orm";
 import { requireAdmin } from "@/lib/auth";
-import { aiCalls, faceScans, faces, members, memories, people, sessions } from "@/lib/db/schema";
+import { faceScans, faces, members, memories, people, sessions } from "@/lib/db/schema";
 import type { Db } from "@/lib/db/client";
 import type { Lang } from "@/lib/dates";
 import { mediaUrl, pageContext } from "@/lib/page";
@@ -12,6 +12,8 @@ import { unclaimedCards } from "@/lib/my-card";
 import { roleIn } from "@/lib/roles";
 import { keptTranslations } from "@/lib/translate-run";
 import { AiProviderChoice } from "@/components/AiProviderChoice";
+import { AiCosts } from "@/components/AiCosts";
+import { aiCostReport } from "@/lib/ai-costs";
 import { FamilyAdmin } from "@/components/FamilyAdmin";
 import { FounderSwitch } from "@/components/FounderSwitch";
 import { InvitePhoto } from "@/components/InvitePhoto";
@@ -144,8 +146,8 @@ export default async function FamilyPage({ searchParams }: PageProps<"/family">)
       </>
     );
   } else {
-    const [cost, storage, [scannedPhotos], [foundFaces], [namedFaces], optedOut] = await Promise.all([
-      db.select({ usd: sql<number>`coalesce(sum(${aiCalls.costUsd}), 0)`, n: count() }).from(aiCalls),
+    const [costs, storage, [scannedPhotos], [foundFaces], [namedFaces], optedOut] = await Promise.all([
+      aiCostReport(db),
       db.select({ bytes: sql<number>`coalesce(sum(${memories.bytes}), 0)` }).from(memories),
       db.select({ n: count() }).from(faceScans).where(gte(faceScans.faces, 0)),
       db.select({ n: count() }).from(faces),
@@ -159,10 +161,13 @@ export default async function FamilyPage({ searchParams }: PageProps<"/family">)
         {aiEnabled() && provider ? (
           <>
             <AiProviderChoice lang={lang} available={availableProviders()} active={provider} />
-            <p className="pt-2">{t.family.aiCost(Number(cost[0]?.usd ?? 0).toFixed(2), Number(cost[0]?.n ?? 0))}</p>
+            <AiCosts lang={lang} report={costs} />
           </>
         ) : (
-          <p>{t.family.aiOff}</p>
+          <>
+            <p>{t.family.aiOff}</p>
+            {costs.allTime.calls > 0 && <AiCosts lang={lang} report={costs} />}
+          </>
         )}
         <FacesSettings
           lang={lang}

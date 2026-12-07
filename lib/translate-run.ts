@@ -37,12 +37,24 @@ export async function keptTranslations(db: Db, refs: TextRef[], lang: Lang, memb
   if (refs.length === 0) return {};
   const kept = await cachedTranslations(db, refs, lang);
   // Made for the next reader, in all three languages: a translation is always kept in he, de and en.
-  translateLater(
-    refs.filter((ref) => !kept.has(refKey(ref))),
-    memberId,
-  );
+  // Each missing text is asked for at most once in a while on this server, so pages read while a long
+  // run is still translating don't pay for the same texts again (it happened: 2026-12-07).
+  const now = Date.now();
+  const missing = refs.filter((ref) => {
+    const key = refKey(ref);
+    if (kept.has(key) || now - (askedForReaders.get(key) ?? 0) < ASK_AGAIN_AFTER) return false;
+    askedForReaders.set(key, now);
+    return true;
+  });
+  if (askedForReaders.size > 50_000) askedForReaders.clear();
+  translateLater(missing, memberId);
   return Object.fromEntries(kept);
 }
+
+/** When a page last asked for each missing translation on this server (keptTranslations). */
+const askedForReaders = new Map<string, number>();
+/** A missing translation a page asked for is asked again only after this long (a run may still be making it). */
+const ASK_AGAIN_AFTER = 30 * 60_000;
 
 let lastNamesRun = 0;
 
