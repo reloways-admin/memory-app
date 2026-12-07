@@ -3,7 +3,9 @@ import { after } from "next/server";
 import { asc, eq, type SQL } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { getDb, type Db } from "@/lib/db/client";
-import { eventTitles, hearts, members, people, places } from "@/lib/db/schema";
+import { comments, eventTitles, hearts, members, people, places } from "@/lib/db/schema";
+import { faceUrl } from "@/lib/face";
+import { cardPortrait } from "@/lib/member-face";
 import { localMemberName } from "@/lib/local-names";
 import type { Lang } from "@/lib/dates";
 import { isLang } from "@/lib/i18n/messages";
@@ -17,7 +19,7 @@ import { findEvents, keptTitle } from "@/lib/events";
 import { countryName } from "@/lib/trips";
 import { holidaysIn, ownDayIn } from "@/lib/holidays";
 import { holidaySetsOf, ownDaysOf } from "@/lib/holiday-data";
-import { THREAD_SHOWN, type EventTitle, type TimeItem, type TimeLevel } from "@/lib/time-item";
+import { pickResponders, THREAD_SHOWN, type EventTitle, type TimeItem, type TimeLevel } from "@/lib/time-item";
 import { threadRefs } from "@/lib/translate";
 import type { ThreadItem } from "@/lib/thread";
 import { threadWithUrls } from "@/lib/page";
@@ -48,13 +50,20 @@ export async function timeItems(
   /** Who reads: a photo inside a chat moment that is hidden from them is left out (lib/calm-access.ts hiddenFor). */
   viewer?: Viewer,
 ): Promise<{ items: TimeItem[]; titles: Record<string, EventTitle> }> {
-  const [cards, heartRows, titleRows] = await Promise.all([
+  const answerer = { id: members.id, name: localMemberName(), photo: members.photo, picture: members.picture, portrait: cardPortrait };
+  const [cards, heartRows, commentRows, titleRows] = await Promise.all([
     loadCards(db, only?.where, undefined, undefined, only?.withHidden ?? false).then((list) => maybeTranslated(db, list, lang, true)),
     db
-      .select({ memoryId: hearts.memoryId, id: members.id, name: localMemberName() })
+      .select({ memoryId: hearts.memoryId, at: hearts.createdAt, ...answerer })
       .from(hearts)
       .innerJoin(members, eq(members.id, hearts.memberId))
       .orderBy(asc(hearts.createdAt)),
+    // Who commented, for the faces on the cards: never a personal comment (the card is the same for every reader).
+    db
+      .select({ memoryId: comments.memoryId, at: comments.createdAt, ...answerer })
+      .from(comments)
+      .innerJoin(members, eq(members.id, comments.memberId))
+      .where(eq(comments.personal, false)),
     db.select({ day: eventTitles.day, title: eventTitles.title, names: eventTitles.names, kind: eventTitles.kind, source: eventTitles.source, until: eventTitles.until }).from(eventTitles),
   ]);
   // What is said in recordings, in the reader's language where kept (the missing ones are made after the page).
@@ -76,6 +85,11 @@ export async function timeItems(
     thread?.map((message, index) => (message.text && said[`memory.message:${id}-${index}`] ? { ...message, text: said[`memory.message:${id}-${index}`] } : message)) ?? null;
   const heartsOf = new Map<string, { id: string; name: string }[]>();
   for (const row of heartRows) heartsOf.set(row.memoryId, [...(heartsOf.get(row.memoryId) ?? []), { id: row.id, name: row.name }]);
+  const answersOf = new Map<string, { id: string; name: string; face: string | null; at: Date }[]>();
+  for (const row of [...heartRows, ...commentRows]) {
+    const answer = { id: row.id, name: row.name, face: faceUrl({ photo: row.photo, picture: row.picture, portrait: row.portrait }), at: row.at };
+    answersOf.set(row.memoryId, [...(answersOf.get(row.memoryId) ?? []), answer]);
+  }
 
   const items: TimeItem[] = cards.map((card) => {
     const video = card.kind === "video" ? parseVideoUrl(card.videoUrl) : null;
@@ -118,6 +132,8 @@ export async function timeItems(
       author: card.authorId && card.authorName ? { id: card.authorId, name: card.authorName, face: card.authorFace } : null,
       hearts: heartsOf.get(card.id) ?? [],
       comments: card.comments,
+      hearted: heartsOf.has(card.id),
+      responders: pickResponders(answersOf.get(card.id) ?? []),
       sim: false,
     };
   });

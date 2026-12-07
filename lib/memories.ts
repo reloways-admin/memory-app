@@ -7,7 +7,7 @@ import type { Db } from "@/lib/db/client";
 import { faceUrl } from "@/lib/face";
 import { cardPortrait } from "@/lib/member-face";
 import { localMemberName, localName } from "@/lib/local-names";
-import { comments, hearts, memories, memoryPeople, members, people, places, settings } from "@/lib/db/schema";
+import { commentHearts, comments, hearts, memories, memoryPeople, members, people, places, settings } from "@/lib/db/schema";
 
 /** Everything a card or a memory page shows, read in a few queries. */
 export type MemoryCard = {
@@ -511,7 +511,22 @@ export async function memoryComments(db: Db, memoryId: string, forSelection?: { 
         : eq(comments.memoryId, memoryId),
     )
     .orderBy(asc(comments.createdAt));
-  return rows.map(({ memberPhoto, memberPicture, memberPortrait, ...row }) => ({ ...row, memberFace: faceUrl({ photo: memberPhoto, picture: memberPicture, portrait: memberPortrait }) }));
+  // Who left a heart on each comment: names, never a count.
+  const heartRows = rows.length
+    ? await db
+        .select({ commentId: commentHearts.commentId, id: members.id, name: localMemberName() })
+        .from(commentHearts)
+        .innerJoin(members, eq(members.id, commentHearts.memberId))
+        .where(inArray(commentHearts.commentId, rows.map((row) => row.id)))
+        .orderBy(asc(commentHearts.createdAt))
+    : [];
+  const heartsOf = new Map<string, { id: string; name: string }[]>();
+  for (const row of heartRows) heartsOf.set(row.commentId, [...(heartsOf.get(row.commentId) ?? []), { id: row.id, name: row.name }]);
+  return rows.map(({ memberPhoto, memberPicture, memberPortrait, ...row }) => ({
+    ...row,
+    memberFace: faceUrl({ photo: memberPhoto, picture: memberPicture, portrait: memberPortrait }),
+    hearts: heartsOf.get(row.id) ?? [],
+  }));
 }
 
 /** Who left a heart on a memory: names, never a count. */

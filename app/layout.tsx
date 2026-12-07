@@ -17,6 +17,7 @@ import { cookies } from "next/headers";
 import { THEME_COOKIE, themeOf } from "@/lib/theme";
 import { seesCalm, VIEW_COOKIE } from "@/lib/calm";
 import { calmState } from "@/lib/calm-access";
+import { ScrollArrows } from "@/components/ScrollArrows";
 
 // One family for everything: Google Sans (Hebrew and Latin), from Google Fonts, served by the app.
 const googleSans = Google_Sans({
@@ -90,6 +91,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         {viewer && settings ? (
           <Shell t={t} lang={lang} theme={theme} calm={calm} calmReady={calmInfo.ready} canLeave={calmInfo.access !== "family"} name={nameFor(settings, lang)} viewer={viewer} face={face} pendingRequests={pending} waiting={waiting} demo={isDemo()} demoRole={isPublicDemo() ? roleOf(viewer.id) : null}>
             {children}
+            <ScrollArrows labels={{ top: t.common.toTop, end: t.common.toEnd }} />
           </Shell>
         ) : (
           <main className="mx-auto min-h-dvh max-w-xl px-6 py-16">{children}</main>

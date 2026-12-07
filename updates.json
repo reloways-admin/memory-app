@@ -2,6 +2,42 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.49",
+      "date": "2026-12-07",
+      "notes": {
+        "he": [
+          "לב על תגובות: מתחת לכל תגובה יש לב קטן, ולידו השמות של מי שנתן לב, כמו על הזיכרון עצמו.",
+          "בכרטיסים בציר הזמן: לב קטן כשמישהו נתן לב, ופנים קטנות של עד שלושה שהגיבו או נתנו לב, האחרונים קודם. בלי מספרים.",
+          "במחשב, בדף ארוך: חץ לראש העמוד וחץ לסוף העמוד בפינה."
+        ],
+        "de": [
+          "Herzen für Kommentare: Unter jedem Kommentar ein kleines Herz, daneben die Namen derer, die eins gegeben haben, wie bei der Erinnerung selbst.",
+          "Auf der Zeitleiste: ein kleines Herz, wenn jemand eins gegeben hat, und kleine Gesichter von bis zu drei, die geantwortet oder ein Herz gegeben haben, die neuesten zuerst. Ohne Zahlen.",
+          "Am Computer, auf einer langen Seite: ein Pfeil nach oben und einer nach unten in der Ecke."
+        ],
+        "en": [
+          "Hearts on comments: under each comment a small heart, with the names of those who left one, as on the memory itself.",
+          "On the timeline cards: a small heart when someone left one, and small faces of up to three who commented or left a heart, the newest first. No numbers.",
+          "On a computer, on a long page: an arrow to the top and one to the end, in the corner."
+        ]
+      }
+    },
+    {
+      "version": "0.6.48",
+      "date": "2026-12-07",
+      "notes": {
+        "he": [
+          "באירועים מהצ׳אטים ב„לבדיקה” אין יותר „לשאול את המשפחה” כשהמבחר דולק: מי שרואה רק את המבחר לא יכול לפתוח את דף הימים, אז השאלה לא הייתה מגיעה לאף אחד. אירוע שכבר נשאל עליו אפשר עדיין להחזיר."
+        ],
+        "de": [
+          "Bei Ereignissen aus Chats unter „Zu prüfen“ gibt es „Die Familie fragen“ nicht mehr, solange die Auswahl an ist: Wer nur die Auswahl sieht, kann die Tage-Seite nicht öffnen, die Frage käme bei niemandem an. Schon gestellte Fragen lassen sich zurücknehmen."
+        ],
+        "en": [
+          "Events from chats under “To review” no longer offer “Ask the family” while the selection is on: those who see only the selection can't open the days page, so the question would reach no one. An event already asked about can still be taken back."
+        ]
+      }
+    },
+    {
       "version": "0.6.47",
       "date": "2026-12-07",
       "notes": {

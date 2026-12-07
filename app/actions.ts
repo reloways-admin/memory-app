@@ -29,6 +29,7 @@ import { after } from "next/server";
 import { getDb, type Db } from "@/lib/db/client";
 import {
   accessRequests,
+  commentHearts,
   comments,
   eventTitles,
   faces,
@@ -880,6 +881,30 @@ export async function toggleHeart(memoryId: string): Promise<{ hearted: boolean 
     return { hearted: false };
   }
   await db.insert(hearts).values({ memoryId, memberId: viewer.id }).onConflictDoNothing();
+  refresh();
+  return { hearted: true };
+}
+
+/**
+ * A heart on a comment, or taken back: only on a comment they may read (its memory they may see;
+ * a personal one only for its writer and those who see the personal area: lib/calm.ts).
+ */
+export async function toggleCommentHeart(commentId: unknown): Promise<{ hearted: boolean }> {
+  const viewer = await requireMember();
+  const parsed = z.string().min(1).max(64).safeParse(commentId);
+  if (!parsed.success) return { hearted: false };
+  const db = await getDb();
+  const row = (await db.select({ memoryId: comments.memoryId, memberId: comments.memberId, personal: comments.personal }).from(comments).where(eq(comments.id, parsed.data)).limit(1))[0];
+  if (!row || !(await mayTouch(db, viewer, row.memoryId))) return { hearted: false };
+  if (row.personal && row.memberId !== viewer.id && (await reachOf(db, await getSettings(db), viewer)).closed) return { hearted: false };
+  const where = and(eq(commentHearts.commentId, parsed.data), eq(commentHearts.memberId, viewer.id));
+  const existing = await db.select({ id: commentHearts.commentId }).from(commentHearts).where(where).limit(1);
+  if (existing[0]) {
+    await db.delete(commentHearts).where(where);
+    refresh();
+    return { hearted: false };
+  }
+  await db.insert(commentHearts).values({ commentId: parsed.data, memberId: viewer.id }).onConflictDoNothing();
   refresh();
   return { hearted: true };
 }

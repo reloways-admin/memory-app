@@ -3,7 +3,7 @@ import { formatDate, type Lang } from "@/lib/dates";
 import type { MemoryCard } from "@/lib/memories";
 import { mediaUrl } from "@/lib/page";
 import { parseVideoUrl } from "@/lib/video";
-import { CommentIcon, PlayIcon, QuoteIcon } from "./Icons";
+import { CommentIcon, HeartIcon, PlayIcon, QuoteIcon } from "./Icons";
 import { Waveform } from "./AudioPlayer";
 import { formatDuration } from "@/lib/audio";
 import { StampMark } from "./StampMark";
@@ -119,12 +119,13 @@ export function MemoryTile({
 /** A quiet line under a memory: when, who, where. No counts: this is not a feed. */
 function MemoryMeta({ card, date }: { card: MemoryCard; date: string | null }) {
   const names = card.people.map((person) => person.name).join(", ");
-  if (!date && !names && !card.placeName && card.comments === 0) return null;
+  if (!date && !names && !card.placeName && card.comments === 0 && card.hearts === 0) return null;
   return (
     <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-faint">
       {date && <span className="text-soft">{date}</span>}
       {names && <bdi className="truncate">{names}</bdi>}
       {card.placeName && <bdi className="truncate">{card.placeName}</bdi>}
+      {card.hearts > 0 && <HeartIcon size={13} filled className="text-glow" />}
       {card.comments > 0 && <CommentIcon size={13} />}
     </div>
   );

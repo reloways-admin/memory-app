@@ -29,9 +29,10 @@ export type EventItem = {
 /**
  * Events a chat tells about, each with everyone's photos from those days and who added them:
  * name those days (they become one named group on the timeline), ask the family about them
- * (/help/days), or drop the suggestion.
+ * (/help/days), or drop the suggestion. While the selection is on, the family can't open /help/days,
+ * so asking is offered only when `canAsk` (one already asked can still be taken back).
  */
-export function EventReview({ lang, items: initial, goes }: { lang: Lang; items: EventItem[]; goes?: string }) {
+export function EventReview({ lang, items: initial, goes, canAsk = true }: { lang: Lang; items: EventItem[]; goes?: string; canAsk?: boolean }) {
   const tr = useReviewTranslation();
   // The AI's name as it came: only that is translated (a name being changed here isn't saved yet).
   const [named] = useState(() => new Map(initial.map((item) => [item.id, item.name])));
@@ -122,14 +123,16 @@ export function EventReview({ lang, items: initial, goes }: { lang: Lang; items:
                 <CheckIcon size={16} />
                 {c.name}
               </button>
-              <button
-                type="button"
-                onClick={() => act(item.id, item.asked ? "unask" : "ask")}
-                disabled={busy.has(item.id)}
-                className={`rounded-full px-4 py-2 text-sm font-medium ring-1 disabled:opacity-50 ${item.asked ? "bg-glow-soft ring-glow/40" : "bg-card ring-line hover:ring-ink/30"}`}
-              >
-                {item.asked ? `${c.asked} · ${c.unask}` : c.ask}
-              </button>
+              {(canAsk || item.asked) && (
+                <button
+                  type="button"
+                  onClick={() => act(item.id, item.asked ? "unask" : "ask")}
+                  disabled={busy.has(item.id)}
+                  className={`rounded-full px-4 py-2 text-sm font-medium ring-1 disabled:opacity-50 ${item.asked ? "bg-glow-soft ring-glow/40" : "bg-card ring-line hover:ring-ink/30"}`}
+                >
+                  {item.asked ? `${c.asked} · ${c.unask}` : c.ask}
+                </button>
+              )}
               <button type="button" onClick={() => act(item.id, "drop")} disabled={busy.has(item.id)} className="rounded-full bg-raised px-4 py-2 text-sm font-medium text-soft hover:text-ink disabled:opacity-50">
                 {c.dismiss}
               </button>

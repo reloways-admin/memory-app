@@ -17,7 +17,7 @@ import { LivePhoto } from "@/components/LivePhoto";
 import { HoverLive } from "@/components/HoverLive";
 import { OpenablePhoto } from "@/components/PhotoViewer";
 import { downloadName } from "@/lib/download-name";
-import { ChevronIcon, CommentIcon, EditIcon, PlaceIcon, PlayIcon, QuoteIcon, VoiceIcon } from "@/components/Icons";
+import { ChevronIcon, CommentIcon, EditIcon, HeartIcon, PlaceIcon, PlayIcon, QuoteIcon, VoiceIcon } from "@/components/Icons";
 import { AudioPlayer, Waveform } from "@/components/AudioPlayer";
 import { ChatThread } from "@/components/ChatThread";
 import { senderFaces, type ChatFaces, type ThreadItem } from "@/lib/thread";
@@ -1488,7 +1488,23 @@ function Tile({
       {(item.kind === "story" || item.kind === "note" || item.kind === "audio" || item.kind === "chat") && item.author && <bdi className="truncate">{item.author.name}</bdi>}
       {names && <bdi className="truncate">{names}</bdi>}
       {item.place && <bdi className="truncate">{item.place.name}</bdi>}
-      {item.comments > 0 && <CommentIcon size={13} />}
+      {(item.hearted || item.comments > 0) && (
+        <span className="inline-flex items-center gap-1.5">
+          {item.hearted && <HeartIcon size={13} filled className="text-glow" />}
+          {item.comments > 0 && <CommentIcon size={13} />}
+          {/* Who answered it (a heart or a comment for everyone), newest first: faces, not a number. */}
+          {item.responders && item.responders.length > 0 && (
+            <span className="flex items-center" title={item.responders.map((person) => person.name).join(", ")}>
+              <span className="sr-only">{t.time.answered(item.responders.map((person) => person.name).join(", "))}</span>
+              {item.responders.map((person, i) => (
+                <span key={i} className={`rounded-full ring-2 ring-paper ${i > 0 ? "-ms-1.5" : ""}`}>
+                  <Avatar name={person.name} src={person.face} size={16} />
+                </span>
+              ))}
+            </span>
+          )}
+        </span>
+      )}
     </span>
   );
 

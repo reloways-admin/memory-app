@@ -65,6 +65,8 @@ const en = {
     voice: "Voices",
   },
   common: {
+    toTop: "To the top",
+    toEnd: "To the end",
     namesTitle: "The name in each language",
     namesHelp: "Suggested by the AI. Fix it here if it isn't right.",
     save: "Save",
@@ -148,6 +150,7 @@ const en = {
     undated: "Without a date",
   },
   time: {
+    answered: (names: string) => `Answered by ${names}`,
     levels: ["Life", "Years", "Months", "Moments"],
     zoomIn: "Closer",
     zoomOut: "Further",
@@ -1695,6 +1698,8 @@ const de: Messages = {
     voice: "Stimmen",
   },
   common: {
+    toTop: "Nach oben",
+    toEnd: "Nach unten",
     namesTitle: "Der Name in jeder Sprache",
     namesHelp: "Von der KI vorgeschlagen. Hier korrigieren, wenn etwas nicht stimmt.",
     save: "Speichern",
@@ -1778,6 +1783,7 @@ const de: Messages = {
     undated: "Ohne Datum",
   },
   time: {
+    answered: (names) => `Geantwortet: ${names}`,
     levels: ["Leben", "Jahre", "Monate", "Momente"],
     zoomIn: "Näher",
     zoomOut: "Weiter weg",
@@ -3325,6 +3331,8 @@ const he: Messages = {
     voice: "קולות",
   },
   common: {
+    toTop: "לראש העמוד",
+    toEnd: "לסוף העמוד",
     namesTitle: "השם בכל שפה",
     namesHelp: "ה־AI מציע. אם משהו לא נכון, אפשר לתקן כאן.",
     save: "לשמור",
@@ -3408,6 +3416,7 @@ const he: Messages = {
     undated: "בלי תאריך",
   },
   time: {
+    answered: (names: string) => `הגיבו: ${names}`,
     levels: ["כל החיים", "שנים", "חודשים", "רגעים"],
     zoomIn: "להתקרב",
     zoomOut: "להתרחק",

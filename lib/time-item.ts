@@ -48,12 +48,34 @@ export type TimeItem = {
   author: { id: string; name: string; face: string | null } | null;
   hearts: { id: string; name: string }[];
   comments: number;
+  /** Whether anyone left a heart: a small heart on its card (the names are on its sheet). */
+  hearted?: boolean;
+  /** Up to three of those who left a heart or a comment for everyone, newest first: their faces on its card. */
+  responders?: Responder[];
   /** A copy made in the demo to try many photos (?sim=1). */
   sim: boolean;
   /** A note's place on the wall, opened instead of a memory's page; its colour there (lib/wall.ts: noteTone). */
   href?: string;
   tone?: number;
 };
+
+export type Responder = { name: string; face: string | null };
+
+/**
+ * Who answered a memory, for its small card: those who left a heart or a comment (never a personal
+ * one: the card is the same for every reader), each once, the newest first, at most three.
+ */
+export function pickResponders(answers: { id: string; name: string; face: string | null; at: Date }[], most = 3): Responder[] {
+  const seen = new Set<string>();
+  const out: Responder[] = [];
+  for (const answer of [...answers].sort((a, b) => b.at.getTime() - a.at.getTime())) {
+    if (seen.has(answer.id)) continue;
+    seen.add(answer.id);
+    out.push({ name: answer.name, face: answer.face });
+    if (out.length === most) break;
+  }
+  return out;
+}
 
 /**
  * A memory as the timeline is sent it (app/page.tsx → components/TimeCanvas.tsx): only what its

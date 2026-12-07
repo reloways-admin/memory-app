@@ -1,13 +1,14 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { useDraft } from "@/lib/use-draft";
-import { addComment, deleteComment, editComment } from "@/app/actions";
+import { addComment, deleteComment, editComment, toggleCommentHeart } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { Translatable } from "./Translate";
 import { Avatar } from "./Avatar";
 import { ShareWhere } from "./ShareWhere";
+import { HeartIcon } from "./Icons";
 
 type Note = {
   id: string;
@@ -19,6 +20,8 @@ type Note = {
   memberFace: string | null;
   /** Written as personal: only in the personal area (lib/calm.ts). */
   personal?: boolean;
+  /** Who left a heart on it: names, never a count. */
+  hearts?: { id: string; name: string }[];
 };
 
 const LOCALE: Record<Lang, string> = { he: "he-IL", de: "de-DE", en: "en-GB" };
@@ -136,18 +139,19 @@ export function Comments({
                     kept={kept}
                     parts={[{ kind: "comment", id: note.id, text: note.text, className: "words mt-0.5 leading-relaxed" }]}
                   />
-                  {(own || admin) && (
-                    <div className="mt-1 flex gap-4 text-xs">
-                      {own && (
-                        <button type="button" onClick={() => setEditing({ id: note.id, text: note.text })} className="font-medium text-glow hover:underline">
-                          {t.common.edit}
-                        </button>
-                      )}
+                  <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                    <CommentHeart commentId={note.id} viewer={viewer} hearts={note.hearts ?? []} labels={{ heart: t.memory.heart, remove: t.memory.removeHeart }} />
+                    {own && (
+                      <button type="button" onClick={() => setEditing({ id: note.id, text: note.text })} className="font-medium text-glow hover:underline">
+                        {t.common.edit}
+                      </button>
+                    )}
+                    {(own || admin) && (
                       <button type="button" onClick={() => start(() => deleteComment(note.id))} className="text-faint hover:text-ink">
                         {labels.remove}
                       </button>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
               </li>
             );
@@ -199,5 +203,41 @@ export function Comments({
         </div>
       </form>
     </section>
+  );
+}
+
+/** A small heart under a comment, and the names of those who left one (as on the memory: never a count). */
+function CommentHeart({
+  commentId,
+  viewer,
+  hearts,
+  labels,
+}: {
+  commentId: string;
+  viewer: { id: string; name: string };
+  hearts: { id: string; name: string }[];
+  labels: { heart: string; remove: string };
+}) {
+  const [list, setList] = useOptimistic(hearts);
+  const [, start] = useTransition();
+  const mine = list.some((person) => person.id === viewer.id);
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <button
+        type="button"
+        aria-pressed={mine}
+        aria-label={mine ? labels.remove : labels.heart}
+        onClick={() =>
+          start(async () => {
+            setList(mine ? list.filter((person) => person.id !== viewer.id) : [...list, { id: viewer.id, name: viewer.name }]);
+            await toggleCommentHeart(commentId);
+          })
+        }
+        className={`-m-1.5 inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors ${mine ? "text-glow" : "text-faint hover:text-ink"}`}
+      >
+        <HeartIcon size={15} filled={mine} />
+      </button>
+      {list.length > 0 && <bdi className="text-soft">{list.map((person) => person.name).join(", ")}</bdi>}
+    </span>
   );
 }

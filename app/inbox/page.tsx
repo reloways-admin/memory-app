@@ -307,7 +307,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       {show !== "all" && tabs.find((tab) => tab.key === show)?.n === 0 && <p className="mt-8 text-soft">{t.import.filter.none}</p>}
       {/* One switch for the whole list: what the chats said and what the AI wrote, in my language. */}
       <ReviewTranslation lang={lang} enabled={aiEnabled() || fakeAi()}>
-      <EventReview lang={lang} items={events} goes={t.goes.events} />
+      <EventReview lang={lang} items={events} goes={t.goes.events} canAsk={!selectionOn} />
       <LinkReview lang={lang} items={links} goes={t.goes.links} selection={selectionOn} />
       <MomentReview lang={lang} items={moments} goes={goes} />
       <VoiceReview lang={lang} name={nameFor(settings, lang)} items={voices} transcribeOn={transcriptionAvailable()} goes={goes} />

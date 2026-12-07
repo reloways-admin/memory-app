@@ -838,6 +838,21 @@ export const hearts = pgTable(
   (t) => [primaryKey({ columns: [t.memoryId, t.memberId] })],
 );
 
+/** One heart per member per comment: shown with names under it, never a count (components/Comments.tsx). */
+export const commentHearts = pgTable(
+  "comment_hearts",
+  {
+    commentId: text("comment_id")
+      .notNull()
+      .references(() => comments.id, { onDelete: "cascade" }),
+    memberId: text("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.commentId, t.memberId] })],
+);
+
 /**
  * The wall: words without a photo, apart from the timeline (a note to him, a thought, a line
  * of longing). Not dated to his life: dated by when they were written.
