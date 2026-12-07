@@ -74,3 +74,14 @@ export function ThemeChoice({ initial, labels }: { initial: Theme; labels: { tit
     </section>
   );
 }
+
+/** The same, as a line in the person's menu (components/UserMenu.tsx). */
+export function ThemeMenuItem({ initial, labels, className }: { initial: Theme; labels: { toDark: string; toLight: string }; className: string }) {
+  const theme = useTheme(initial);
+  return (
+    <button type="button" onClick={() => apply(theme === "dark" ? "light" : "dark")} aria-pressed={theme === "dark"} className={`${className} w-full text-start`}>
+      {theme === "dark" ? <SunIcon size={19} className="shrink-0 text-soft" /> : <MoonIcon size={19} className="shrink-0 text-soft" />}
+      {theme === "dark" ? labels.toLight : labels.toDark}
+    </button>
+  );
+}

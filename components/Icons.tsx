@@ -258,3 +258,18 @@ export const MoonIcon = (p: Props) => (
     <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />
   </Svg>
 );
+
+/** A bell: what's new on the site, for admins (app/activity). */
+export const BellIcon = (p: Props) => (
+  <Svg {...p}>
+    <path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 2h-15l1.5-2Z" />
+    <path d="M10 20.5a2 2 0 0 0 4 0" />
+  </Svg>
+);
+
+/** A small chevron pointing down: a menu that opens below. */
+export const ChevronDownIcon = (p: Props) => (
+  <Svg {...p}>
+    <path d="m7 10 5 5 5-5" />
+  </Svg>
+);

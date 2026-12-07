@@ -11,13 +11,14 @@ import { nameFor } from "@/lib/names";
 import { isAdmin } from "@/lib/auth";
 import { pendingRequestCount } from "@/lib/wall";
 import { count, eq } from "drizzle-orm";
-import { inbox, voiceInbox, momentInbox, linkInbox, eventInbox } from "@/lib/db/schema";
+import { inbox, voiceInbox, momentInbox, linkInbox, eventInbox, members } from "@/lib/db/schema";
 import "./globals.css";
 import { cookies } from "next/headers";
 import { THEME_COOKIE, themeOf } from "@/lib/theme";
 import { seesCalm, VIEW_COOKIE } from "@/lib/calm";
 import { calmState } from "@/lib/calm-access";
 import { ScrollArrows } from "@/components/ScrollArrows";
+import { unseenActivity } from "@/lib/activity";
 
 // One family for everything: Google Sans (Hebrew and Latin), from Google Fonts, served by the app.
 const googleSans = Google_Sans({
@@ -47,9 +48,14 @@ async function placeInfo() {
     const calm = viewer ? await calmState(db, settings, viewer) : { ready: false, access: "family" as const, preview: false };
     // Their picture in the header: their own, Google's, else their card's close-up (lib/member-face.ts).
     const face = viewer ? await viewerFace(db, viewer) : null;
-    return { settings, viewer, pending, waiting, calm, face };
+    // For admins: what others did since they last opened "Updates" (lib/activity.ts), a number on the bell.
+    const news =
+      viewer && isAdmin(viewer)
+        ? await unseenActivity(db, viewer, (await db.select({ at: members.updatesSeenAt }).from(members).where(eq(members.id, viewer.id)).limit(1))[0]?.at ?? null)
+        : 0;
+    return { settings, viewer, pending, waiting, calm, face, news };
   } catch {
-    return { settings: null, viewer: null, pending: 0, waiting: 0, calm: { ready: false, access: "family" as const, preview: false }, face: null };
+    return { settings: null, viewer: null, pending: 0, waiting: 0, calm: { ready: false, access: "family" as const, preview: false }, face: null, news: 0 };
   }
 }
 
@@ -78,7 +84,7 @@ export async function generateViewport(): Promise<Viewport> {
 }
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const { settings, viewer, pending, waiting, calm: calmInfo, face } = await placeInfo();
+  const { settings, viewer, pending, waiting, calm: calmInfo, face, news } = await placeInfo();
   const lang = await viewerLang(viewer?.lang, settings?.defaultLang);
   const t = messagesFor(lang);
   // In the quiet selection the frame is quiet too: no menu of sections, no lists to work through (lib/calm.ts).
@@ -89,7 +95,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     <html lang={lang} dir={t.dir} data-theme={theme} className={googleSans.variable}>
       <body className="bg-paper text-ink antialiased">
         {viewer && settings ? (
-          <Shell t={t} lang={lang} theme={theme} calm={calm} calmReady={calmInfo.ready} canLeave={calmInfo.access !== "family"} name={nameFor(settings, lang)} viewer={viewer} face={face} pendingRequests={pending} waiting={waiting} demo={isDemo()} demoRole={isPublicDemo() ? roleOf(viewer.id) : null}>
+          <Shell t={t} lang={lang} theme={theme} calm={calm} calmReady={calmInfo.ready} canLeave={calmInfo.access !== "family"} name={nameFor(settings, lang)} viewer={viewer} face={face} pendingRequests={pending} waiting={waiting} news={news} demo={isDemo()} demoRole={isPublicDemo() ? roleOf(viewer.id) : null}>
             {children}
             <ScrollArrows labels={{ top: t.common.toTop, end: t.common.toEnd }} />
           </Shell>

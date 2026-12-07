@@ -1,14 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { signOut } from "@/app/actions";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { setLanguage, signOut } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
-import { AlbumIcon, HeartIcon, InboxIcon, KeyIcon, MenuIcon, PlaceIcon, ShowsIcon, SignOutIcon, StackIcon, UserIcon, VoiceIcon } from "./Icons";
+import { LANGS, MESSAGES } from "@/lib/i18n/messages";
+import type { Theme } from "@/lib/theme";
+import { AlbumIcon, BellIcon, GlobeIcon, HeartIcon, InboxIcon, KeyIcon, MenuIcon, PlaceIcon, ShowsIcon, SignOutIcon, StackIcon, UserIcon, VoiceIcon } from "./Icons";
+import { ThemeMenuItem } from "./ThemeSwitch";
 import { chooseView } from "@/app/calm-actions";
 
-/** The viewer's own menu: my settings, places, the admin page (with waiting requests), signing out. */
+/** In the order people look for them on this site, each in its own letters. */
+const ORDER: Lang[] = ["he", "de", "en"].filter((code): code is Lang => (LANGS as readonly string[]).includes(code));
+
+/**
+ * The viewer's own menu: my settings, places, the admin page (with waiting requests), "Updates" for
+ * admins, the language and light or dark (out of the top bar, so it stays short), signing out.
+ */
 export function UserMenu({
+  lang,
+  theme,
   name,
   picture,
   admin,
@@ -20,6 +31,7 @@ export function UserMenu({
   labels,
 }: {
   lang: Lang;
+  theme: Theme;
   name: string;
   /** The member's photo from Google, if any. */
   picture?: string | null;
@@ -46,9 +58,14 @@ export function UserMenu({
     voice: string;
     signOut: string;
     pending: string;
+    activity: string;
+    language: string;
+    toDark: string;
+    toLight: string;
   };
 }) {
   const [open, setOpen] = useState(false);
+  const [changing, start] = useTransition();
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -133,6 +150,12 @@ export function UserMenu({
           </Link>
           </>
           )}
+          {admin && !calm && (
+            <Link href="/activity" onClick={() => setOpen(false)} className={item}>
+              <BellIcon size={19} className={icon} />
+              {labels.activity}
+            </Link>
+          )}
           {admin && (
             <Link href="/calm" onClick={() => setOpen(false)} className={item}>
               <AlbumIcon size={19} className={icon} />
@@ -146,6 +169,30 @@ export function UserMenu({
               {pending > 0 && <span className="rounded-full bg-glow-soft px-2 py-0.5 text-xs font-medium text-ink">{labels.pending}</span>}
             </Link>
           )}
+          <div className="mt-1 border-t border-line pt-1">
+            <div className="flex items-center gap-3 px-3 py-2">
+              <GlobeIcon size={19} className={icon} />
+              <span className="sr-only">{labels.language}</span>
+              <div role="group" aria-label={labels.language} className="flex flex-1 gap-1">
+                {ORDER.map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    lang={code}
+                    aria-pressed={code === lang}
+                    disabled={changing}
+                    onClick={() => {
+                      if (code !== lang) start(() => setLanguage(code));
+                    }}
+                    className={`flex-1 rounded-full px-2 py-1.5 text-[13px] ${code === lang ? "bg-ink font-semibold text-paper" : "text-soft ring-1 ring-line hover:text-ink"} disabled:opacity-60`}
+                  >
+                    {MESSAGES[code].langName}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <ThemeMenuItem initial={theme} labels={{ toDark: labels.toDark, toLight: labels.toLight }} className={item} />
+          </div>
           <form action={signOut} className="mt-1 border-t border-line pt-1">
             <button type="submit" className={`${item} w-full text-start text-soft`}>
               <SignOutIcon size={19} className={`${icon} rtl:-scale-x-100`} />

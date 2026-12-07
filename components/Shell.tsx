@@ -10,9 +10,8 @@ import type { Messages } from "@/lib/i18n/messages";
 import { NavLink } from "./NavLink";
 import { UserMenu } from "./UserMenu";
 import { ReviewBanner } from "./ReviewBanner";
-import { AskIcon, PeopleIcon, PlusIcon, TimelineIcon, WallIcon } from "./Icons";
-import { LangSwitch } from "./LangSwitch";
-import { ThemeSwitch } from "./ThemeSwitch";
+import { AskIcon, BellIcon, PeopleIcon, PlusIcon, TimelineIcon, WallIcon } from "./Icons";
+import { NavMore } from "./NavMore";
 import type { Theme } from "@/lib/theme";
 
 /** The frame of every signed-in page: a glass top bar, and on phones a floating bar below. */
@@ -28,6 +27,7 @@ export function Shell({
   face,
   pendingRequests = 0,
   waiting = 0,
+  news = 0,
   demo = false,
   demoRole = null,
   children,
@@ -49,6 +49,8 @@ export function Shell({
   pendingRequests?: number;
   /** Photos this member brought in that wait for their review. */
   waiting?: number;
+  /** For admins: what others did since they last opened "Updates" (lib/activity.ts), on the bell. */
+  news?: number;
   demo?: boolean;
   /** In the public demo: which door the visitor came in by (lib/demo.ts), to change it. */
   demoRole?: DemoRole | null;
@@ -83,11 +85,17 @@ export function Shell({
               {t.nav.timeline}
             </NavLink>
             <NavLink href="/wall">{t.nav.wall}</NavLink>
-            <NavLink href="/voice">{t.nav.voice}</NavLink>
             <NavLink href="/people">{t.nav.people}</NavLink>
-            <NavLink href="/places">{t.nav.places}</NavLink>
-            <NavLink href="/shows">{t.nav.shows}</NavLink>
             <NavLink href="/ask">{t.nav.ask}</NavLink>
+            {/* The pages used less often, so the bar fits in every language (components/NavMore.tsx). */}
+            <NavMore
+              label={t.nav.more}
+              links={[
+                { href: "/voice", label: t.nav.voice },
+                { href: "/places", label: t.nav.places },
+                { href: "/shows", label: t.nav.shows },
+              ]}
+            />
           </nav>
           )}
           <div className="ms-auto flex shrink-0 items-center gap-2">
@@ -103,11 +111,26 @@ export function Shell({
                 {t.nav.add}
               </Link>
             )}
-            {/* The language, one tap away on every page (components/LangSwitch.tsx). */}
-            <ThemeSwitch initial={theme} labels={{ toDark: t.theme.toDark, toLight: t.theme.toLight }} />
-            <LangSwitch lang={lang} label={t.nav.language} />
+            {/* For admins: what's new on the site (app/activity), with how many things since they last looked. */}
+            {isAdmin(viewer) && !calm && (
+              <Link
+                href="/activity"
+                aria-label={news > 0 ? `${t.activity.title}: ${t.activity.newCount(news)}` : t.activity.title}
+                title={t.activity.title}
+                className="relative grid h-9 w-9 place-items-center rounded-full text-soft ring-1 ring-line hover:text-ink"
+              >
+                <BellIcon size={18} />
+                {news > 0 && (
+                  <span className="absolute -end-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-glow px-1 text-[11px] font-bold tabular-nums text-glow-ink ring-2 ring-paper">
+                    {news > 99 ? "99+" : news}
+                  </span>
+                )}
+              </Link>
+            )}
+            {/* The language and light or dark are in the person's menu, so the bar stays short. */}
             <UserMenu
               lang={lang}
+              theme={theme}
               name={viewer.name}
               picture={face}
               admin={isAdmin(viewer)}
@@ -129,6 +152,10 @@ export function Shell({
                 voice: t.nav.voice,
                 signOut: t.nav.signOut,
                 pending: pendingRequests > 0 ? t.requests.pending(pendingRequests) : "",
+                activity: t.activity.title,
+                language: t.nav.language,
+                toDark: t.theme.toDark,
+                toLight: t.theme.toLight,
               }}
             />
           </div>

@@ -114,6 +114,8 @@ export const members = pgTable("members", {
   alertEmail: boolean("alert_email").notNull().default(true),
   /** When that email last went to this admin: the next one says what came in since then. */
   alertSentAt: timestamp("alert_sent_at", { withTimezone: true }),
+  /** For admins: when they last opened "Updates" (app/updates): what came after is new, a number on the bell. */
+  updatesSeenAt: timestamp("updates_seen_at", { withTimezone: true }),
   createdAt: createdAt(),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
 });

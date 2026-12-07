@@ -2,6 +2,39 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.51",
+      "date": "2026-12-07",
+      "notes": {
+        "he": [
+          "עריכת זיכרון בשפה שלך: כיתוב שנכתב בשפה אחרת נפתח בתרגום לשפה שלך, עם «להציג את המקור». מה שמשנים הופך לכיתוב, והשפות האחרות מתורגמות ממנו. אם לא נוגעים בכיתוב, המקור נשאר."
+        ],
+        "de": [
+          "Erinnerungen in deiner Sprache bearbeiten: Ein Text in einer anderen Sprache öffnet sich in der Übersetzung, mit „Original zeigen“. Was du änderst, wird der Text, und die anderen Sprachen werden daraus übersetzt. Unverändert bleibt das Original."
+        ],
+        "en": [
+          "Editing in your language: words written in another language open in their translation, with “Show the original”. What you change becomes the words, and the other languages are translated from it. Left as they are, the original stays."
+        ]
+      }
+    },
+    {
+      "version": "0.6.50",
+      "date": "2026-12-07",
+      "notes": {
+        "he": [
+          "עדכונים למנהלים: פעמון בראש הדף עם מספר של מה שחדש. הוא פותח דף עם «מה חדש» (תגובות, לבבות, פתקים, זיכרונות של אחרים, תשובות על השנים, בקשות וכניסות ראשונות) ו«מה עשיתי» (מה נכנס לאתר ממך, לאן ומתי, עם «לראות אותם», העלאות, הזמנות ושאלות).",
+          "הכותרת קצרה יותר: ציר הזמן, קיר, אנשים ולשאול, וב«עוד» קולות, מקומות ומצגות. השפה והמצב הכהה עברו לתפריט שנפתח מהתמונה שלך."
+        ],
+        "de": [
+          "Neuigkeiten für Admins: oben eine Glocke mit der Zahl dessen, was neu ist. Sie öffnet „Was neu ist“ (Kommentare, Herzen, Notizen, Erinnerungen anderer, Antworten zu Jahren, Anfragen, erste Besuche) und „Was du getan hast“ (was von dir auf die Seite kam, wohin und wann, mit „Ansehen“).",
+          "Die obere Leiste ist kürzer: Zeitleiste, Pinnwand, Menschen, Fragen, und unter „Mehr“ Stimmen, Orte, Präsentationen. Sprache und Dunkelmodus sind im Menü hinter deinem Bild."
+        ],
+        "en": [
+          "Updates for admins: a bell at the top with how much is new. It opens “What's new” (comments, hearts, notes, others' memories, answers about years, requests, first visits) and “What you did” (what went onto the site from you, where and when, with “See them”, uploads, invitations, questions).",
+          "The top bar is shorter: Timeline, Wall, People, Ask, and under “More” Voices, Places, Shows. Language and dark mode moved into the menu behind your picture."
+        ]
+      }
+    },
+    {
       "version": "0.6.49",
       "date": "2026-12-07",
       "notes": {
