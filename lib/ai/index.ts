@@ -132,7 +132,7 @@ ${RULES}`;
     parts.push({ type: "image", jpegBase64: photo.jpegBase64 });
   }
   parts.push({ type: "text", text: `Answer for every photo index: ${photos.map((photo) => photo.index).join(", ")}.` });
-  const answer = await generate(db, "photo_suggestions", { name: "photo_suggestions", system, parts, schema: photoSuggestionSchema, effort: "low" }, memberId);
+  const answer = await generate(db, "photo_suggestions", { light: true, name: "photo_suggestions", system, parts, schema: photoSuggestionSchema, effort: "low" }, memberId);
   const thisYear = new Date().getFullYear();
   return answer.photos.map((photo) => ({
     index: photo.index,
@@ -221,7 +221,7 @@ ${personName ? `In ${LANG_NAME[lang]}, the person remembered is written ${person
 If a text is already in ${LANG_NAME[lang]}, return it unchanged.
 Answer for every key, with the language the text was written in.`;
   const text = items.map((item) => `<text key="${item.key}">\n${item.text}\n</text>`).join("\n\n");
-  const answer = await generate(db, "translate", { name: "translations", system, parts: [{ type: "text", text }], schema: translationSchema, effort: "low" }, memberId);
+  const answer = await generate(db, "translate", { light: true, name: "translations", system, parts: [{ type: "text", text }], schema: translationSchema, effort: "low" }, memberId);
   const wanted = new Set(items.map((item) => item.key));
   return answer.items
     .filter((item) => wanted.has(item.key) && item.translation.trim())
@@ -250,7 +250,7 @@ A person: never a different name and never a translation of its meaning. Only th
 A family word that is not a name (Oma, Tante Lisa, סבתא) is translated as a family would say it (Oma: Grandma, סבתא).
 Keep the spelling the family used in its own language exactly. Add nothing and explain nothing. Answer for every key.`;
   const text = items.map((item) => `<${item.kind} key="${item.key}">${item.name}</${item.kind}>`).join("\n");
-  const answer = await generate(db, "names", { name: "names", system, parts: [{ type: "text", text }], schema: namesSchema, effort: "low" }, memberId);
+  const answer = await generate(db, "names", { light: true, name: "names", system, parts: [{ type: "text", text }], schema: namesSchema, effort: "low" }, memberId);
   const wanted = new Set(items.map((item) => item.key));
   return answer.items
     .filter((item) => wanted.has(item.key) && item.he.trim() && item.de.trim() && item.en.trim())
@@ -357,7 +357,7 @@ ${RULES}`;
     parts.push({ type: "image", jpegBase64: photo.jpegBase64 });
   }
   parts.push({ type: "text", text: `Answer for every photo index: ${photos.map((photo) => photo.index).join(", ")}.` });
-  const answer = await generate(db, "import_sort", { name: "sorted_photos", system, parts, schema: sortSchema, effort: "low" }, memberId);
+  const answer = await generate(db, "import_sort", { light: true, name: "sorted_photos", system, parts, schema: sortSchema, effort: "low" }, memberId);
   const thisYear = new Date().getFullYear();
   return answer.photos.map((photo) => ({
     index: photo.index,

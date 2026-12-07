@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.52",
+      "date": "2026-12-07",
+      "notes": {
+        "he": [
+          "חיסכון ב־AI: התרגומים, השמות בכל שפה והמילים לכל תמונה (בהעלאה ובבקשת תיאור) עוברים למודל קל יותר, Claude Sonnet, בחצי מחיר. שאר העבודה נשארת על המודל הראשי."
+        ],
+        "de": [
+          "Sparsamer mit der KI: Übersetzungen, Namen in jeder Sprache und die Worte zu jedem Foto (beim Hochladen und auf Wunsch) laufen jetzt auf einem leichteren Modell, Claude Sonnet, zum halben Preis. Der Rest bleibt beim Hauptmodell."
+        ],
+        "en": [
+          "Lighter on the AI bill: translations, names in each language and the words for each photo (on upload and on request) now run on a lighter model, Claude Sonnet, at half the price. The rest stays on the main model."
+        ]
+      }
+    },
+    {
       "version": "0.6.51",
       "date": "2026-12-07",
       "notes": {

@@ -23,6 +23,11 @@ export type GenerateInput<T> = {
   parts: Part[];
   schema: z.ZodType<T>;
   effort: "low" | "medium";
+  /**
+   * The everyday, many-at-once work (translations, the words for each photo): on Claude, a lighter
+   * model at half the price (lib/ai/claude.ts: claudeLightModel). The rest keeps the main model.
+   */
+  light?: boolean;
 };
 
 export type GenerateResult<T> = {

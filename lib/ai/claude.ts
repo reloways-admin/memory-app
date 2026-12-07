@@ -14,10 +14,21 @@ export function claudeModel(): string {
   return process.env.CLAUDE_MODEL || CLAUDE_DEFAULT_MODEL;
 }
 
+/**
+ * For the everyday, many-at-once work (GenerateInput.light): translations and the words for each
+ * photo. Half the price of the main model; chosen on 2026-12-07 after two top-ups in one day.
+ * CLAUDE_LIGHT_MODEL changes it without a code change.
+ */
+export const CLAUDE_LIGHT_DEFAULT = "claude-sonnet-5-5";
+
+export function claudeLightModel(): string {
+  return process.env.CLAUDE_LIGHT_MODEL || CLAUDE_LIGHT_DEFAULT;
+}
+
 export async function claudeGenerate<T>(input: GenerateInput<T>): Promise<GenerateResult<T>> {
   // Reads ANTHROPIC_API_KEY from the environment; never passed in code.
   const client = new Anthropic({ timeout: 120_000, maxRetries: 1 });
-  const model = claudeModel();
+  const model = input.light ? claudeLightModel() : claudeModel();
   const content: Anthropic.Beta.BetaContentBlockParam[] = input.parts.map((part) =>
     part.type === "text"
       ? { type: "text" as const, text: part.text }
