@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sortedDate } from "@/lib/import/sorted-date";
+import { keptInsideYear, sortedDate } from "@/lib/import/sorted-date";
 
 const camera = { date: "2026-11-29", approx: false, dateSource: "camera" };
 
@@ -40,5 +40,18 @@ describe("the date a waiting photo keeps after the AI's look", () => {
 
   it("leaves everything as it was when the AI said nothing", () => {
     expect(sortedDate(camera, undefined)).toEqual({ ...camera, reprint: false, insideYear: null });
+  });
+});
+
+describe("the AI's year an old photo keeps once it goes in", () => {
+  it("is the year beside its camera day, or the year it came with", () => {
+    expect(keptInsideYear({ reprint: true, insideYear: 1968, dateSource: "camera" }, 2026)).toBe(1968);
+    expect(keptInsideYear({ reprint: true, insideYear: null, dateSource: "ai" }, 1999)).toBe(1999);
+  });
+
+  it("is none once someone gave the date, or for any other photo", () => {
+    expect(keptInsideYear({ reprint: true, insideYear: null, dateSource: "person" }, 1999)).toBeNull();
+    expect(keptInsideYear({ reprint: true, insideYear: null, dateSource: "camera" }, 2026)).toBeNull();
+    expect(keptInsideYear({ reprint: false, insideYear: null, dateSource: "ai" }, 1999)).toBeNull();
   });
 });

@@ -8,6 +8,7 @@ import {
   dateInbox,
   discardInbox,
   holdInbox,
+  markOld,
   notReprint,
   moveToInsideYear,
   placeInbox,
@@ -641,6 +642,24 @@ export function InboxReview({
               </button>
             </p>
           )}
+          {/* An old photo the AI didn't see (scanned, cropped, cleaned up): marked by hand, so the family can be asked its year. */}
+          {!item.reprint && item.video === null && (
+            <p className="mt-1 px-1 text-[11px] leading-snug text-soft">
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() =>
+                  start(async () => {
+                    await markOld([item.id]);
+                    router.refresh();
+                  })
+                }
+                className="underline decoration-line underline-offset-2 hover:text-ink"
+              >
+                {m.markOld}
+              </button>
+            </p>
+          )}
           <textarea
             dir="auto"
             rows={2}
@@ -951,6 +970,20 @@ export function InboxReview({
                 className="rounded-full px-4 py-2 text-sm font-medium text-soft ring-1 ring-line hover:text-ink disabled:opacity-40"
               >
                 {m.place}
+              </button>
+              <button
+                type="button"
+                disabled={pending || selected.size === 0}
+                onClick={() =>
+                  start(async () => {
+                    const ids = [...selected].filter((id) => !items.find((item) => item.id === id)?.reprint);
+                    for (let i = 0; i < ids.length; i += 100) await markOld(ids.slice(i, i + 100));
+                    router.refresh();
+                  })
+                }
+                className="rounded-full px-4 py-2 text-sm font-medium text-soft ring-1 ring-line hover:text-ink disabled:opacity-40"
+              >
+                {m.markOldMany}
               </button>
               <button
                 type="button"

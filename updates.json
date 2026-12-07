@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.45",
+      "date": "2026-12-07",
+      "notes": {
+        "he": [
+          "תמונה ישנה: ה־AI מזהה עכשיו גם תמונה ישנה שנסרקה, נחתכה או נוקתה, בלי תאריך מהמצלמה. ב„לבדיקה” אפשר לסמן „תמונה ישנה” גם ביד, על תמונה אחת או על כל המסומנות. תמונה ישנה מופיעה ב„לשאול את המשפחה” עם השנה שה־AI העריך."
+        ],
+        "de": [
+          "Altes Foto: Die KI erkennt jetzt auch ein altes Foto, das gescannt, zugeschnitten oder aufbereitet wurde und kein Kameradatum hat. Unter „Zu prüfen“ lässt es sich auch von Hand markieren, einzeln oder alle ausgewählten. Es kommt mit dem Jahr der KI in „Die Familie fragen“."
+        ],
+        "en": [
+          "Old photo: the AI now also recognises an old photo that was scanned, cropped or cleaned up and has no camera date. Under “To review” you can mark one by hand too, or all the chosen ones. Old photos come to “Ask the family” with the AI's year."
+        ]
+      }
+    },
+    {
       "version": "0.6.44",
       "date": "2026-12-07",
       "notes": {

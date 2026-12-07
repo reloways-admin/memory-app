@@ -18,3 +18,13 @@ export function sortedDate(
   const insideYear = reprint && row.date && year && String(year) !== row.date.slice(0, 4) ? year : null;
   return { ...row, reprint, insideYear };
 }
+
+/**
+ * The AI's year an old photo keeps once it is a memory (app/import-actions.ts publishInbox), so the
+ * family can be asked about it (lib/years.ts): the year beside its camera day, or the year it was put
+ * on when it came without a date. None once someone gave the date, or for any other photo.
+ */
+export function keptInsideYear(row: { reprint: boolean; insideYear: number | null; dateSource: string | null }, year: number | null): number | null {
+  if (!row.reprint) return null;
+  return row.insideYear ?? (row.dateSource === "ai" ? year : null);
+}

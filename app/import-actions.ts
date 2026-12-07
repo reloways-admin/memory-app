@@ -3,7 +3,7 @@
 import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { sortedDate } from "@/lib/import/sorted-date";
+import { keptInsideYear, sortedDate } from "@/lib/import/sorted-date";
 import { reachOf, requireArchive, visibleWhere } from "@/lib/calm-access";
 import { isPublicDemo } from "@/lib/demo";
 import { freshIds } from "@/lib/media-access";
@@ -490,6 +490,25 @@ export async function notReprint(id: unknown): Promise<{ ok: boolean }> {
 }
 
 /**
+ * Marks waiting photos as old photos brought in again (a print photographed, scanned or cleaned up),
+ * by hand and many at once, when the AI didn't see it: the family can then be asked which year they
+ * are (/years). A photo with a camera date stays on that day (lib/import/sorted-date.ts).
+ */
+export async function markOld(ids: unknown): Promise<{ ok: true; count: number } | { ok: false }> {
+  const viewer = await requireArchive();
+  const parsed = z.array(z.string().regex(ID)).min(1).max(500).safeParse(ids);
+  if (!parsed.success) return { ok: false };
+  const db = await getDb();
+  const rows = await db
+    .update(inbox)
+    .set({ reprint: true })
+    .where(and(eq(inbox.ownerId, viewer.id), inArray(inbox.id, parsed.data), eq(inbox.kind, "photo")))
+    .returning({ id: inbox.id });
+  revalidatePath("/inbox");
+  return { ok: true, count: rows.length };
+}
+
+/**
  * A photo of a photo goes to the year the AI gave the picture inside ("around" it), as the person
  * chose under "look first": the day it was photographed is then no longer its date.
  */
@@ -571,10 +590,11 @@ export async function publishInbox(ids: unknown, changes: unknown = {}): Promise
       placeId,
       spot: row.spot,
       authorId: viewer.id,
-      // A photo of a photo keeps that mark, and the AI's year for the picture inside while it is
-      // still on its camera day, so the family can be asked which year it is (/years).
+      // An old photo (a print photographed, scanned or cleaned up) keeps that mark, and the AI's year
+      // for it: beside its camera day, or as its date when it came without one. Until someone in the
+      // family gives its year, the family can be asked which year it is (/years, lib/years.ts).
       reprint: row.reprint,
-      insideYear: row.reprint ? row.insideYear : null,
+      insideYear: keptInsideYear(row, date.year),
     });
     // People chosen when bringing them in (a shared album), if they are still here.
     const personIds = row.personIds.length

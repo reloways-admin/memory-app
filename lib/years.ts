@@ -35,9 +35,12 @@ export function onCameraDay(memory: Dated): boolean {
   return memory.reprint && memory.precision === "day" && memory.takenAt !== null && memory.takenAt.getUTCFullYear() === memory.year;
 }
 
-/** Whether it has no year of its own yet: still on its camera day, or without a date. */
+/**
+ * Whether nobody gave it its year yet: still on its camera day, without a date, or still on the AI's
+ * year (an old photo that came without a date: publishInbox keeps that year as insideYear too).
+ */
 export function withoutYear(memory: Dated): boolean {
-  return onCameraDay(memory) || memory.precision === "none" || memory.year === null;
+  return onCameraDay(memory) || memory.precision === "none" || memory.year === null || (memory.insideYear !== null && memory.year === memory.insideYear);
 }
 
 /** The year shown with it when asking: the AI's for the picture inside while it has none of its own, else its own. */
@@ -67,7 +70,7 @@ const ASKABLE = and(
   isNull(memories.onlyFor),
   or(isNull(memories.calm), ne(memories.calm, "personal")),
 )!;
-const WITHOUT_YEAR = or(inArray(memories.precision, ["day", "none"]), isNull(memories.year))!;
+const WITHOUT_YEAR = or(inArray(memories.precision, ["day", "none"]), isNull(memories.year), eq(memories.year, memories.insideYear))!;
 const DATED = { reprint: memories.reprint, precision: memories.precision, year: memories.year, takenAt: memories.takenAt, insideYear: memories.insideYear };
 
 async function askable(db: Db, scope: Scope) {
@@ -389,7 +392,7 @@ export async function overview(db: Db): Promise<Overview> {
     .filter((row): row is typeof row & { outcome: "applied" | "undone" } => (row.outcome === "applied" || row.outcome === "undone") && !!row.before)
     .map((row) => {
       const before = row.before!;
-      const from = before.precision === "none" || before.year === null || (before.precision === "day" && before.takenAt !== null && new Date(before.takenAt).getUTCFullYear() === before.year) ? null : before.year;
+      const from = withoutYear({ reprint: true, precision: before.precision, year: before.year, takenAt: before.takenAt ? new Date(before.takenAt) : null, insideYear: before.insideYear }) ? null : before.year;
       return { askId: row.askId, memoryId: row.memoryId, thumb: row.thumb, from, to: answerYear(row)!, by: nameOf(row.askId), changed: settledAnswer(row) === "changed", outcome: row.outcome };
     });
   const conflicted = [...new Set(sent.filter((row) => row.outcome === "conflict").map((row) => row.memoryId))];

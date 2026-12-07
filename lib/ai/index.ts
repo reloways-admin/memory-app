@@ -121,7 +121,7 @@ ${about(context)}
 For each photo you get its index, the words the family already wrote (maybe none) and its date (maybe none).
 Write suggested words in ${LANG_NAME[lang]} only for photos without words: a few simple words about the moment (what is happening, where it seems to be), never names of people.
 Estimate a year only for photos without a date, and only when the photo gives a real basis.
-A photo of a photo (a print on a table, in a hand or in a frame, an album page, a screen) carries the date it was photographed again, not the date of the picture inside: say so, and estimate the year of the picture inside it the same careful way.
+A photo of a photo (a print on a table, in a hand or in a frame, an album page, a screen) carries the date it was photographed again, not the date of the picture inside: say so, and estimate the year of the picture inside it the same careful way. An old photo brought in again counts as one too when it was scanned, cropped or cleaned up so that no paper shows: it looks like film or a print from before phone cameras (grain, faded or shifted colours, a studio backdrop, clothes and hair of that time) and it has no date. Say so for it as well; a phone photo that only lacks a date is not one.
 Rate each photo's quality from 1 to 5, so the family can keep the best of several near-identical shots of one moment.
 Also say whether the family may want to look at a photo before everyone sees it (a hospital or other medical setting, the last days, nudity, private papers, distress). You only point it out; the family decides, and nothing is hidden or deleted because of you.
 Describe only what is visible ("in a hospital", "a hospital bed", "a drip stand"). Never guess an illness, a diagnosis, a cause or why someone is in a hospital, in the words, the reasons, the keywords or the description: a stay in a hospital may be an operation, a check-up or a visit, not an illness.
@@ -277,7 +277,7 @@ const sortSchema = z.object({
         .describe("How good it is as a photo to keep, among several of the same moment: 5 sharp, well lit, eyes open, faces seen, a good moment; 3 fine; 1 blurred, very dark, eyes closed, cut off."),
       photo_of_photo: z
         .boolean()
-        .describe("True when the picture mainly shows another picture: a printed photo held or lying somewhere, a framed photo, an album page, a slide, or a photo on a screen. Its date is then only the day it was photographed again."),
+        .describe("True when the picture is an old photo brought in again: a printed photo held or lying somewhere, a framed photo, an album page, a slide, a photo on a screen, or a scan or cleaned-up copy of an old print without a date (film look, faded colours). Its date, if it has one, is then only the day it was brought in again."),
       estimated_year: z.number().int().nullable().describe("For photos without a date, and for a photo of a photo (the picture inside it): the most likely year, from clothes, colours, film look, objects. Null without a real basis."),
       keywords: z.array(z.string()).describe("3 to 6 short keywords in the requested language: setting, activity, season, objects."),
       description: z.string().describe("One or two plain sentences in English describing what is visible, for search. No names, no guesses about who people are, no guessed illness or diagnosis."),
@@ -345,7 +345,7 @@ For each photo you get its index, its date (maybe none) and, when it came from a
 Decide what kind of picture it is, and for real memories suggest a few words in ${LANG_NAME[lang]}.
 Use the chat message when it says what is happening; you may use a name from it, but never decide who someone is from their face.
 Estimate a year only for photos without a date, and only when the photo gives a real basis.
-A photo of a photo (a print on a table, in a hand or in a frame, an album page, a screen) carries the date it was photographed again, not the date of the picture inside: say so, and estimate the year of the picture inside it the same careful way.
+A photo of a photo (a print on a table, in a hand or in a frame, an album page, a screen) carries the date it was photographed again, not the date of the picture inside: say so, and estimate the year of the picture inside it the same careful way. An old photo brought in again counts as one too when it was scanned, cropped or cleaned up so that no paper shows: it looks like film or a print from before phone cameras (grain, faded or shifted colours, a studio backdrop, clothes and hair of that time) and it has no date. Say so for it as well; a phone photo that only lacks a date is not one.
 Also say whether the family may want to look at a photo before everyone sees it (a hospital or other medical setting, the last days, nudity, private papers, distress). You only point it out; the family decides, and nothing is hidden or deleted because of you.
 Describe only what is visible ("in a hospital", "a hospital bed", "a drip stand"). Never guess an illness, a diagnosis, a cause or why someone is in a hospital, in the words, the reasons, the keywords or the description: a stay in a hospital may be an operation, a check-up or a visit, not an illness.
 ${RULES}`;
