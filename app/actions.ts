@@ -1311,8 +1311,8 @@ export async function addNote(body: string, personal: unknown = false): Promise<
 }
 
 /**
- * Puts a note right (a name written wrong, a typo): its writer, or an admin. It is marked as edited,
- * and by whom when that isn't its writer; its translations are made again from the new words.
+ * Puts a note right (a name written wrong, a typo): its writer, or an admin. It is marked as edited;
+ * who did it is kept on the note, not shown. Its translations are made again from the new words.
  */
 export async function editNote(id: string, body: string): Promise<{ ok: boolean }> {
   const viewer = await requireMember();

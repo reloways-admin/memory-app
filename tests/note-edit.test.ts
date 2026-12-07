@@ -20,14 +20,14 @@ beforeAll(async () => {
 });
 
 describe("a note put right", () => {
-  it("says when, and who did it", async () => {
-    const rows = Object.fromEntries((await listNotes(db)).map((note) => [note.id, { editedAt: note.editedAt?.toISOString() ?? null, editedBy: note.editedBy, editorName: note.editorName }]));
-    expect(rows.note00001).toEqual({ editedAt: null, editedBy: null, editorName: null });
-    expect(rows.note00002).toEqual({ editedAt: at.toISOString(), editedBy: "memlena001", editorName: "Lena" });
-    expect(rows.note00003).toEqual({ editedAt: at.toISOString(), editedBy: "memadmin01", editorName: "Daniel" });
+  it("says when, and keeps who did it", async () => {
+    const rows = Object.fromEntries((await listNotes(db)).map((note) => [note.id, { editedAt: note.editedAt?.toISOString() ?? null, editedBy: note.editedBy }]));
+    expect(rows.note00001).toEqual({ editedAt: null, editedBy: null });
+    expect(rows.note00002).toEqual({ editedAt: at.toISOString(), editedBy: "memlena001" });
+    expect(rows.note00003).toEqual({ editedAt: at.toISOString(), editedBy: "memadmin01" });
   });
 
-  it("keeps its writer's name and picture beside the editor's", async () => {
+  it("stays its writer's, whoever put it right", async () => {
     const note = (await listNotes(db)).find((one) => one.id === "note00003")!;
     expect(note.memberName).toBe("Lena");
     expect(note.memberId).toBe("memlena001");

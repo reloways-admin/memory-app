@@ -571,6 +571,10 @@ export async function publishInbox(ids: unknown, changes: unknown = {}): Promise
       placeId,
       spot: row.spot,
       authorId: viewer.id,
+      // A photo of a photo keeps that mark, and the AI's year for the picture inside while it is
+      // still on its camera day, so the family can be asked which year it is (/years).
+      reprint: row.reprint,
+      insideYear: row.reprint ? row.insideYear : null,
     });
     // People chosen when bringing them in (a shared album), if they are still here.
     const personIds = row.personIds.length

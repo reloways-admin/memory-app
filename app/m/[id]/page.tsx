@@ -182,6 +182,16 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
     if (card.precision === "day" && month) crumbs.push({ label: month, level: 2 });
     if (card.precision === "day" && dayLabel) here = [dayLabel, ageLabel].filter(Boolean).join(" · ");
     if (card.precision === "month" && month) here = [month, ageLabel].filter(Boolean).join(" · ");
+    // A year someone in the family gave when asked (lib/years.ts): who it is from.
+    const yearBy = (
+      await db
+        .select({ name: localMemberName() })
+        .from(memories)
+        .innerJoin(members, eq(members.id, memories.yearBy))
+        .where(eq(memories.id, card.id))
+        .limit(1)
+    )[0]?.name;
+    if (yearBy) here = [here, t.years.yearBy(yearBy)].filter(Boolean).join(" · ");
   }
   const first = around?.years.first ?? null;
   const last = around?.years.last ?? null;

@@ -23,6 +23,7 @@ import { cookies } from "next/headers";
 import { seesCalm, VIEW_COOKIE } from "@/lib/calm";
 import { AreaSwitch } from "@/components/AreaSwitch";
 import { CalmHome } from "@/components/CalmHome";
+import { YearAskCard } from "@/components/years/YearAskCard";
 
 /**
  * The home page: who this place is for, the first-visit cards, what happened on this day in other
@@ -107,6 +108,9 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
       <div className="px-4 md:px-0">
         {settings.about && <p dir="auto" className="words mt-8 max-w-2xl text-lg text-ink/80 md:text-xl">{settings.about}</p>}
+
+        {/* Asked which year photos of printed photos are from (lib/years.ts): the question waits here. */}
+        <YearAskCard db={db} viewerId={viewer.id} lang={lang} />
 
         {!card.asked && <MyRelation lang={lang} who={nameFor(settings, lang)} card={card} variant="welcome" />}
 

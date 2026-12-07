@@ -24,6 +24,7 @@ import { NoteSquare } from "./NoteSquare";
 import { TimeCanvas } from "./TimeCanvas";
 import { Translatable } from "./Translate";
 import { WallComposer } from "./WallComposer";
+import { YearAskCard } from "./years/YearAskCard";
 
 type Settings = Parameters<typeof nameFor>[0] & {
   born: string | null;
@@ -142,6 +143,8 @@ export async function CalmHome({
             {settings.about}
           </p>
         )}
+        {/* Asked which year photos of printed photos are from (lib/years.ts): the question waits here. */}
+        <YearAskCard db={db} viewerId={viewer.id} lang={lang} />
         {/* The timeline is long: the place to write to him is one tap away. */}
         <a href="#calm-written" className="mt-6 inline-flex rounded-full bg-card px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
           {t.calm.writeTo(name)}
@@ -188,7 +191,7 @@ export async function CalmHome({
             <div className="masonry notes mt-8">
               {notes.map((note) => (
                 <article key={note.id} id={`note-${note.id}`} className={`note-${noteTone(note.id)} scroll-mt-24 rounded-[var(--radius)] p-5`}>
-                  {/* Its writer or an admin can put it right (components/NoteEdit.tsx); it then says so, and by whom. */}
+                  {/* Its writer or an admin can put it right (components/NoteEdit.tsx); it then says "edited" (who did it is kept, not shown). */}
                   <EditableNote id={note.id} text={note.text} lang={lang} canEdit={note.memberId === viewer.id || isAdmin(viewer)}>
                     <NoteText>
                       <Translatable lang={lang} canTranslate={aiEnabled()} kept={kept} parts={[{ kind: "note", id: note.id, text: note.text, className: "words text-[17px] leading-relaxed" }]} />
@@ -199,7 +202,7 @@ export async function CalmHome({
                         <bdi className="block truncate font-medium text-ink/80">{note.memberName ?? "—"}</bdi>
                         <span className="block">
                           {when.format(note.createdAt)}
-                          {note.editedAt && <> · {note.editedBy && note.editedBy !== note.memberId && note.editorName ? t.wall.editedBy(note.editorName) : t.wall.edited}</>}
+                          {note.editedAt && <> · {t.wall.edited}</>}
                         </span>
                       </span>
                       {/* The writer's own personal note: here only for them; everyone else who may see it, in the personal area. */}

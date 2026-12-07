@@ -2,6 +2,39 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.44",
+      "date": "2026-12-07",
+      "notes": {
+        "he": [
+          "מאיזו שנה? צילומים של תמונות מודפסות נשמרים עכשיו עם הסימון הזה. מנהל שואל אנשים במשפחה, והם רואים את כל התמונות ברשימה אחת, כל אחת עם השנה שלה, משנים מה שלא נכון ושולחים פעם אחת בסוף.",
+          "מה שנשלח נכנס לאתר מיד, ובעמוד של התמונה כתוב לפי מי השנה. ב„לבדיקה” מנהל רואה את התשובות, יכול להחזיר כל שנה, ובוחר כששניים עונים אחרת."
+        ],
+        "de": [
+          "Aus welchem Jahr? Abfotografierte Papierfotos behalten jetzt diese Markierung. Ein Admin fragt Leute aus der Familie; sie sehen alle Fotos in einer Liste, jedes mit seinem Jahr, ändern, was nicht stimmt, und schicken am Ende einmal ab.",
+          "Was abgeschickt wird, steht sofort auf der Seite, und beim Foto steht, von wem das Jahr ist. Unter „Zu prüfen“ sieht ein Admin die Antworten, nimmt jedes Jahr zurück und wählt, wenn zwei verschieden antworten."
+        ],
+        "en": [
+          "Which year? Photos of printed photos now keep that mark. An admin asks people in the family; they see all the photos in one list, each with its year, change what isn't right, and send once at the end.",
+          "What they send goes in at once, and the photo's page says whose year it is. Under “To review” an admin sees the answers, can take any year back, and chooses when two people answer differently."
+        ]
+      }
+    },
+    {
+      "version": "0.6.43",
+      "date": "2026-12-06",
+      "notes": {
+        "he": [
+          "על פתק שנערך כתוב עכשיו רק „נערך”, גם כשמנהל ערך אותו. מי ערך נשמר באתר, ולא מוצג."
+        ],
+        "de": [
+          "Ein bearbeiteter Zettel zeigt jetzt nur „bearbeitet“, auch wenn ein Admin ihn bearbeitet hat. Wer es war, bleibt gespeichert und wird nicht angezeigt."
+        ],
+        "en": [
+          "An edited note now only shows “edited”, also when an admin edited it. Who did it is kept, not shown."
+        ]
+      }
+    },
+    {
       "version": "0.6.42",
       "date": "2026-12-06",
       "notes": {

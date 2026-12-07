@@ -43,7 +43,7 @@ export default async function WallPage() {
         <div className="masonry notes mt-10">
           {list.map((note) => (
             <article key={note.id} id={`note-${note.id}`} className={`note-${noteTone(note.id)} scroll-mt-24 rounded-[var(--radius)] p-5`}>
-              {/* Its writer or an admin can put it right (components/NoteEdit.tsx); it then says so, and by whom. */}
+              {/* Its writer or an admin can put it right (components/NoteEdit.tsx); it then says "edited" (who did it is kept, not shown). */}
               <EditableNote id={note.id} text={note.text} lang={lang} canEdit={note.memberId === viewer.id || isAdmin(viewer)}>
                 <NoteText>
                   <Translatable
@@ -60,7 +60,7 @@ export default async function WallPage() {
                       <bdi className="block truncate font-medium text-ink/80">{note.memberName ?? "—"}</bdi>
                       <span className="block">
                         {when.format(note.createdAt)}
-                        {note.editedAt && <> · {note.editedBy && note.editedBy !== note.memberId && note.editorName ? t.wall.editedBy(note.editorName) : t.wall.edited}</>}
+                        {note.editedAt && <> · {t.wall.edited}</>}
                       </span>
                     </span>
                   </span>

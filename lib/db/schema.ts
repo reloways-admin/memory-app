@@ -283,6 +283,15 @@ export const memories = pgTable(
     /** Its few words why, in Hebrew, German and English (a JSON object; lib/calm.ts: calmWhyIn reads it). */
     dateGuessWhy: text("date_guess_why"),
     /**
+     * A photo of a photo (a print, a frame, an album page, a screen), as the AI saw it when it came in
+     * (app/import-actions.ts publishInbox). The family can be asked which year it is from (/years).
+     */
+    reprint: boolean("reprint").notNull().default(false),
+    /** A photo of a photo still on the day it was photographed again: the AI's year for the picture inside it (only a question). */
+    insideYear: integer("inside_year"),
+    /** Who in the family gave its year, when it came from their answer (/years, lib/years.ts): shown on its page. */
+    yearBy: text("year_by").references(() => members.id, { onDelete: "set null" }),
+    /**
      * Something very special, kept for a few people only (lib/calm.ts): the members who see it. It is
      * hidden from everyone else (hiddenAt set); null: as everything else.
      */
@@ -842,7 +851,7 @@ export const notes = pgTable(
     /** Written as personal: only in the personal area (the writer, admins and whoever sees everything), not on the selection (lib/calm.ts). */
     personal: boolean("personal").notNull().default(false),
     createdAt: createdAt(),
-    /** Put right after it was written (app/actions.ts editNote): when, and by whom (its writer, or an admin), shown on the note. */
+    /** Put right after it was written (app/actions.ts editNote): when (shown on the note as "edited"), and by whom (its writer or an admin; kept, not shown). */
     editedAt: timestamp("edited_at", { withTimezone: true }),
     editedBy: text("edited_by").references(() => members.id, { onDelete: "set null" }),
   },
@@ -1005,6 +1014,65 @@ export const aiCalls = pgTable("ai_calls", {
   memberId: text("member_id").references(() => members.id, { onDelete: "set null" }),
   createdAt: createdAt(),
 });
+
+/** A memory's date before a family answer moved it (lib/years.ts), to take the answer back. */
+export type YearBefore = {
+  precision: "day" | "month" | "year" | "none";
+  approx: boolean;
+  year: number | null;
+  month: number | null;
+  day: number | null;
+  takenAt: string | null;
+  insideYear: number | null;
+  yearBy: string | null;
+};
+
+/**
+ * Asking someone in the family which year photos of printed photos are from (/years, lib/years.ts):
+ * one row per person asked. They go through all the photos in one list, change what isn't right,
+ * and send once at the end. Nothing on the site changes before that (sentAt).
+ */
+export const yearAsks = pgTable(
+  "year_asks",
+  {
+    id: text("id").primaryKey(),
+    memberId: text("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    askedBy: text("asked_by").references(() => members.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+  },
+  (t) => [index("year_asks_member").on(t.memberId)],
+);
+
+/** One photo in an ask: the year shown with it, the answer while it is being written, and what sending it did. */
+export const yearAnswers = pgTable(
+  "year_answers",
+  {
+    askId: text("ask_id")
+      .notNull()
+      .references(() => yearAsks.id, { onDelete: "cascade" }),
+    memoryId: text("memory_id")
+      .notNull()
+      .references(() => memories.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+    /** The year shown with it when asked: its own, or the AI's for the picture inside; null: none yet. */
+    shownYear: integer("shown_year"),
+    /** "same" (the shown year is right), "changed" (to year), "unknown"; null: not touched (sent as "same" when it shows a year). */
+    answer: text("answer", { enum: ["same", "changed", "unknown"] }),
+    year: integer("year"),
+    /**
+     * After sending: "applied" (the memory has this year now), "kept" (it already had it), "conflict"
+     * (someone else's answer gave another year: an admin chooses), "undone" (an admin took it back),
+     * "lost" (an admin chose another answer). Null: not sent, or "don't know".
+     */
+    outcome: text("outcome", { enum: ["applied", "kept", "conflict", "undone", "lost"] }),
+    /** The memory's date before this answer moved it, to take it back. */
+    before: jsonb("before").$type<YearBefore>(),
+  },
+  (t) => [primaryKey({ columns: [t.askId, t.memoryId] }), index("year_answers_memory").on(t.memoryId)],
+);
 
 export type Member = typeof members.$inferSelect;
 export type Memory = typeof memories.$inferSelect;

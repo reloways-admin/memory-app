@@ -5,7 +5,7 @@ vi.mock("server-only", () => ({}));
 import { noteItems } from "@/lib/time";
 
 const both = "רות היקרה, אני החברה של לנה ומודה לך מכל הלב על כל השנים.\nLiebe Ruth, ich bin Lenas Freundin und danke dir von ganzem Herzen für all die Jahre.";
-const note = (id: string, text: string) => ({ id, text, createdAt: new Date("2026-12-06T10:00:00Z"), memberId: "member001", memberName: "Lena", memberFace: null, personal: false, editedAt: null, editedBy: null, editorName: null });
+const note = (id: string, text: string) => ({ id, text, createdAt: new Date("2026-12-06T10:00:00Z"), memberId: "member001", memberName: "Lena", memberFace: null, personal: false, editedAt: null, editedBy: null });
 
 describe("the notes on the timeline", () => {
   it("stand on the day they were written, in the reader's language, and open where the wall shows them", () => {

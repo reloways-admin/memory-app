@@ -60,6 +60,8 @@ export type DemoMemory = {
   calm?: Calm;
   hidden?: boolean;
   onlyFor?: string[];
+  /** A photo of a printed photo, so the family can be asked which year it is (/years). */
+  reprint?: boolean;
   /** A conversation from a chat (lib/thread.ts). */
   chatApp?: "whatsapp" | "telegram";
   chatName?: string;
@@ -194,6 +196,7 @@ export async function seedDemo(db: Db): Promise<{ memories: number }> {
       hiddenAt,
       hiddenBy: hiddenAt ? "demoowner001" : null,
       onlyFor: item.onlyFor?.length ? item.onlyFor : null,
+      reprint: item.reprint ?? false,
       ...media,
     });
     for (const personId of item.people) tagged.push({ memoryId: item.id, personId });

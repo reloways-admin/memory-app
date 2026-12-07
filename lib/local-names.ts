@@ -1,6 +1,5 @@
 import { cache } from "react";
 import { sql, type SQL } from "drizzle-orm";
-import type { PgColumn } from "drizzle-orm/pg-core";
 import type { Lang } from "@/lib/dates";
 import { members, people, places } from "@/lib/db/schema";
 
@@ -23,10 +22,7 @@ export function localName(table: typeof people | typeof places): SQL<string> {
   return lang ? sql<string>`coalesce(nullif(${table.names} ->> ${lang}, ''), ${table.name})` : sql<string>`${table.name}`;
 }
 
-/**
- * SQL: a member's name (whoever wrote a note, a memory, a comment) in this page's language (or
- * `lang`), else as written; of `members`, or of another name for it in the query (an alias).
- */
-export function localMemberName(lang: Lang | null = current().lang, of: { name: PgColumn; names: PgColumn } = members): SQL<string> {
-  return lang ? sql<string>`coalesce(nullif(${of.names} ->> ${lang}, ''), ${of.name})` : sql<string>`${of.name}`;
+/** SQL: a member's name (whoever wrote a note, a memory, a comment) in this page's language (or `lang`), else as written. */
+export function localMemberName(lang: Lang | null = current().lang): SQL<string> {
+  return lang ? sql<string>`coalesce(nullif(${members.names} ->> ${lang}, ''), ${members.name})` : sql<string>`${members.name}`;
 }

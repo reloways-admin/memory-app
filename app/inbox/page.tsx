@@ -29,6 +29,7 @@ import { ReviewTranslation } from "@/components/import/ReviewTranslation";
 import { LinkReview, type LinkItem } from "@/components/import/LinkReview";
 import { holidaySetsOf, holidaySuggestions } from "@/lib/holiday-data";
 import { isAdmin } from "@/lib/auth";
+import { askCounts, hasAsks } from "@/lib/years";
 
 export const metadata = { title: "✓" };
 export const maxDuration = 120;
@@ -262,6 +263,8 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     rows.map((row) => ({ id: row.id, day: row.date && /^\d{4}-\d{2}-\d{2}$/.test(row.date) ? row.date : null, thumb: mediaUrl(row.thumbPath) })),
     { lang, withSaved: true, taken: (day) => tripDays.some((trip) => day >= trip.from && day <= trip.to) },
   );
+  // Photos of printed photos on the site: admins can ask the family which year each one is (lib/years.ts).
+  const [reprints, yearsAsked] = isAdmin(viewer) ? await Promise.all([askCounts(db), hasAsks(db)]) : [{ all: 0, open: 0 }, false];
 
   return (
     <div data-review-page className="mx-auto max-w-5xl px-4 py-8 md:px-8">
@@ -269,6 +272,21 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       <p className="mt-3 max-w-2xl text-soft">
         {t.goes.intro} {goes}
       </p>
+      {(reprints.all > 0 || yearsAsked) && (
+        <div className="mt-5 flex flex-wrap items-center gap-3 rounded-[18px] bg-glow-soft px-4 py-3">
+          <p className="min-w-0 flex-1 basis-64 text-sm font-medium">{t.years.inboxText(reprints.all)}</p>
+          {reprints.all > 0 && (
+            <Link href="/years/ask" className="shrink-0 rounded-full bg-ink px-4 py-2 text-sm font-medium text-paper">
+              {t.years.inboxGo}
+            </Link>
+          )}
+          {yearsAsked && (
+            <Link href="/years/answers" className="shrink-0 rounded-full bg-card px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
+              {t.years.answersTitle}
+            </Link>
+          )}
+        </div>
+      )}
       {/* One kind at a time (photos, conversations, voice messages…), each with how many wait. */}
       {!nothing && (
         <nav aria-label={t.import.filter.label} className="mt-5 flex flex-wrap gap-2">

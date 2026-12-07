@@ -39,17 +39,17 @@ const memories: DemoMemory[] = [
     de: "Ruth und Anna auf den Stufen in der Glockengießerstraße. Anna hat sie immer an der Hand gehalten.",
     en: "Ruth and Anna on the steps in Glockengießerstraße. Anna always held her hand.",
     he: "רות ואנה על המדרגות ברחוב גלוקנגיסרשטראסה. אנה תמיד החזיקה לה את היד.",
-  }, { approx: true, calm: "in" }),
+  }, { approx: true, calm: "in", reprint: true }),
   photo(2, "1945", L, [RUTH, ANNA], BY_LENA, {
     de: "Der kalte Winter 1945. Die Mützen hatte ihre Mutter aus einem alten Pullover gestrickt.",
     en: "The cold winter of 1945. Their mother knitted the hats from an old sweater.",
     he: "החורף הקר של 1945. אמא שלהן סרגה את הכובעים מסוודר ישן.",
-  }),
+  }, { reprint: true }),
   photo(3, "1947", L, [RUTH], BY_DANIEL, {
     de: "Am liebsten las sie auf dem Fensterbrett, wo das Licht am längsten blieb.",
     en: "Her favourite place to read was the window sill, where the light stayed longest.",
     he: "המקום האהוב עליה לקרוא היה אדן החלון, שם האור נשאר הכי הרבה זמן.",
-  }, { approx: true }),
+  }, { approx: true, reprint: true }),
   photo(4, "1949-07", TRAVE, [RUTH, ANNA], BY_LENA, {
     de: "Travemünde, Sommer 1949. Die Ostsee war eiskalt, sie sind trotzdem jeden Tag hinein.",
     en: "Travemünde, summer 1949. The Baltic was ice cold; they went in every day anyway.",

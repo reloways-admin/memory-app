@@ -23,6 +23,8 @@ const FAMILY: Record<string, string[]> = {
   "app/calm-actions.ts": ["chooseView", "setOnlyFor", "setWhere"],
   "app/news-actions.ts": ["setMyNews"],
   "app/voice-actions.ts": ["transcribeVoice"],
+  // Whoever is asked which year photos are from answers on their own page (lib/years.ts checks it is their ask).
+  "app/year-actions.ts": ["saveYear", "sendYears"],
 };
 const OPEN: Record<string, string[]> = {
   "app/actions.ts": [
@@ -64,7 +66,7 @@ const GUARD = /^(?:const \w+ = )?await (requireAdmin|requireArchive|requireMembe
 describe("every server action checks who is calling", () => {
   it("finds the action files, and only those", () => {
     expect(serverFiles.sort()).toEqual(
-      ["actions", "calm-actions", "connect-actions", "date-guess-actions", "demo-actions", "face-actions", "find-actions", "holiday-actions", "import-actions", "link-actions", "moment-actions", "news-actions", "subject-actions", "voice-actions"]
+      ["actions", "calm-actions", "connect-actions", "date-guess-actions", "demo-actions", "face-actions", "find-actions", "holiday-actions", "import-actions", "link-actions", "moment-actions", "news-actions", "subject-actions", "voice-actions", "year-actions"]
         .map((name) => `app/${name}.ts`)
         .sort(),
     );

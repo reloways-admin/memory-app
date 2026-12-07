@@ -1,5 +1,4 @@
 import { and, count, desc, eq, or } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
 import type { Db } from "@/lib/db/client";
 import { faceUrl } from "@/lib/face";
 import { cardPortrait } from "@/lib/member-face";
@@ -14,14 +13,10 @@ export type NoteRow = {
   memberName: string | null;
   memberFace: string | null;
   personal: boolean;
-  /** Put right after it was written (app/actions.ts editNote), and by whom when not its writer. */
+  /** Put right after it was written (app/actions.ts editNote): shown as "edited". Who did it is kept, not shown. */
   editedAt: Date | null;
   editedBy: string | null;
-  editorName: string | null;
 };
-
-/** Whoever put a note right, beside its writer in the same query. */
-const editor = alias(members, "editor");
 
 /**
  * The wall, newest first. On the selection (`forSelection`), only the notes written for everyone,
@@ -41,11 +36,9 @@ export async function listNotes(db: Db, limit = 300, forSelection?: { viewerId: 
       memberPortrait: cardPortrait,
       editedAt: notes.editedAt,
       editedBy: notes.editedBy,
-      editorName: localMemberName(undefined, editor),
     })
     .from(notes)
     .leftJoin(members, eq(members.id, notes.memberId))
-    .leftJoin(editor, eq(editor.id, notes.editedBy))
     .where(forSelection ? or(eq(notes.personal, false), and(eq(notes.personal, true), eq(notes.memberId, forSelection.viewerId))) : undefined)
     .orderBy(desc(notes.createdAt), desc(notes.id))
     .limit(limit);

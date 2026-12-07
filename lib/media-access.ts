@@ -6,6 +6,7 @@ import { inbox, members, memories, momentInbox, people, settings, voiceInbox } f
 import { seesMemory, type Calm } from "@/lib/calm";
 import { reachOf, visibleWhere } from "@/lib/calm-access";
 import { getSettings } from "@/lib/memories";
+import { askedAbout } from "@/lib/years";
 
 /** A chat moment's messages that hold this file (lib/thread.ts: a photo's two sizes, a voice message). */
 function threadHolds(column: typeof memories.thread | typeof momentInbox.thread, file: string) {
@@ -31,6 +32,10 @@ async function mayOpenOf(db: Db, viewer: Viewer, owners: Owner[], file: string, 
   if (owners.some((owner) => owner.id === place?.coverMemoryId)) return true;
   const reach = await reachOf(db, place, viewer);
   if (!reach.closed) return true;
+  // Someone who sees only the selection: a photo they are asked the year of (/years, lib/years.ts),
+  // unless it is personal or kept for a few.
+  const asked = owners.filter((owner) => !owner.onlyFor && owner.calm !== "personal").map((owner) => owner.id);
+  if (await askedAbout(db, viewer.id, asked)) return true;
   // Someone who sees only the selection: a photo that a chat moment of the selection shows (lib/thread.ts photo.memoryId).
   const chat = await db
     .select({ id: memories.id })
