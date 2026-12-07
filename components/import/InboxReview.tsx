@@ -394,6 +394,13 @@ export function InboxReview({
   const locked = working;
   const left = current === "look" ? unsorted : current === "addresses" ? unspotted : current === "places" ? unplaced : 0;
   const stepProgress = current === "you" ? null : { done: Math.max(0, items.length - left), all: items.length };
+  // Once everything is ready, the steps fold into one line: the how-to opens only when asked for.
+  const [how, setHow] = useState(false);
+  const lookFirst = () => {
+    setView("days");
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.setTimeout(() => document.getElementById("look-first")?.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" }), 60);
+  };
   const resume = () => {
     if (aiOn && unsorted > 0) void sortRest();
     else void spotRest().then(() => (aiOn ? placeRest() : undefined));
@@ -696,35 +703,57 @@ export function InboxReview({
   return (
     <div className="pb-24">
       <div className="mt-6">
-        <StepsCard lang={lang} steps={steps} current={current} progress={stepProgress} working={working}>
-          {current === "you" ? (
-            <ol className="space-y-2.5">
-              {[
-                ...(careful.length ? [m.steps.youCare(careful.length, m.careTitle)] : []),
-                ...(trips.some((trip) => !trip.saved) ? [m.trips.you] : []),
-                m.steps.youDays,
-                m.steps.youPublish(m.publish(selected.size), selection),
-                m.steps.youDelete,
-              ].map((line, i) => (
-                <li key={i} className="flex gap-3">
-                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-raised text-xs font-semibold tabular-nums ring-1 ring-line">{i + 1}</span>
-                  <span>{line}</span>
-                </li>
-              ))}
-            </ol>
-          ) : stopped ? (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-              <p className="min-w-0 flex-1">
-                <span className="font-medium">{m.steps.stopped}</span> <span className="text-soft">{m.steps.stoppedHelp}</span>
+        {current === "you" ? (
+          <section className="rounded-[20px] bg-card px-5 py-3.5 shadow-[var(--shadow)] ring-1 ring-line">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <p className="flex items-center gap-2.5 font-semibold">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-glow text-[11px] text-glow-ink" aria-hidden="true">
+                  ✓
+                </span>
+                {m.steps.ready}
               </p>
-              <button type="button" onClick={resume} className="btn-primary rounded-full px-5 py-2 text-sm font-medium">
-                {m.steps.resume}
+              {careful.length > 0 && (
+                <button type="button" onClick={lookFirst} className="text-sm font-medium underline decoration-glow decoration-2 underline-offset-4">
+                  {m.steps.lookFirst(careful.length)}
+                </button>
+              )}
+              <button type="button" onClick={() => setHow((open) => !open)} aria-expanded={how} className="ms-auto text-sm text-soft underline underline-offset-4 hover:text-ink">
+                {how ? m.steps.hideHow : m.steps.how}
               </button>
             </div>
-          ) : (
-            <p className="font-medium">{m.steps.keepOpen}</p>
-          )}
-        </StepsCard>
+            {how && (
+              <ol className="mt-3.5 space-y-2.5 border-t border-line pt-3.5 text-sm">
+                {[
+                  ...(careful.length ? [m.steps.youCare(careful.length, m.careTitle)] : []),
+                  ...(trips.some((trip) => !trip.saved) ? [m.trips.you] : []),
+                  m.steps.youDays,
+                  m.steps.youPublish(m.publish(selected.size), selection),
+                  m.steps.youDelete,
+                ].map((line, i) => (
+                  <li key={i} className="flex gap-3">
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-raised text-xs font-semibold tabular-nums ring-1 ring-line">{i + 1}</span>
+                    <span>{line}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        ) : (
+          <StepsCard lang={lang} steps={steps} current={current} progress={stepProgress} working={working}>
+            {stopped ? (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+                <p className="min-w-0 flex-1">
+                  <span className="font-medium">{m.steps.stopped}</span> <span className="text-soft">{m.steps.stoppedHelp}</span>
+                </p>
+                <button type="button" onClick={resume} className="btn-primary rounded-full px-5 py-2 text-sm font-medium">
+                  {m.steps.resume}
+                </button>
+              </div>
+            ) : (
+              <p className="font-medium">{m.steps.keepOpen}</p>
+            )}
+          </StepsCard>
+        )}
       </div>
       {note && <p className="mt-6 font-medium">{note}</p>}
       {!aiOn && <p className="mt-2 rounded-[14px] bg-raised px-4 py-3 text-sm font-medium">{m.noCareCheck}</p>}
@@ -764,7 +793,7 @@ export function InboxReview({
         {trips.length > 0 && <TripsSection lang={lang} home={home} trips={trips} />}
         {holidays.length > 0 && <HolidaysSection lang={lang} items={holidays} sets={holidaySets} canChoose={canChooseSets} />}
         {careful.length > 0 && (
-          <section className="rounded-[24px] bg-glow-soft/60 p-4 ring-1 ring-glow/30 md:p-5">
+          <section id="look-first" className="scroll-mt-20 rounded-[24px] bg-glow-soft/60 p-4 ring-1 ring-glow/30 md:p-5">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
               <div>
                 <h2 className="text-lg font-semibold tracking-tight">

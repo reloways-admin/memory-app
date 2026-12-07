@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.46",
+      "date": "2026-12-07",
+      "notes": {
+        "he": [
+          "„לבדיקה” שקט יותר: כשהכול מוכן, השלבים מתקפלים לשורה אחת, „הכול מוכן, עכשיו תורך”, עם קישור לתמונות שכדאי להסתכל עליהן קודם. ההסבר נפתח ב„איך?”. ברגעים מצ׳אטים ובהודעות קוליות כבר לא כתוב „לכולם”: מי שרואה כתוב בשורה שמתחת."
+        ],
+        "de": [
+          "„Zu prüfen“ ist ruhiger: Ist alles bereit, werden die Schritte eine Zeile, „Alles bereit: Jetzt bist du dran“, mit Link zu den Fotos, die zuerst dran sind. „Wie?“ öffnet die Anleitung. Chat-Momente und Sprachnachrichten sagen nicht mehr „für alle“: Wer sie sieht, steht darunter."
+        ],
+        "en": [
+          "“To review” is calmer: once everything is ready, the steps fold into one line, “Everything is ready: your turn”, with a link to the photos to look at first. “How?” opens the how-to. Chat moments and voice messages no longer say “for everyone”: who sees them is in the line below."
+        ]
+      }
+    },
+    {
       "version": "0.6.45",
       "date": "2026-12-07",
       "notes": {
