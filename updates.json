@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.55",
+      "date": "2026-12-07",
+      "notes": {
+        "he": [
+          "בדוח העלויות: גם לשלושה סוגי עבודה ישנים יש עכשיו שם ברור, «רגעים מהצ׳אטים», «מקום לכל תמונה» ו«שאלות ל־AI», במקום השם הטכני שלהם."
+        ],
+        "de": [
+          "Im Kostenbericht haben jetzt auch drei ältere Arten von Arbeit einen klaren Namen, „Momente aus Chats“, „Ein Ort zu jedem Foto“ und „Fragen an die KI“, statt ihres technischen Namens."
+        ],
+        "en": [
+          "In the cost report, three older kinds of work now have a clear name too, “Moments from chats”, “A place for each photo” and “Questions to the AI”, instead of their technical name."
+        ]
+      }
+    },
+    {
       "version": "0.6.54",
       "date": "2026-12-07",
       "notes": {
