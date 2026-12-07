@@ -67,6 +67,7 @@ import { spotSchema, type Spot } from "@/lib/geo-shape";
 import { spotsLater } from "@/lib/geo";
 import { findPlace } from "@/lib/import/places";
 import { namesLater, translateLater } from "@/lib/translate-run";
+import { cleanName, renameMemberRow } from "@/lib/member-name";
 import { alertLater } from "@/lib/alerts";
 import { nameFor } from "@/lib/names";
 import { calmForShare, type Calm, type Where } from "@/lib/calm";
@@ -1173,6 +1174,31 @@ export async function setBlocked(memberId: string, blocked: boolean): Promise<vo
   await db.update(members).set({ revokedAt: blocked ? new Date() : null }).where(eq(members.id, memberId));
   if (blocked) await db.delete(sessions).where(eq(sessions.memberId, memberId));
   refresh();
+}
+
+/**
+ * An admin fixes how someone's name is written (an invitation made with a nickname or a typo): the
+ * name everyone sees, written again in each language (lib/translate-run.ts namesLater). Their card on
+ * People follows when it carried the same name; a card the family named otherwise stays as it is.
+ * Whom an admin may change: as for blocking (manageable), and their own name.
+ */
+export async function renameMember(memberId: unknown, name: unknown): Promise<{ ok: boolean }> {
+  const viewer = await requireAdmin();
+  const id = z.string().min(1).max(64).safeParse(memberId);
+  const typed = z.string().safeParse(name);
+  if (!id.success || !typed.success) return { ok: false };
+  const clean = cleanName(typed.data);
+  if (!clean) return { ok: false };
+  const db = await getDb();
+  if (id.data !== viewer.id && !(await manageable(db, viewer, id.data))) return { ok: false };
+  if (isPublicDemo() && isDoorMember(id.data)) return { ok: false };
+  const done = await renameMemberRow(db, id.data, clean);
+  if (done === "missing") return { ok: false };
+  if (done === "renamed") {
+    namesLater(viewer.id);
+    refresh();
+  }
+  return { ok: true };
 }
 
 /**

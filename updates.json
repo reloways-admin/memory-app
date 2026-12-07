@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.56",
+      "date": "2026-12-07",
+      "notes": {
+        "he": [
+          "בניהול ← אנשים, מנהל יכול לתקן איך כתוב השם של בן משפחה (למשל כינוי במקום השם המלא): «לשנות שם». השם מתעדכן בכל האתר, וגם בכרטיס שלו כשהיה בו אותו שם. בשפות האחרות הוא נכתב מחדש לבד.",
+          "«לשאול את המשפחה» שולח עכשיו גם מייל לכל מי שנשאל, בשפה שלו, עם כפתור לתמונות. אחרי השאלה רואים אם המייל יצא, ועדיין אפשר לשלוח גם בהודעה."
+        ],
+        "de": [
+          "Unter Verwalten → Menschen kann ein Admin jetzt ändern, wie der Name eines Familienmitglieds geschrieben wird (etwa ein Spitzname statt des vollen Namens): „Namen ändern“. Er ändert sich überall, auch auf der Karte mit demselben Namen.",
+          "„Die Familie fragen“ schickt jetzt jeder gefragten Person auch eine E-Mail in ihrer Sprache, mit einem Knopf zu den Fotos. Danach siehst du, ob sie rausging; als Nachricht schicken geht weiterhin."
+        ],
+        "en": [
+          "Under Manage → People, an admin can now fix how a family member's name is written (say, a nickname instead of the full name): “Change name”. It changes everywhere, on their card too when it had the same name, and in the other languages.",
+          "“Ask the family” now also emails each person asked, in their language, with a button to the photos. Afterwards you see whether it went, and you can still send it in a message too."
+        ]
+      }
+    },
+    {
       "version": "0.6.55",
       "date": "2026-12-07",
       "notes": {

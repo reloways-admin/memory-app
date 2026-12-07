@@ -7,12 +7,12 @@ import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 
 type Person = { id: string; name: string; lang: Lang; me: boolean };
-type Asked = { memberId: string; name: string; lang: Lang; count: number; message: string };
+type Asked = { memberId: string; name: string; lang: Lang; count: number; message: string; email: "sent" | "none" | "failed" };
 
 /**
  * Admins ask people in the family which year the photos of printed photos are from (lib/years.ts):
- * which photos, and whom. Then the message for each person, to send from this phone (the share sheet:
- * WhatsApp, SMS) or to copy. Nothing goes to anyone from the site itself.
+ * which photos, and whom. Each gets an email in their language (app/year-actions.ts askYears); then
+ * whether it went, and a message for each to send from this phone as well (WhatsApp, SMS) or to copy.
  */
 export function YearAskForm({ lang, counts, people }: { lang: Lang; counts: { all: number; open: number }; people: Person[] }) {
   const t = MESSAGES[lang];
@@ -57,6 +57,9 @@ export function YearAskForm({ lang, counts, people }: { lang: Lang; counts: { al
               <p className="font-medium">{person.name}</p>
               <p className="text-sm text-soft">
                 {MESSAGES[person.lang].langName} · {y.photos(person.count)}
+              </p>
+              <p className={`mt-1 text-sm font-medium ${person.email === "sent" ? "text-ink" : "text-soft"}`}>
+                {person.email === "sent" ? `✓ ${y.emailSent}` : person.email === "failed" ? y.emailFailed : y.emailNone}
               </p>
               <p dir="auto" className="mt-2 rounded-[12px] bg-raised px-3 py-2 text-sm text-soft">
                 {person.message}

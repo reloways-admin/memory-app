@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { inviteMember, newInviteLink, removeMember, setBlocked, updateSettings } from "@/app/actions";
+import { inviteMember, newInviteLink, removeMember, renameMember, setBlocked, updateSettings } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { LANGS, MESSAGES } from "@/lib/i18n/messages";
 import Link from "next/link";
@@ -106,6 +106,9 @@ export function FamilyAdmin({
   const [form, setForm] = useState(settings);
   const [saved, setSaved] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
+  // Fixing how someone's name is written (app/actions.ts renameMember): whose, and the name typed.
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [newName, setNewName] = useState("");
   const [pending, start] = useTransition();
   const when = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "short", year: "numeric" });
 
@@ -142,6 +145,18 @@ export function FamilyAdmin({
                 </div>
                 {canManage(row) && (
                   <span className="flex shrink-0 flex-col items-end gap-1 text-sm sm:flex-row sm:gap-3">
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => {
+                        setRenaming(row.id);
+                        setNewName(row.name);
+                        setRemoving(null);
+                      }}
+                      className="text-soft hover:text-ink"
+                    >
+                      {t.family.rename}
+                    </button>
                     {!row.revoked && (
                       <button
                         type="button"
@@ -168,13 +183,55 @@ export function FamilyAdmin({
                       </button>
                     )}
                     {row.id !== viewer.id && row.removable && (
-                      <button type="button" disabled={pending} onClick={() => setRemoving(row.id)} className="text-faint hover:text-red-600">
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => {
+                          setRemoving(row.id);
+                          setRenaming(null);
+                        }}
+                        className="text-faint hover:text-red-600"
+                      >
                         {t.family.remove}
                       </button>
                     )}
                   </span>
                 )}
               </div>
+              {renaming === row.id && (
+                <form
+                  className="mt-3 rounded-[14px] bg-raised px-4 py-3 text-sm"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    start(async () => {
+                      const result = await renameMember(row.id, newName);
+                      if (result.ok) setRenaming(null);
+                    });
+                  }}
+                >
+                  <label htmlFor={`rename-${row.id}`} className="block font-medium">
+                    {t.family.rename}
+                  </label>
+                  <p className="mt-0.5 text-xs text-soft">{t.family.renameHelp}</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <input
+                      id={`rename-${row.id}`}
+                      value={newName}
+                      onChange={(event) => setNewName(event.target.value)}
+                      maxLength={80}
+                      autoComplete="off"
+                      dir="auto"
+                      className="field min-w-0 flex-1 basis-48"
+                    />
+                    <button type="submit" disabled={pending || !newName.trim() || newName.trim() === row.name} className="btn-primary rounded-full px-4 py-1.5 font-medium disabled:opacity-50">
+                      {t.common.save}
+                    </button>
+                    <button type="button" onClick={() => setRenaming(null)} className="text-soft hover:text-ink">
+                      {t.common.cancel}
+                    </button>
+                  </div>
+                </form>
+              )}
               {removing === row.id && (
                 <div className="mt-3 flex flex-wrap items-center gap-3 rounded-[14px] bg-raised px-4 py-3 text-sm">
                   <span className="font-medium">{t.family.removeConfirm(row.name)}</span>
