@@ -27,7 +27,7 @@ import { ReviewViewer } from "./ReviewViewer";
 import { decide } from "@/lib/import/decide";
 import { importSteps, StepsCard, type StepKey } from "./Steps";
 import { TripsSection, type TripSuggestion } from "./TripsSection";
-import { HolidaysSection } from "./HolidaysSection";
+import { HolidaysSection, type HolidayPick } from "./HolidaysSection";
 import { Near } from "@/components/Near";
 import type { HolidaySuggestion } from "@/lib/holiday-data";
 import type { HolidaySet } from "@/lib/holidays";
@@ -394,6 +394,18 @@ export function InboxReview({
   const locked = working;
   const left = current === "look" ? unsorted : current === "addresses" ? unspotted : current === "places" ? unplaced : 0;
   const stepProgress = current === "you" ? null : { done: Math.max(0, items.length - left), all: items.length };
+  // Each holiday's photos with the same ✓ / ✗ as the list (components/import/HolidaysSection.tsx).
+  const holidayPick: HolidayPick = {
+    photo: (id) => {
+      const item = byId.get(id);
+      return item ? { thumb: item.thumb, video: item.video !== null } : null;
+    },
+    isIn: (id) => selected.has(id),
+    isOut: (id) => leftSet.has(id),
+    choose: (ids, keep) => toggle(ids, keep),
+    open: (ids, index) => setViewer({ ids, index }),
+    viewing: viewer !== null,
+  };
   // Once everything is ready, the steps fold into one line: the how-to opens only when asked for.
   const [how, setHow] = useState(false);
   const lookFirst = () => {
@@ -791,7 +803,7 @@ export function InboxReview({
       {view === "days" ? (
       <div className="mt-8 space-y-12">
         {trips.length > 0 && <TripsSection lang={lang} home={home} trips={trips} />}
-        {holidays.length > 0 && <HolidaysSection lang={lang} items={holidays} sets={holidaySets} canChoose={canChooseSets} />}
+        {holidays.length > 0 && <HolidaysSection lang={lang} items={holidays} sets={holidaySets} canChoose={canChooseSets} pick={holidayPick} />}
         {careful.length > 0 && (
           <section id="look-first" className="scroll-mt-20 rounded-[24px] bg-glow-soft/60 p-4 ring-1 ring-glow/30 md:p-5">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">

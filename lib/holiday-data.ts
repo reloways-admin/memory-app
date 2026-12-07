@@ -37,6 +37,8 @@ export type HolidaySuggestion = {
   range: string;
   count: number;
   thumbs: string[];
+  /** All its photos, so "To review" can show each with ✓ / ✗ (components/import/HolidaysSection.tsx). */
+  ids: string[];
   suggested: string;
   /** Its name, once a member kept it. */
   saved: string | null;
@@ -73,6 +75,7 @@ export async function holidaySuggestions(
         range: formatDayRange(group.first, holiday.to, options.lang),
         count: group.ids.length,
         thumbs: group.ids.slice(0, 6).flatMap((id) => byId.get(id)?.thumb ?? []),
+        ids: group.ids,
         suggested: holidayName(holiday, options.lang),
         saved: mark ? mark.names?.[options.lang] || mark.title : null,
       },

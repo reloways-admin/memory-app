@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.47",
+      "date": "2026-12-07",
+      "notes": {
+        "he": [
+          "חגים ב„לבדיקה”: „לראות את כל ה־N” פותח את כל התמונות של החג, ועל כל אחת ✓ או ✗, אותו סימון כמו ברשימה למטה. כך צילום מסך או מפה נשארים מחוץ לקבוצה. בכרטיס נספרות ומוצגות רק התמונות שמסומנות ✓."
+        ],
+        "de": [
+          "Feiertage unter „Zu prüfen“: „Alle N ansehen“ öffnet alle Fotos des Feiertags, jedes mit ✓ oder ✗, wie in der Liste darunter. So bleiben ein Screenshot oder eine Karte aus der Gruppe. Die Karte zählt und zeigt nur die Fotos mit ✓."
+        ],
+        "en": [
+          "Holidays under “To review”: “See all N” opens all of a holiday's photos, each with ✓ or ✗, the same as in the list below. So a screenshot or a map stays out of the group. The card counts and shows only the photos marked ✓."
+        ]
+      }
+    },
+    {
       "version": "0.6.46",
       "date": "2026-12-07",
       "notes": {
