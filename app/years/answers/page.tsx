@@ -6,6 +6,7 @@ import { mediaUrl, pageContext } from "@/lib/page";
 import { overview } from "@/lib/years";
 import { TitleRow } from "@/components/BackButton";
 import { YearAnswerButton } from "@/components/years/YearAnswerButton";
+import { SelectionToggle } from "@/components/years/SelectionToggle";
 
 export async function generateMetadata() {
   const { t } = await pageContext();
@@ -100,7 +101,8 @@ export default async function YearAnswersPage() {
 
           {data.moves.length > 0 && (
             <section className="mt-8">
-              <h2 className="mb-2 text-sm font-semibold text-soft">{y.movesTitle}</h2>
+              <h2 className="text-sm font-semibold text-soft">{y.movesTitle}</h2>
+              <p className="mb-2 mt-0.5 text-sm text-faint">{y.toSelectionNote}</p>
               <ul className="flex flex-col gap-2">
                 {data.moves.map((move) => (
                   <li key={`${move.askId}-${move.memoryId}`} className={`flex items-center gap-3 rounded-[18px] bg-card p-3 ring-1 ring-line ${move.outcome === "undone" ? "opacity-60" : ""}`}>
@@ -108,6 +110,7 @@ export default async function YearAnswersPage() {
                     <div className="min-w-0 flex-1">
                       <p className="font-medium tabular-nums">{move.changed ? y.moveChanged(move.from, move.to) : y.moveSame(move.to)}</p>
                       <p className="text-sm text-soft">{y.moveBy(move.by)}</p>
+                      <SelectionToggle memoryId={move.memoryId} calm={move.calm} labels={{ inSelection: y.inSelection, out: y.outOfSelection, add: y.toSelection, error: y.error }} />
                     </div>
                     {move.outcome === "applied" ? (
                       <YearAnswerButton act="undo" askId={move.askId} memoryId={move.memoryId} label={y.undoMove} error={y.error} className="shrink-0 rounded-full px-3 py-1.5 text-sm font-medium text-soft ring-1 ring-line hover:text-ink" />

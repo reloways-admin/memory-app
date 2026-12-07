@@ -255,6 +255,7 @@ export async function sendAnswers(db: Db, memberId: string, askId: string, now =
     .innerJoin(memories, eq(memories.id, yearAnswers.memoryId))
     .where(and(eq(yearAnswers.askId, askId), SHOWN));
   const summary = { same: 0, changed: 0, unknown: 0 };
+  const withYear: string[] = [];
   for (const row of rows) {
     const answer = settledAnswer(row);
     const target = answerYear({ ...row, answer });
@@ -265,6 +266,7 @@ export async function sendAnswers(db: Db, memberId: string, askId: string, now =
       continue;
     }
     summary[answer === "changed" ? "changed" : "same"]++;
+    withYear.push(row.memoryId);
     // Someone else's sent answer already gave it another year: it waits, and an admin chooses.
     const others = await db
       .select({ answer: yearAnswers.answer, year: yearAnswers.year, shownYear: yearAnswers.shownYear })
@@ -280,6 +282,15 @@ export async function sendAnswers(db: Db, memberId: string, askId: string, now =
     }
     const before = await putYear(db, row.memoryId, target, memberId, now);
     await db.update(yearAnswers).set({ answer, outcome: "applied", before }).where(where);
+  }
+  // A photo the family gave a year goes into the selection, which everyone invited sees (the admins'
+  // choice, 2026-12-07), unless an admin left it out or kept it personal. Admins can take it out again
+  // on /years/answers.
+  if (withYear.length > 0) {
+    await db
+      .update(memories)
+      .set({ calm: "in" })
+      .where(and(inArray(memories.id, withYear), or(isNull(memories.calm), eq(memories.calm, "suggested"))));
   }
   await db.update(yearAsks).set({ sentAt: now }).where(eq(yearAsks.id, askId));
   return summary;
@@ -358,7 +369,7 @@ export type Overview = {
   asks: { id: string; memberId: string; name: string; sentAt: Date | null; count: number }[];
   counts: { same: number; changed: number; unknown: number };
   /** Years an answer put in: "changed" (another year than shown) or "same" (the year shown, now the photo's). */
-  moves: { askId: string; memoryId: string; thumb: string | null; from: number | null; to: number; by: string; changed: boolean; outcome: "applied" | "undone" }[];
+  moves: { askId: string; memoryId: string; thumb: string | null; from: number | null; to: number; by: string; changed: boolean; outcome: "applied" | "undone"; calm: "suggested" | "in" | "out" | "personal" | null }[];
   conflicts: { memoryId: string; thumb: string | null; now: number | null; options: { askId: string; year: number; by: string }[] }[];
 };
 
@@ -377,6 +388,7 @@ export async function overview(db: Db): Promise<Overview> {
       outcome: yearAnswers.outcome,
       before: yearAnswers.before,
       thumb: memories.thumbPath,
+      calm: memories.calm,
       memory: DATED,
     })
     .from(yearAnswers)
@@ -393,7 +405,7 @@ export async function overview(db: Db): Promise<Overview> {
     .map((row) => {
       const before = row.before!;
       const from = withoutYear({ reprint: true, precision: before.precision, year: before.year, takenAt: before.takenAt ? new Date(before.takenAt) : null, insideYear: before.insideYear }) ? null : before.year;
-      return { askId: row.askId, memoryId: row.memoryId, thumb: row.thumb, from, to: answerYear(row)!, by: nameOf(row.askId), changed: settledAnswer(row) === "changed", outcome: row.outcome };
+      return { askId: row.askId, memoryId: row.memoryId, thumb: row.thumb, from, to: answerYear(row)!, by: nameOf(row.askId), changed: settledAnswer(row) === "changed", outcome: row.outcome, calm: row.calm };
     });
   const conflicted = [...new Set(sent.filter((row) => row.outcome === "conflict").map((row) => row.memoryId))];
   const conflicts = conflicted.map((memoryId) => {

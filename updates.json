@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.57",
+      "date": "2026-12-07",
+      "notes": {
+        "he": [
+          "אחרי שבן משפחה שולח שנים לתמונות ישנות, כל תמונה שקיבלה שנה עוברת מעצמה למבחר, וכל המוזמנים רואים אותה בציר הזמן. תמונה שמנהל הוציא מהמבחר נשארת בחוץ. ב«התשובות של המשפחה» אפשר להוציא כל תמונה או להחזיר אותה."
+        ],
+        "de": [
+          "Wenn jemand aus der Familie Jahre zu alten Fotos schickt, kommt jedes Foto mit Jahr von selbst in die Auswahl, und alle Eingeladenen sehen es. Was ein Admin herausgenommen hat, bleibt draußen. Unter „Antworten der Familie“ kannst du jedes Foto herausnehmen."
+        ],
+        "en": [
+          "When someone in the family sends years for old photos, each photo that got a year goes into the selection by itself, for everyone invited. A photo an admin took out stays out. On “The family's answers” you can take any photo out or put it back."
+        ]
+      }
+    },
+    {
       "version": "0.6.56",
       "date": "2026-12-07",
       "notes": {
