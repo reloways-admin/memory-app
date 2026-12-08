@@ -376,6 +376,8 @@ export type Overview = {
     thumb: string | null;
     /** The photo's name as it is now, if it has one. */
     title: string | null;
+    /** Its words as they are now (named by them when it has no title: lib/year-by.ts photoName). */
+    text: string;
     /** The photo's date as it is now (the answer's year, unless it was changed afterwards or taken back). */
     date: { precision: "day" | "month" | "year" | "none"; approx: boolean; year: number | null; month: number | null; day: number | null };
     from: number | null;
@@ -406,6 +408,7 @@ export async function overview(db: Db): Promise<Overview> {
       before: yearAnswers.before,
       thumb: memories.thumbPath,
       title: memories.title,
+      text: memories.text,
       calm: memories.calm,
       memory: DATED,
       now: { precision: memories.precision, approx: memories.approx, year: memories.year, month: memories.month, day: memories.day },
@@ -430,6 +433,7 @@ export async function overview(db: Db): Promise<Overview> {
         memoryId: row.memoryId,
         thumb: row.thumb,
         title: row.title?.trim() || null,
+        text: row.text,
         date: row.now,
         from,
         to,

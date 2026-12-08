@@ -24,3 +24,15 @@ export function yearByShown(date: { precision: string }): boolean {
 export function changedLater<T extends DateParts>(answerYear: number, now: T): T | null {
   return now.precision !== "year" || now.year !== answerYear ? now : null;
 }
+
+/**
+ * What to call a photo in a list: its title, or else the first line of its words (many photos have
+ * words and no title), cut to a line. Null when it has neither.
+ */
+export function photoName(card: { title: string | null; text: string }): string | null {
+  const title = card.title?.trim();
+  if (title) return title;
+  const line = card.text.split("\n").map((part) => part.trim()).find(Boolean);
+  if (!line) return null;
+  return line.length > 80 ? `${line.slice(0, 79).trimEnd()}…` : line;
+}

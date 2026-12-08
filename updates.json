@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.66",
+      "date": "2026-12-08",
+      "notes": {
+        "he": [
+          "בעמוד התשובות של המשפחה, תמונה בלי כותרת נקראת עכשיו לפי המילים הראשונות שכתובות עליה."
+        ],
+        "de": [
+          "Auf der Seite mit den Antworten der Familie heißt ein Foto ohne Titel jetzt nach den ersten Worten, die dazu geschrieben sind."
+        ],
+        "en": [
+          "On the family's answers page, a photo with no title is now called by the first words written with it."
+        ]
+      }
+    },
+    {
       "version": "0.6.65",
       "date": "2026-12-08",
       "notes": {

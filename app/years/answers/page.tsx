@@ -4,6 +4,7 @@ import { isAdmin } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
 import { maybeTranslated, mediaUrl, pageContext } from "@/lib/page";
 import { overview } from "@/lib/years";
+import { photoName } from "@/lib/year-by";
 import { TitleRow } from "@/components/BackButton";
 import { YearAnswerButton } from "@/components/years/YearAnswerButton";
 import { SelectionToggle } from "@/components/years/SelectionToggle";
@@ -23,9 +24,10 @@ export default async function YearAnswersPage() {
   if (!isAdmin(viewer)) notFound();
   const y = t.years;
   const data = await overview(db);
-  // The photos' names in the reader's language, where a translation is kept (no new one is made here).
-  const named = data.moves.filter((move) => move.title).map((move) => ({ id: move.memoryId, title: move.title, text: "" }));
-  const titles = new Map((await maybeTranslated(db, named, lang, true)).map((card) => [card.id, card.title]));
+  // The photos' names (a title, or else their first words) in the reader's language, where a
+  // translation is kept (no new one is made here).
+  const named = data.moves.filter((move) => move.title || move.text.trim()).map((move) => ({ id: move.memoryId, title: move.title, text: move.text }));
+  const titles = new Map((await maybeTranslated(db, named, lang, true)).map((card) => [card.id, photoName(card)]));
   const thumb = (path: string | null) =>
     path ? (
       // eslint-disable-next-line @next/next/no-img-element

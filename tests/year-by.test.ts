@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { openLocalDb, type Db } from "@/lib/db/client";
 import { members, memories } from "@/lib/db/schema";
 import { createAsks, overview, saveAnswer, sendAnswers } from "@/lib/years";
-import { changedLater, dateMoved, yearByShown } from "@/lib/year-by";
+import { changedLater, dateMoved, photoName, yearByShown } from "@/lib/year-by";
 
 /**
  * «The year from …» (memories.yearBy) belongs to a family member's answer only while it is still their
@@ -33,6 +33,17 @@ describe("whose date it is", () => {
   });
 });
 
+describe("what a photo is called in a list", () => {
+  it("its title, else the first line of its words, cut to a line", () => {
+    expect(photoName({ title: " Am Fenster ", text: "Andere Worte" })).toBe("Am Fenster");
+    expect(photoName({ title: null, text: "\n  Am Fenster\nzweite Zeile" })).toBe("Am Fenster");
+    expect(photoName({ title: "", text: "" })).toBeNull();
+    const long = photoName({ title: null, text: "Wort ".repeat(40) })!;
+    expect(long.length).toBeLessThanOrEqual(80);
+    expect(long.endsWith("…")).toBe(true);
+  });
+});
+
 describe("on the family's answers page", () => {
   let db: Db;
   const ADMIN = "ybadmin001";
@@ -53,7 +64,7 @@ describe("on the family's answers page", () => {
       year: 2025,
       createdAt: new Date(Date.UTC(2026, 11, 7, 10, minute)),
     });
-    await db.insert(memories).values([old("ybmemo0001", 1), old("ybmemo0002", 2)]);
+    await db.insert(memories).values([old("ybmemo0001", 1), { ...old("ybmemo0002", 2), text: "Erinnerungen am Fenster\nund mehr" }]);
   });
 
   it("a photo dated by hand after the answer shows its date now, and no way to take the answer back", async () => {
@@ -72,6 +83,7 @@ describe("on the family's answers page", () => {
     expect(byId.ybmemo0001.title).toBe("Am Fenster");
     expect(byId.ybmemo0001.date).toEqual({ precision: "day", approx: false, year: 2026, month: 11, day: 27 });
     expect(byId.ybmemo0002.title).toBeNull();
+    expect(photoName(byId.ybmemo0002)).toBe("Erinnerungen am Fenster");
     expect(byId.ybmemo0002.date).toMatchObject({ precision: "year", year: 1996 });
   });
 });
