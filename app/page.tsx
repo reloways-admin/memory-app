@@ -23,7 +23,7 @@ import { eventNamesLater, noteItems, savedZoom, timeItems } from "@/lib/time";
 import { listNotes } from "@/lib/wall";
 import { keptTranslations } from "@/lib/translate-run";
 import { NoteSquare } from "@/components/NoteSquare";
-import { packTimeline } from "@/lib/time-item";
+import { packTimeline, splitTimeline } from "@/lib/time-item";
 import { findEvents, keptTitle } from "@/lib/events";
 import { parseVideoUrl } from "@/lib/video";
 import { cookies } from "next/headers";
@@ -253,6 +253,8 @@ async function HomeTimeline({
   // Days that belong together and have no name yet get one from the AI, after the page has gone out.
   eventNamesLater(items, titles, viewer.id);
   const unnamedDays = findEvents(items, titles).filter((event) => !keptTitle(event, titles)).length;
+  // The earliest years come with the page; the rest right after it (lib/time-item.ts splitTimeline).
+  const { first, rest } = splitTimeline([...items, ...written]);
   return (
     <>
       {/* Asking the family: groups of days nobody has named yet (/help/days). */}
@@ -269,7 +271,8 @@ async function HomeTimeline({
         name={nameFor(settings, lang)}
         born={parseDate(settings.born).year}
         died={parseDate(settings.died).year}
-        items={packTimeline([...items, ...written])}
+        items={packTimeline(first)}
+        later={rest.length ? Promise.resolve(packTimeline(rest)) : undefined}
         titles={titles}
         initialLevel={zoom}
         viewer={{ id: viewer.id, name: viewer.name }}

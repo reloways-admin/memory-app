@@ -10,7 +10,7 @@ import { formatDate, formatDayRange, monthName, type Lang } from "@/lib/dates";
 import { findEvents, keptTitle, type TimeEvent } from "@/lib/events";
 import { countryName } from "@/lib/trips";
 import { MESSAGES, type Messages } from "@/lib/i18n/messages";
-import { unpackTimeline, type EventTitle, type PackedTimeItem, type TimeItem, type TimeLevel } from "@/lib/time-item";
+import { byTime, unpackTimeline, type EventTitle, type PackedTimeline, type TimeItem, type TimeLevel } from "@/lib/time-item";
 import { Avatar } from "@/components/Avatar";
 import { HeartButton } from "@/components/HeartButton";
 import { LivePhoto } from "@/components/LivePhoto";
@@ -104,16 +104,6 @@ const keepsPlace = () => typeof CSS !== "undefined" && CSS.supports("overflow-an
 /** Read by lib/time.ts, so the page is drawn at the zoom the reader left it. */
 const ZOOM_COOKIE = "memory_zoom";
 
-function byTime(a: TimeItem, b: TimeItem): number {
-  return (
-    (a.year ?? 1e9) - (b.year ?? 1e9) ||
-    (a.month ?? 0) - (b.month ?? 0) ||
-    (a.day ?? 0) - (b.day ?? 0) ||
-    (a.takenAt ?? "").localeCompare(b.takenAt ?? "") ||
-    a.id.localeCompare(b.id)
-  );
-}
-
 /** A seeded random, so the server and the browser make the same simulation. */
 function seeded(seed: number) {
   return () => {
@@ -173,7 +163,12 @@ function simulated(items: TimeItem[], born: number | null, died: number | null):
 }
 
 /** The life as rows: a row per year with memories, one quiet row for each stretch of empty years, the undated last. */
-function buildRows(items: TimeItem[], born: number | null, died: number | null) {
+/**
+ * The rows of the timeline: a year with its memories, the empty years between them, the undated at
+ * the end. While the rest of the timeline is still on its way (`until`: the last year already here),
+ * the rows stop there: no years shown empty that aren't, and no undated yet.
+ */
+function buildRows(items: TimeItem[], born: number | null, died: number | null, until: number | null = null) {
   const byYear = new Map<number, TimeItem[]>();
   const undated: TimeItem[] = [];
   for (const item of items) {
@@ -186,7 +181,8 @@ function buildRows(items: TimeItem[], born: number | null, died: number | null) 
   const to = ends.length ? Math.max(...ends) : from;
   const rows: Row[] = [];
   let gap: number | null = null;
-  for (let year = from; year <= to; year++) {
+  const last = until === null ? to : Math.min(to, until);
+  for (let year = from; year <= last; year++) {
     const list = byYear.get(year);
     if (!list) {
       gap ??= year;
@@ -198,6 +194,7 @@ function buildRows(items: TimeItem[], born: number | null, died: number | null) 
     for (const item of list) months.set(item.month, [...(months.get(item.month) ?? []), item]);
     rows.push({ kind: "year", year, items: list, months: [...months.entries()].map(([month, monthItems]) => ({ month, items: monthItems })) });
   }
+  if (until !== null) return { rows, from, to };
   if (gap !== null) rows.push({ kind: "gap", from: gap, to });
   if (undated.length) rows.push({ kind: "undated", items: undated });
   return { rows, from, to };
@@ -259,6 +256,7 @@ export function TimeCanvas({
   born,
   died,
   items: packed,
+  later,
   titles,
   initialLevel,
   viewer,
@@ -274,8 +272,10 @@ export function TimeCanvas({
   faces?: ChatFaces | null;
   born: number | null;
   died: number | null;
-  /** Sent light (lib/time-item.ts packTimeline). */
-  items: PackedTimeItem[];
+  /** Sent light (lib/time-item.ts packTimeline): the first part, the earliest years (splitTimeline). */
+  items: PackedTimeline;
+  /** The rest of the timeline, coming right after the page in the same answer; drawn when it is here. */
+  later?: Promise<PackedTimeline>;
   /** Names kept for days that belong together, by day (lib/events.ts). */
   titles: Record<string, EventTitle>;
   initialLevel: TimeLevel;
@@ -291,7 +291,22 @@ export function TimeCanvas({
 }) {
   const t = MESSAGES[lang];
   const rtl = lang === "he";
-  const real = useMemo(() => unpackTimeline(packed), [packed]);
+  // The rest of the timeline (`later`) joins the first part once it is here; until then the timeline
+  // ends at the last year already here, with a line saying more is coming.
+  const [rest, setRest] = useState<PackedTimeline | null>(null);
+  useEffect(() => {
+    if (!later) return;
+    let live = true;
+    later.then(
+      (part) => live && setRest(part),
+      () => live && setRest({ items: [], who: [], people: [] }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [later]);
+  const waiting = !!later && rest === null;
+  const real = useMemo(() => (rest ? [...unpackTimeline(packed), ...unpackTimeline(rest)] : unpackTimeline(packed)), [packed, rest]);
   const all = useMemo(() => (simulate ? simulated(real, born, died) : real).slice().sort(byTime), [real, simulate, born, died]);
   // Who added what: everyone, or one person's memories only.
   const [who, setWho] = useState<string | null>(null);
@@ -301,7 +316,9 @@ export function TimeCanvas({
     return [...count.values()].sort((a, b) => b.n - a.n);
   }, [all]);
   const items = useMemo(() => (who ? all.filter((item) => item.author?.id === who) : all), [all, who]);
-  const { rows, from, to } = useMemo(() => buildRows(items, born, died), [items, born, died]);
+  // While the rest is on its way: the last year of the first part (its whole years are here: splitTimeline).
+  const until = useMemo(() => (waiting ? Math.max(...all.flatMap((item) => (item.year === null ? [] : [item.year])), -Infinity) : null), [waiting, all]);
+  const { rows, from, to } = useMemo(() => buildRows(items, born, died, until === -Infinity ? null : until), [items, born, died, until]);
   // Days that belong together, and the group each memory is in.
   const eventOf = useMemo(() => {
     const map = new Map<string, TimeEvent>();
@@ -355,6 +372,8 @@ export function TimeCanvas({
   // at that distance; once it is, the effect after this one puts it in the middle, before the
   // screen is painted.
   const returning = useRef<{ id: string; year: number | null; done?: () => void } | null>(null);
+  /** Back to a memory in the part of the timeline still on its way (`later`): found once it is here. */
+  const backLater = useRef<{ id: string; done?: () => void } | null>(null);
   useLayoutEffect(() => {
     let raw: string | null = null;
     try {
@@ -377,10 +396,23 @@ export function TimeCanvas({
       document.cookie = `${ZOOM_COOKIE}=${want}; path=/; max-age=31536000; samesite=lax`;
     }
     const item = ordered.find((entry) => entry.id === anchor.id || entry.memoryId === anchor.id);
+    // A memory in the part still on its way: found once it is here (the effect after this one).
+    if (!item && waiting) {
+      backLater.current = { id: anchor.id, done };
+      return;
+    }
     returning.current = { id: item?.id ?? anchor.id, year: item?.year ?? null, done };
     setDrawnNow(new Set([item?.id ?? anchor.id]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useLayoutEffect(() => {
+    const back = backLater.current;
+    if (!back || waiting) return;
+    backLater.current = null;
+    const item = ordered.find((entry) => entry.id === back.id || entry.memoryId === back.id);
+    returning.current = { id: item?.id ?? back.id, year: item?.year ?? null, done: back.done };
+    setDrawnNow(new Set([item?.id ?? back.id]));
+  }, [waiting, ordered]);
   useLayoutEffect(() => {
     const back = returning.current;
     if (!back || !drawnNow.has(back.id)) return;
@@ -847,6 +879,12 @@ export function TimeCanvas({
                 onYear={zoomYear}
               />
             ),
+          )}
+          {/* The later years are on their way (`later`): a quiet line where they will be. */}
+          {waiting && (
+            <p role="status" className="mt-10 animate-pulse text-sm text-soft">
+              {t.time.loadingMore}
+            </p>
           )}
         </div>
       </div>

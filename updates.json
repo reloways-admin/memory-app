@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.62",
+      "date": "2026-12-08",
+      "notes": {
+        "he": [
+          "כל עמוד נבנה ונשלח עכשיו פעם אחת (קודם פעמיים), כך שהאתר כולו קל ומהיר יותר, ודף הבית במיוחד.",
+          "ציר הזמן מגיע בחלקים: השנים הראשונות עם הדף, והשאר מיד אחריהן. מי שהוסיף ומי שבתמונה נשלחים פעם אחת בלבד, כך שציר הזמן שוקל כמחצית ממה שהיה."
+        ],
+        "de": [
+          "Jede Seite wird jetzt einmal gebaut und geschickt (vorher zweimal): Die ganze Seite ist leichter und schneller, besonders die Startseite.",
+          "Die Zeitleiste kommt in Teilen: die ersten Jahre mit der Seite, der Rest gleich danach. Wer etwas hinzufügte und wer zu sehen ist, wird nur einmal geschickt: Sie wiegt etwa halb so viel."
+        ],
+        "en": [
+          "Every page is now built and sent once (before, twice), so the whole site is lighter and faster, the home page most of all.",
+          "The timeline comes in parts: the first years with the page, the rest right after. Who added each memory and who is in it are sent once, so it weighs about half of what it did."
+        ]
+      }
+    },
+    {
       "version": "0.6.61",
       "date": "2026-12-08",
       "notes": {

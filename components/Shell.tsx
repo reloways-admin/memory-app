@@ -172,7 +172,10 @@ export function Shell({
       {!calm && <ReviewBanner count={waiting} text={t.import.waiting(waiting)} note={t.import.waitingNote} cta={t.import.review} />}
 
       <main className="overflow-x-clip">
-        <Suspense fallback={children}>
+        {/* No fallback of its own: with the page as its fallback, every page was built and sent twice
+            (the home page's timeline too: twice the work, twice the size). Every page here is made per
+            visit (the layout reads cookies), so the wait is only for the page itself. */}
+        <Suspense fallback={null}>
           <RouteTransition>{children}</RouteTransition>
         </Suspense>
       </main>

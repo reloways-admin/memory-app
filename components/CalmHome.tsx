@@ -17,7 +17,7 @@ import { nameFor } from "@/lib/names";
 import { allReplies, EMPTY_THREAD, noteThreads } from "@/lib/note-replies";
 import { mediaUrl } from "@/lib/page";
 import { noteItems, savedZoom, timeItems } from "@/lib/time";
-import { packTimeline } from "@/lib/time-item";
+import { packTimeline, splitTimeline } from "@/lib/time-item";
 import { keptTranslations } from "@/lib/translate-run";
 import { listNotes, noteTone } from "@/lib/wall";
 import { AreaSwitch } from "./AreaSwitch";
@@ -255,13 +255,16 @@ async function CalmTimeline({
 }) {
   // The selection, and what was kept for this viewer only (hidden from everyone else).
   const { items, titles } = await timeItems(db, lang, { where: or(selectionWhere(viewer), keptWhere(viewer))!, withHidden: true }, viewer);
+  // The earliest years come with the page; the rest right after it (lib/time-item.ts splitTimeline).
+  const { first, rest } = splitTimeline([...items, ...written]);
   return (
     <TimeCanvas
       lang={lang}
       name={name}
       born={parseDate(settings.born).year}
       died={parseDate(settings.died).year}
-      items={packTimeline([...items, ...written])}
+      items={packTimeline(first)}
+      later={rest.length ? Promise.resolve(packTimeline(rest)) : undefined}
       titles={titles}
       initialLevel={zoom}
       viewer={{ id: viewer.id, name: viewer.name }}

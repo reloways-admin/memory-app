@@ -83,14 +83,51 @@ export function pickResponders(answers: { id: string; name: string; face: string
  * Left out: what only its own page shows (the full photo, a kept video, the words of a recording, the hearts, the map link and exact place, a
  * chat past its first messages), and every empty value. Thousands of memories in full made a page
  * of several megabytes, slow to open on a phone.
+ *
+ * What repeats is sent once (PackedTimeline): who added it (`a`) and who is in it (`p`) are places
+ * in the timeline's lists of people, a small picture at its usual address is `thumb: 1`, a camera
+ * time drops its zero milliseconds, a precision of "none" is left out. Together they were about half
+ * of the home page's timeline (5,734 memories: 2.5 MB).
  */
-export type PackedTimeItem = Omit<Partial<TimeItem>, "place"> & Pick<TimeItem, "id" | "kind"> & { place?: { name: string } };
+export type PackedTimeItem = Omit<Partial<TimeItem>, "place" | "author" | "people" | "thumb" | "precision"> &
+  Pick<TimeItem, "id" | "kind"> & {
+    place?: { name: string };
+    /** Who added it: its place in PackedTimeline.who. */
+    a?: number;
+    /** Who is in it: their places in PackedTimeline.people. */
+    p?: number[];
+    /** Its small picture: 1 when it is at the usual address (/media/m/<id>/thumb.jpg). */
+    thumb?: string | 1;
+    precision?: Exclude<Precision, "none">;
+  };
+
+/** The timeline as it is sent: the memories, and the people they name, each once. */
+export type PackedTimeline = {
+  items: PackedTimeItem[];
+  who: { id: string; name: string; face: string | null }[];
+  people: { id: string; name: string }[];
+};
 
 /** A chat moment's first messages, as the timeline shows them (components/ChatThread.tsx, limit 6). */
 export const THREAD_SHOWN = 6;
 
-export function packTimeline(items: TimeItem[]): PackedTimeItem[] {
-  return items.map((item) => {
+const usualThumb = (id: string) => `/media/m/${id}/thumb.jpg`;
+
+export function packTimeline(items: TimeItem[]): PackedTimeline {
+  const who: PackedTimeline["who"] = [];
+  const people: PackedTimeline["people"] = [];
+  const whoAt = new Map<string, number>();
+  const personAt = new Map<string, number>();
+  const placeOf = <T extends { id: string }>(list: T[], at: Map<string, number>, key: string, value: T) => {
+    let index = at.get(key);
+    if (index === undefined) {
+      index = list.length;
+      list.push(value);
+      at.set(key, index);
+    }
+    return index;
+  };
+  const packed = items.map((item) => {
     const light: Record<string, unknown> = {
       ...item,
       memoryId: item.memoryId === item.id ? undefined : item.memoryId,
@@ -99,6 +136,14 @@ export function packTimeline(items: TimeItem[]): PackedTimeItem[] {
       transcript: undefined,
       transcriptTr: undefined,
       hearts: undefined,
+      author: undefined,
+      people: undefined,
+      a: item.author ? placeOf(who, whoAt, `${item.author.id}\u0000${item.author.name}\u0000${item.author.face ?? ""}`, item.author) : undefined,
+      p: item.people.length ? item.people.map((person) => placeOf(people, personAt, `${person.id}\u0000${person.name}`, person)) : undefined,
+      thumb: item.thumb === usualThumb(item.id) ? 1 : item.thumb,
+      precision: item.precision === "none" ? undefined : item.precision,
+      takenAt: item.takenAt?.endsWith(".000Z") ? item.takenAt.slice(0, -5) : item.takenAt,
+      ratio: Math.round(item.ratio * 10_000) / 10_000,
       place: item.place ? { name: item.place.name } : null,
       thread: item.thread ? item.thread.slice(0, THREAD_SHOWN) : null,
       threadTotal: item.thread && item.thread.length > THREAD_SHOWN ? item.thread.length : undefined,
@@ -110,41 +155,75 @@ export function packTimeline(items: TimeItem[]): PackedTimeItem[] {
     }
     return out as PackedTimeItem;
   });
+  return { items: packed, who, people };
 }
 
 /** The timeline's memories again in full shape, the left-out values empty (the demo's sheet shows the small picture). */
-export function unpackTimeline(items: PackedTimeItem[]): TimeItem[] {
-  return items.map((item) => ({
-    memoryId: item.id,
-    title: null,
-    text: "",
-    precision: "none",
-    approx: false,
-    year: null,
-    month: null,
-    day: null,
-    takenAt: null,
-    thumb: null,
-    clip: null,
-    video: null,
-    audio: null,
-    peaks: null,
-    duration: null,
-    ownVoice: false,
-    chat: null,
-    transcript: null,
-    transcriptTr: null,
-    thread: null,
-    ratio: 1,
-    people: [],
-    author: null,
-    hearts: [],
-    comments: 0,
-    sim: false,
-    ...item,
-    full: item.full ?? item.thumb ?? null,
-    place: item.place ? { name: item.place.name, maps: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.place.name)}`, exact: null } : null,
-  }));
+export function unpackTimeline({ items, who, people }: PackedTimeline): TimeItem[] {
+  return items.map(({ a, p, thumb, precision, takenAt, place, ...item }) => {
+    const small = thumb === 1 ? usualThumb(item.id) : (thumb ?? null);
+    return {
+      memoryId: item.id,
+      title: null,
+      text: "",
+      approx: false,
+      year: null,
+      month: null,
+      day: null,
+      clip: null,
+      video: null,
+      audio: null,
+      peaks: null,
+      duration: null,
+      ownVoice: false,
+      chat: null,
+      transcript: null,
+      transcriptTr: null,
+      thread: null,
+      ratio: 1,
+      hearts: [],
+      comments: 0,
+      sim: false,
+      ...item,
+      precision: precision ?? "none",
+      // A camera time sent without its zero milliseconds (packTimeline) is the same moment again.
+      takenAt: takenAt ? (takenAt.length === 19 ? `${takenAt}.000Z` : takenAt) : null,
+      thumb: small,
+      full: item.full ?? small,
+      author: a !== undefined ? (who[a] ?? null) : null,
+      people: (p ?? []).flatMap((index) => people[index] ?? []),
+      place: place ? { name: place.name, maps: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.name)}`, exact: null } : null,
+    };
+  });
+}
+
+/** Earlier first: by year, month, day, the camera's time, then id (the timeline's own order). */
+export function byTime(a: Pick<TimeItem, "year" | "month" | "day" | "takenAt" | "id">, b: Pick<TimeItem, "year" | "month" | "day" | "takenAt" | "id">): number {
+  return (
+    (a.year ?? 1e9) - (b.year ?? 1e9) ||
+    (a.month ?? 0) - (b.month ?? 0) ||
+    (a.day ?? 0) - (b.day ?? 0) ||
+    (a.takenAt ?? "").localeCompare(b.takenAt ?? "") ||
+    a.id.localeCompare(b.id)
+  );
+}
+
+/** About how many memories come with the page itself; the rest follow right after it (splitTimeline). */
+export const FIRST_PART = 160;
+
+/**
+ * The timeline in two parts (app/page.tsx, components/CalmHome.tsx): the earliest memories, whole
+ * years of them, about `most`, come with the page and are drawn at once; the rest follows right
+ * after, in the same answer, without holding the page back (components/TimeCanvas.tsx `later`).
+ */
+export function splitTimeline(items: TimeItem[], most = FIRST_PART): { first: TimeItem[]; rest: TimeItem[] } {
+  const sorted = [...items].sort(byTime);
+  if (sorted.length <= most) return { first: sorted, rest: [] };
+  const year = sorted[most - 1].year;
+  let cut = most;
+  // A year is never split: its count and its months stay right while the rest is on its way.
+  while (cut < sorted.length && sorted[cut].year === year) cut++;
+  return { first: sorted.slice(0, cut), rest: sorted.slice(cut) };
 }
 
 /** How close the reader stands: the whole life, the years, the months, the moments. */
