@@ -215,7 +215,7 @@ export async function applyLinks(ids: unknown): Promise<{ ok: true; count: numbe
         const set: Partial<typeof memories.$inferInsert> = {};
         if (row.date && (target.precision === "none" || target.approx)) {
           const date = parseDate(row.date, row.approx);
-          Object.assign(set, { precision: date.precision, approx: date.approx, year: date.year, month: date.month, day: date.day });
+          Object.assign(set, { precision: date.precision, approx: date.approx, year: date.year, month: date.month, day: date.day, yearBy: null });
         }
         if (row.words && !target.text.trim()) set.text = row.words;
         if (row.place && !target.placeId) set.placeId = await placeNamed(db, row.place, viewer.id);

@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.64",
+      "date": "2026-12-08",
+      "notes": {
+        "he": [
+          "מי שמתקן ביד את התאריך של תמונה, «השנה לפי …» כבר לא נשאר עליה. בעמוד התשובות של המשפחה, תמונה שתאריכה שונה אחר כך מראה «שונה אחר כך ל־…» במקום כפתור להחזיר."
+        ],
+        "de": [
+          "Wer das Datum eines Fotos selbst korrigiert, sieht danach nicht mehr «Jahr laut …» darauf. Auf der Seite mit den Antworten der Familie zeigt ein später geändertes Foto «Später geändert auf …» statt eines Knopfs zum Zurücknehmen."
+        ],
+        "en": [
+          "When someone fixes a photo's date by hand, «year from …» no longer stays on it. On the family's answers page, a photo whose date was changed later shows «Changed later to …» instead of a button to undo."
+        ]
+      }
+    },
+    {
       "version": "0.6.63",
       "date": "2026-12-08",
       "notes": {

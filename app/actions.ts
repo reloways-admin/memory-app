@@ -71,6 +71,7 @@ import { spotsLater } from "@/lib/geo";
 import { findPlace } from "@/lib/import/places";
 import { namesLater, translateLater } from "@/lib/translate-run";
 import { cleanName, renameMemberRow } from "@/lib/member-name";
+import { dateMoved } from "@/lib/year-by";
 import { seesNote } from "@/lib/note-replies";
 import { alertLater } from "@/lib/alerts";
 import { nameFor } from "@/lib/names";
@@ -606,7 +607,8 @@ export async function fillMemory(input: unknown): Promise<{ ok: boolean; filled:
     const date = parseDate(data.date, data.approx);
     if (date.precision !== "none") {
       // Dated now: the AI's question about it is answered (app/date-guess-actions.ts).
-      Object.assign(set, { precision: date.precision, approx: date.approx, year: date.year, month: date.month, day: date.day, dateGuess: null, dateGuessWhy: null });
+      // A better date than "about": its own now, no longer a family member's answered year.
+      Object.assign(set, { precision: date.precision, approx: date.approx, year: date.year, month: date.month, day: date.day, dateGuess: null, dateGuessWhy: null, yearBy: null });
       filled.push("date");
     }
   }
@@ -686,9 +688,13 @@ export async function updateMemory(input: unknown): Promise<{ ok: boolean; error
   if (data.videoUrl && !parseVideoUrl(data.videoUrl)) return { ok: false, error: "video" };
   const { validPeople, validPlace } = await knownIds(db, data.personIds, data.placeId, { placeName: data.placeName, spot: data.spot, viewerId: viewer.id });
   const date = parseDate(data.date, data.approx);
+  // A date changed by hand is this person's now: a family member's answered year is no longer theirs (lib/year-by.ts).
+  const was = (await db.select({ precision: memories.precision, approx: memories.approx, year: memories.year, month: memories.month, day: memories.day }).from(memories).where(eq(memories.id, data.id)).limit(1))[0];
+  const moved = !was || dateMoved(was, date);
   await db
     .update(memories)
     .set({
+      ...(moved ? { yearBy: null } : {}),
       title: data.title,
       text: data.text,
       precision: date.precision,

@@ -43,6 +43,7 @@ import { inSelection, onlyCalm, seesCalm, VIEW_COOKIE, whereNow } from "@/lib/ca
 import { hiddenFor, selectionWhere, threadPhotoIds } from "@/lib/calm-access";
 import { cookies } from "next/headers";
 import { cache } from "react";
+import { yearByShown } from "@/lib/year-by";
 
 const LOCALE: Record<Lang, string> = { he: "he-IL", de: "de-DE", en: "en-GB" };
 
@@ -126,8 +127,8 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
           .where(and(SHOWN, eq(memories.kind, "chat"), sql`${memories.thread} @> ${JSON.stringify([{ photo: { memoryId: id } }])}::jsonb`))
           .limit(10)
       : Promise.resolve([] as { id: string; title: string | null }[]),
-    // A year someone in the family gave when asked (lib/years.ts): who it is from.
-    undated
+    // A year someone in the family gave when asked (lib/years.ts): who it is from, while it is still their year (lib/year-by.ts).
+    undated || !yearByShown(card)
       ? Promise.resolve(null)
       : db
           .select({ name: localMemberName() })

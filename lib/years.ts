@@ -4,6 +4,7 @@ import { members, memories, yearAnswers, yearAsks, type YearBefore } from "@/lib
 import { newId } from "@/lib/ids";
 import { localMemberName } from "@/lib/local-names";
 import { SHOWN } from "@/lib/memories";
+import { changedLater } from "@/lib/year-by";
 
 /**
  * "Which year?" (/years): photos of printed photos keep the day they were
@@ -369,7 +370,19 @@ export type Overview = {
   asks: { id: string; memberId: string; name: string; sentAt: Date | null; count: number }[];
   counts: { same: number; changed: number; unknown: number };
   /** Years an answer put in: "changed" (another year than shown) or "same" (the year shown, now the photo's). */
-  moves: { askId: string; memoryId: string; thumb: string | null; from: number | null; to: number; by: string; changed: boolean; outcome: "applied" | "undone"; calm: "suggested" | "in" | "out" | "personal" | null }[];
+  moves: {
+    askId: string;
+    memoryId: string;
+    thumb: string | null;
+    from: number | null;
+    to: number;
+    by: string;
+    changed: boolean;
+    outcome: "applied" | "undone";
+    calm: "suggested" | "in" | "out" | "personal" | null;
+    /** The date the photo has now, when someone changed it after the answer (lib/year-by.ts); null while it is the answer's. */
+    later: { precision: "day" | "month" | "year" | "none"; approx: boolean; year: number | null; month: number | null; day: number | null } | null;
+  }[];
   conflicts: { memoryId: string; thumb: string | null; now: number | null; options: { askId: string; year: number; by: string }[] }[];
 };
 
@@ -390,6 +403,7 @@ export async function overview(db: Db): Promise<Overview> {
       thumb: memories.thumbPath,
       calm: memories.calm,
       memory: DATED,
+      now: { precision: memories.precision, approx: memories.approx, year: memories.year, month: memories.month, day: memories.day },
     })
     .from(yearAnswers)
     .innerJoin(memories, eq(memories.id, yearAnswers.memoryId))
@@ -405,7 +419,19 @@ export async function overview(db: Db): Promise<Overview> {
     .map((row) => {
       const before = row.before!;
       const from = withoutYear({ reprint: true, precision: before.precision, year: before.year, takenAt: before.takenAt ? new Date(before.takenAt) : null, insideYear: before.insideYear }) ? null : before.year;
-      return { askId: row.askId, memoryId: row.memoryId, thumb: row.thumb, from, to: answerYear(row)!, by: nameOf(row.askId), changed: settledAnswer(row) === "changed", outcome: row.outcome, calm: row.calm };
+      const to = answerYear(row)!;
+      return {
+        askId: row.askId,
+        memoryId: row.memoryId,
+        thumb: row.thumb,
+        from,
+        to,
+        by: nameOf(row.askId),
+        changed: settledAnswer(row) === "changed",
+        outcome: row.outcome,
+        calm: row.calm,
+        later: row.outcome === "applied" ? changedLater(to, row.now) : null,
+      };
     });
   const conflicted = [...new Set(sent.filter((row) => row.outcome === "conflict").map((row) => row.memoryId))];
   const conflicts = conflicted.map((memoryId) => {

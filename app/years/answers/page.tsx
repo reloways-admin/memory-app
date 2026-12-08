@@ -110,9 +110,11 @@ export default async function YearAnswersPage() {
                     <div className="min-w-0 flex-1">
                       <p className="font-medium tabular-nums">{move.changed ? y.moveChanged(move.from, move.to) : y.moveSame(move.to)}</p>
                       <p className="text-sm text-soft">{y.moveBy(move.by)}</p>
+                      {/* Someone put another date on it afterwards (lib/year-by.ts): that one stands now. */}
+                      {move.later && <p className="text-sm font-medium text-ink">{y.changedLater(formatDate(move.later, lang) ?? t.time.undated)}</p>}
                       <SelectionToggle memoryId={move.memoryId} calm={move.calm} labels={{ inSelection: y.inSelection, out: y.outOfSelection, add: y.toSelection, error: y.error }} />
                     </div>
-                    {move.outcome === "applied" ? (
+                    {move.later ? null : move.outcome === "applied" ? (
                       <YearAnswerButton act="undo" askId={move.askId} memoryId={move.memoryId} label={y.undoMove} error={y.error} className="shrink-0 rounded-full px-3 py-1.5 text-sm font-medium text-soft ring-1 ring-line hover:text-ink" />
                     ) : (
                       <span className="shrink-0 text-sm text-faint">{y.undone}</span>
