@@ -62,9 +62,10 @@ export async function maybeTranslated<T extends { id: string; title: string | nu
   on: boolean,
 ): Promise<T[]> {
   if (!on || cards.length === 0) return cards;
-  const { applyToCards, cardRefs } = await import("@/lib/translate");
+  const { applyToCards, cardRefs, cardSources } = await import("@/lib/translate");
   const { keptTranslations } = await import("@/lib/translate-run");
-  const kept = await keptTranslations(db, cardRefs(cards), lang, null);
+  // Their words are here already: only the kept translations are read.
+  const kept = await keptTranslations(db, cardRefs(cards), lang, null, cardSources(cards));
   return applyToCards(cards, new Map(Object.entries(kept)), lang);
 }
 

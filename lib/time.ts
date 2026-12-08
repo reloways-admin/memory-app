@@ -20,7 +20,7 @@ import { countryName } from "@/lib/trips";
 import { holidaysIn, ownDayIn } from "@/lib/holidays";
 import { holidaySetsOf, ownDaysOf } from "@/lib/holiday-data";
 import { pickResponders, THREAD_SHOWN, type EventTitle, type TimeItem, type TimeLevel } from "@/lib/time-item";
-import { threadRefs } from "@/lib/translate";
+import { threadRefs, threadSources } from "@/lib/translate";
 import type { ThreadItem } from "@/lib/thread";
 import { threadWithUrls } from "@/lib/page";
 import { hiddenFor, threadPhotoIds } from "@/lib/calm-access";
@@ -69,11 +69,14 @@ export async function timeItems(
   // What is said in recordings is not read here: the timeline is sent without it (lib/time-item.ts
   // packTimeline), and asking for it on every visit had every missing transcript translated again.
   // The first messages of each chat moment (all the timeline shows), in the reader's language where kept.
+  const chats = cards.filter((card) => card.kind === "chat");
   const said = await keptTranslations(
     db,
-    cards.filter((card) => card.kind === "chat").flatMap((card) => threadRefs(card.id, card.thread, THREAD_SHOWN)),
+    chats.flatMap((card) => threadRefs(card.id, card.thread, THREAD_SHOWN)),
     lang,
     null,
+    // The messages are here already: only their kept translations are read.
+    threadSources(chats, THREAD_SHOWN),
   );
   const unseen = viewer ? await hiddenFor(db, viewer, threadPhotoIds(cards.filter((card) => card.kind === "chat").map((card) => card.thread))) : undefined;
   const inMyLanguage = (id: string, thread: ThreadItem[] | null): ThreadItem[] | null =>

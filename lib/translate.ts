@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { mainBlock, readerBlock } from "./bilingual";
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import type { ThreadItem } from "@/lib/thread";
 import type { Db } from "@/lib/db/client";
 import { comments, eventInbox, inbox, linkInbox, memories, momentInbox, noteComments, notes, people, places, translations, voiceInbox } from "@/lib/db/schema";
 import type { Lang } from "@/lib/dates";
@@ -155,7 +156,16 @@ export async function sourceTexts(db: Db, refs: TextRef[]): Promise<Map<string, 
   const [m, c, n, r, pe, pl] = await Promise.all([
     memoryIds.length
       ? db
-          .select({ id: memories.id, title: memories.title, text: memories.text, transcript: memories.transcript, thread: memories.thread, tags: memories.tags })
+          // Only what is asked for: a chat's whole thread or a recording's transcript is read only when one
+          // of their words is (the timeline asks for thousands of titles and words at once).
+          .select({
+            id: memories.id,
+            title: memories.title,
+            text: memories.text,
+            transcript: refs.some((r) => r.kind === "memory.transcript") ? memories.transcript : sql<string | null>`null`,
+            thread: refs.some((r) => r.kind === "memory.message") ? memories.thread : sql<ThreadItem[] | null>`null`,
+            tags: refs.some((r) => r.kind === "memory.tags") ? memories.tags : sql<string[] | null>`null`,
+          })
           .from(memories)
           .where(inArray(memories.id, memoryIds))
       : Promise.resolve([]),
@@ -220,24 +230,51 @@ export async function sourceTexts(db: Db, refs: TextRef[]): Promise<Map<string, 
  * Translations already kept for these texts in `lang`, still matching the text. A text that is
  * already in `lang` maps to itself. No call to Claude.
  */
-export async function cachedTranslations(db: Db, refs: TextRef[], lang: Lang): Promise<Map<string, string>> {
-  const result = new Map<string, string>();
-  if (refs.length === 0) return result;
-  const sources = await sourceTexts(db, refs);
-  const conditions = refs.map((ref) => and(eq(translations.kind, ref.kind), eq(translations.sourceId, ref.id)));
-  const rows = await db
-    .select()
-    .from(translations)
-    .where(and(eq(translations.lang, lang), or(...conditions)));
-  for (const row of rows) {
+export async function cachedTranslations(db: Db, refs: TextRef[], lang: Lang, known?: Map<string, string>): Promise<Map<string, string>> {
+  return (await keptWithSources(db, refs, lang, known)).kept;
+}
+
+/** How many items one read of the kept translations asks about (a page can ask about thousands). */
+const READ_GROUP = 1000;
+
+/**
+ * The kept translations of these texts into `lang` (cachedTranslations), and the texts they were made
+ * from. `known`: texts the caller already holds (a page's cards, by refKey), not read again. One plain
+ * read per thousand items (this language, these ids) instead of one condition per text: the timeline
+ * asks about thousands at once, and a query with thousands of conditions took seconds.
+ */
+async function keptWithSources(db: Db, refs: TextRef[], lang: Lang, known?: Map<string, string>): Promise<{ kept: Map<string, string>; sources: Map<string, string> }> {
+  const kept = new Map<string, string>();
+  const sources = new Map<string, string>();
+  if (refs.length === 0) return { kept, sources };
+  const unknown: TextRef[] = [];
+  for (const ref of refs) {
+    const text = known?.get(refKey(ref));
+    if (text === undefined) unknown.push(ref);
+    else if (text.trim()) sources.set(refKey(ref), text);
+  }
+  const ids = [...new Set(refs.map((ref) => ref.id))];
+  const groups: string[][] = [];
+  for (let at = 0; at < ids.length; at += READ_GROUP) groups.push(ids.slice(at, at + READ_GROUP));
+  const [read, ...parts] = await Promise.all([
+    unknown.length ? sourceTexts(db, unknown) : Promise.resolve(new Map<string, string>()),
+    ...groups.map((group) =>
+      db
+        .select({ kind: translations.kind, sourceId: translations.sourceId, sourceHash: translations.sourceHash, text: translations.text })
+        .from(translations)
+        .where(and(eq(translations.lang, lang), inArray(translations.sourceId, group))),
+    ),
+  ]);
+  for (const [key, text] of read) sources.set(key, text);
+  for (const row of parts.flat()) {
     const key = `${row.kind}:${row.sourceId}`;
     const source = sources.get(key);
-    if (source !== undefined && row.sourceHash === hashText(source)) result.set(key, row.text);
+    if (source !== undefined && row.sourceHash === hashText(source)) kept.set(key, row.text);
   }
   for (const [key, source] of sources) {
-    if (!result.has(key) && guessLang(source) === lang) result.set(key, source);
+    if (!kept.has(key) && guessLang(source) === lang) kept.set(key, source);
   }
-  return result;
+  return { kept, sources };
 }
 
 export async function saveTranslations(
@@ -264,6 +301,27 @@ export async function saveTranslations(
 }
 
 /** The refs for the texts of memory cards (titles and words). */
+/** The words of these cards as they are, by refKey: so looking up their translations doesn't read them again. */
+export function cardSources(cards: { id: string; title: string | null; text: string }[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const card of cards) {
+    if (card.title?.trim()) out.set(`memory.title:${card.id}`, card.title);
+    if (card.text.trim()) out.set(`memory.text:${card.id}`, card.text);
+  }
+  return out;
+}
+
+/** The words of chat moments' first messages as they are, by refKey (threadRefs). */
+export function threadSources(cards: { id: string; thread: { text?: string }[] | null }[], limit = Infinity): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const card of cards) {
+    (card.thread ?? []).slice(0, limit).forEach((message, index) => {
+      if (message.text?.trim()) out.set(`memory.message:${card.id}-${index}`, message.text);
+    });
+  }
+  return out;
+}
+
 export function cardRefs(cards: { id: string; title: string | null; text: string }[]): TextRef[] {
   const refs: TextRef[] = [];
   for (const card of cards) {
@@ -297,8 +355,7 @@ export type Translator = (
  */
 export async function translateMissing(db: Db, refs: TextRef[], lang: Lang, translate: Translator): Promise<Map<string, string>> {
   const unique = [...new Map(refs.map((ref) => [refKey(ref), ref])).values()];
-  const done = await cachedTranslations(db, unique, lang);
-  const sources = await sourceTexts(db, unique);
+  const { kept: done, sources } = await keptWithSources(db, unique, lang);
   const missing = unique.filter((ref) => sources.has(refKey(ref)) && !done.has(refKey(ref)));
   if (missing.length === 0) return done;
   const personName = nameFor(await getSettings(db), lang);

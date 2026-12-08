@@ -873,10 +873,21 @@ export function TimeCanvas({
         {filled.map((year) => (
           <span key={year} className="absolute end-[15px] h-[3px] w-[3px] -translate-y-1/2 rounded-full bg-ink/45 md:end-[23px]" style={{ top: `${share(year) * 100}%` }} />
         ))}
+        {/* Each decade is a way there: a tap goes to that year (or the nearest before it with memories). */}
         {decades.map((decade) => (
-          <span key={decade} className="absolute end-6 -translate-y-1/2 text-[10px] font-medium tabular-nums text-faint md:end-9 md:text-[11px]" style={{ top: `${share(decade) * 100}%` }}>
+          <button
+            key={decade}
+            type="button"
+            tabIndex={showTools ? 0 : -1}
+            aria-label={t.time.toDecade(decade)}
+            onClick={() => jump(decade)}
+            className={`absolute end-5 -translate-y-1/2 rounded-full px-1 py-1.5 text-[10px] font-medium tabular-nums text-faint transition-colors hover:text-ink focus-visible:text-ink focus-visible:outline-2 focus-visible:outline-glow md:end-8 md:text-[11px] ${
+              showTools ? "pointer-events-auto" : ""
+            }`}
+            style={{ top: `${share(decade) * 100}%`, touchAction: "pan-y" }}
+          >
             {decade}
-          </span>
+          </button>
         ))}
         {died !== null && (
           <span className="absolute end-[13px] h-2 w-2 -translate-y-1/2 rounded-full bg-glow shadow-[0_0_12px_3px_var(--glow)] md:end-[21px]" style={{ top: `${share(died) * 100}%` }} />

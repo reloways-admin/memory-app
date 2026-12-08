@@ -1,4 +1,11 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import type { Viewer } from "@/lib/auth";
+import type { Db } from "@/lib/db/client";
+import type { Lang } from "@/lib/dates";
+import type { Messages } from "@/lib/i18n/messages";
+import type { TimeItem } from "@/lib/time-item";
+import { TimelineWaiting } from "@/components/TimelineWaiting";
 import { lifeSpan, parseDate } from "@/lib/dates";
 import { getMemory, onThisDay, recentMemories, totalCount } from "@/lib/memories";
 import { maybeTranslated, mediaUrl, pageContext } from "@/lib/page";
@@ -38,8 +45,9 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   if (seesCalm(calm.ready, calm.access, (await cookies()).get(VIEW_COOKIE)?.value)) {
     return <CalmHome db={db} settings={settings} lang={lang} t={t} viewer={viewer} canLeave={calm.access !== "family"} preview={calm.preview} />;
   }
-  const [{ items, titles }, zoom, total, today, recent, cover, faces, notes] = await Promise.all([
-    timeItems(db, lang, undefined, viewer),
+  // The timeline (all the memories) comes in its own part below (HomeTimeline): everything above it
+  // shows first, without waiting for it.
+  const [zoom, total, today, recent, cover, faces, notes] = await Promise.all([
     savedZoom(),
     totalCount(db),
     onThisDay(db).then((cards) => maybeTranslated(db, cards, lang, true)),
@@ -59,9 +67,6 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   ]
     .sort((a, b) => b.at - a.at)
     .slice(0, 8);
-  // Days that belong together and have no name yet get one from the AI, after the page has gone out.
-  eventNamesLater(items, titles, viewer.id);
-  const unnamedDays = findEvents(items, titles).filter((event) => !keptTitle(event, titles)).length;
   // The first visit asks how I knew them, once (lib/my-card.ts).
   const card = await myCard(db, viewer.id, viewer.name);
   const span = lifeSpan(settings.born, settings.died);
@@ -202,6 +207,54 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         )}
       </div>
 
+      <Suspense fallback={<TimelineWaiting title={t.nav.timeline} note={t.time.loading} />}>
+        <HomeTimeline
+          db={db}
+          lang={lang}
+          t={t}
+          viewer={viewer}
+          settings={settings}
+          zoom={zoom}
+          faces={faces}
+          written={written}
+          simulate={isDemo() && params.sim === "1"}
+        />
+      </Suspense>
+    </div>
+  );
+}
+
+/**
+ * The timeline of the home page: all the memories, read on their own, so the page above them is
+ * already shown while they come (the slowest part of the page: thousands of memories).
+ */
+async function HomeTimeline({
+  db,
+  lang,
+  t,
+  viewer,
+  settings,
+  zoom,
+  faces,
+  written,
+  simulate,
+}: {
+  db: Db;
+  lang: Lang;
+  t: Messages;
+  viewer: Viewer;
+  settings: Parameters<typeof nameFor>[0] & { born: string | null; died: string | null };
+  zoom: Awaited<ReturnType<typeof savedZoom>>;
+  faces: Awaited<ReturnType<typeof chatFaces>>;
+  written: TimeItem[];
+  simulate: boolean;
+}) {
+  const { items, titles } = await timeItems(db, lang, undefined, viewer);
+  // Days that belong together and have no name yet get one from the AI, after the page has gone out.
+  eventNamesLater(items, titles, viewer.id);
+  const unnamedDays = findEvents(items, titles).filter((event) => !keptTitle(event, titles)).length;
+  return (
+    <>
       {/* Asking the family: groups of days nobody has named yet (/help/days). */}
       {unnamedDays > 0 && (
         <div className="mx-4 mt-10 flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-glow-soft px-5 py-4 md:mx-0">
@@ -221,9 +274,9 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         initialLevel={zoom}
         viewer={{ id: viewer.id, name: viewer.name }}
         demo={isDemo()}
-        simulate={isDemo() && params.sim === "1"}
+        simulate={simulate}
         faces={faces}
       />
-    </div>
+    </>
   );
 }

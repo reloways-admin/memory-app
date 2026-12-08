@@ -33,9 +33,16 @@ export function translateLater(refs: TextRef[], memberId: string | null, langs: 
  * language maps to itself). Whatever is still missing is made after the page has gone out, into
  * all three languages.
  */
-export async function keptTranslations(db: Db, refs: TextRef[], lang: Lang, memberId: string | null): Promise<Record<string, string>> {
+export async function keptTranslations(
+  db: Db,
+  refs: TextRef[],
+  lang: Lang,
+  memberId: string | null,
+  /** Texts the caller already holds, by refKey (lib/translate.ts cardSources): not read again. */
+  known?: Map<string, string>,
+): Promise<Record<string, string>> {
   if (refs.length === 0) return {};
-  const kept = await cachedTranslations(db, refs, lang);
+  const kept = await cachedTranslations(db, refs, lang, known);
   // Made for the next reader, in all three languages: a translation is always kept in he, de and en.
   // Each missing text is asked for at most once in a while on this server, so pages read while a long
   // run is still translating don't pay for the same texts again (it happened: 2026-12-07).

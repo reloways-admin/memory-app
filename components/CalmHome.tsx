@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import type { TimeItem } from "@/lib/time-item";
+import { TimelineWaiting } from "./TimelineWaiting";
 import { or } from "drizzle-orm";
 import { aiEnabled } from "@/lib/ai";
 import { isAdmin, type Viewer } from "@/lib/auth";
@@ -66,9 +69,8 @@ export async function CalmHome({
   preview?: boolean;
 }) {
   const name = nameFor(settings, lang);
-  const [{ items, titles }, zoom, faces, cover, notes] = await Promise.all([
-    // The selection, and what was kept for this viewer only (hidden from everyone else).
-    timeItems(db, lang, { where: or(selectionWhere(viewer), keptWhere(viewer))!, withHidden: true }, viewer),
+  // The selection's timeline comes in its own part below (CalmTimeline): everything above it shows first.
+  const [zoom, faces, cover, notes] = await Promise.all([
     savedZoom(),
     chatFaces(db, settings),
     settings.coverMemoryId ? getMemory(db, settings.coverMemoryId).then((card) => (card?.hiddenAt ? null : card)) : Promise.resolve(null),
@@ -169,20 +171,9 @@ export async function CalmHome({
         )}
       </div>
 
-      <TimeCanvas
-        lang={lang}
-        name={name}
-        born={parseDate(settings.born).year}
-        died={parseDate(settings.died).year}
-        items={packTimeline([...items, ...written])}
-        titles={titles}
-        initialLevel={zoom}
-        viewer={{ id: viewer.id, name: viewer.name }}
-        demo={isDemo()}
-        simulate={false}
-        faces={faces}
-        menu={false}
-      />
+      <Suspense fallback={<TimelineWaiting title={t.nav.timeline} note={t.time.loading} />}>
+        <CalmTimeline db={db} lang={lang} name={name} settings={settings} viewer={viewer} zoom={zoom} faces={faces} written={written} />
+      </Suspense>
 
       <div className="px-4 md:px-0">
         {/* What people wrote to him (the wall), and a place for anyone to write: a memory written for him. */}
@@ -239,5 +230,45 @@ export async function CalmHome({
         {canLeave && <CalmLeave label={t.calm.all} hint={t.calm.allHint} />}
       </div>
     </div>
+  );
+}
+
+/** The selection's timeline, read on its own so the page above it is already shown while it comes. */
+async function CalmTimeline({
+  db,
+  lang,
+  name,
+  settings,
+  viewer,
+  zoom,
+  faces,
+  written,
+}: {
+  db: Db;
+  lang: Lang;
+  name: string;
+  settings: Settings;
+  viewer: Viewer;
+  zoom: Awaited<ReturnType<typeof savedZoom>>;
+  faces: Awaited<ReturnType<typeof chatFaces>>;
+  written: TimeItem[];
+}) {
+  // The selection, and what was kept for this viewer only (hidden from everyone else).
+  const { items, titles } = await timeItems(db, lang, { where: or(selectionWhere(viewer), keptWhere(viewer))!, withHidden: true }, viewer);
+  return (
+    <TimeCanvas
+      lang={lang}
+      name={name}
+      born={parseDate(settings.born).year}
+      died={parseDate(settings.died).year}
+      items={packTimeline([...items, ...written])}
+      titles={titles}
+      initialLevel={zoom}
+      viewer={{ id: viewer.id, name: viewer.name }}
+      demo={isDemo()}
+      simulate={false}
+      faces={faces}
+      menu={false}
+    />
   );
 }

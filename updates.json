@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.61",
+      "date": "2026-12-08",
+      "notes": {
+        "he": [
+          "דף הבית מופיע מהר יותר: השם, התמונה ו«נוספו לאחרונה» מופיעים מיד, וציר הזמן מגיע רגע אחריהם. גם חיפוש התרגומים לכל הזיכרונות קל ומהיר יותר.",
+          "השנים בפס שבצד ציר הזמן (1990, 2000…) לחיצות: לחיצה עוברת לשנה הזאת, בטלפון ובמחשב."
+        ],
+        "de": [
+          "Die Startseite erscheint schneller: Name, Foto und „Zuletzt hinzugefügt“ sofort, die Zeitleiste kurz danach. Auch das Nachschlagen der Übersetzungen aller Erinnerungen ist leichter und schneller.",
+          "Die Jahre an der Leiste neben der Zeitleiste (1990, 2000…) lassen sich antippen: ein Tipp springt zu diesem Jahr, am Handy und am Computer."
+        ],
+        "en": [
+          "The home page shows faster: the name, the photo and “Added lately” at once, the timeline a moment later. Looking up the translations of all the memories is lighter and faster too.",
+          "The years on the rail beside the timeline (1990, 2000…) can be tapped: a tap goes to that year, on a phone and a computer."
+        ]
+      }
+    },
+    {
       "version": "0.6.60",
       "date": "2026-12-08",
       "notes": {
