@@ -2,6 +2,27 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.60",
+      "date": "2026-12-08",
+      "notes": {
+        "he": [
+          "מעבר מתמונה לתמונה מהיר יותר: התמונה הבאה והקודמת מוכנות מראש עם כל המידע שלהן, והעמוד של תמונה נבנה מהר יותר.",
+          "כותרת של תמונה קטנה יותר, קרובה לגודל המילים שמתחתיה, כך שתמונות עם כותרת ובלי כותרת נראות דומה.",
+          "תמונה שהגיעה עם כותרת (מהמקום שממנו הובאה) מראה עכשיו בעריכה גם את הכותרת, כדי שאפשר יהיה לתקן או למחוק אותה."
+        ],
+        "de": [
+          "Schneller von Foto zu Foto: Das nächste und das vorige sind mit allem, was dazugehört, schon vorbereitet, und die Seite eines Fotos entsteht schneller.",
+          "Der Titel eines Fotos ist kleiner, nah an der Größe der Worte darunter, damit Fotos mit und ohne Titel ähnlich aussehen.",
+          "Ein Foto, das mit einem Titel kam (von dort, woher es geholt wurde), zeigt ihn jetzt auch beim Bearbeiten, damit man ihn korrigieren oder löschen kann."
+        ],
+        "en": [
+          "Faster from photo to photo: the next and the previous one are ready ahead with everything about them, and a photo's page is built faster.",
+          "A photo's title is smaller, close to the size of the words under it, so photos with and without a title look alike.",
+          "A photo that came with a title (from where it was brought in) now shows it when editing too, so it can be put right or emptied."
+        ]
+      }
+    },
+    {
       "version": "0.6.59",
       "date": "2026-12-08",
       "notes": {

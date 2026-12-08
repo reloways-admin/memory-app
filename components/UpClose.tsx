@@ -1,9 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import type { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { decadesBetween, shareOf } from "@/lib/up-close";
 import { ChevronIcon, ExpandIcon, InfoIcon, QuoteIcon } from "./Icons";
+
+/** Next's "full" prefetch (the whole page, not only its frame), as `<Link prefetch>` does. */
+const FULL_PREFETCH = "full" as PrefetchKind;
 
 /**
  * "Up close": the closest distance of the timeline (Life · Years · Months · Moments · Up close), one
@@ -193,10 +197,11 @@ export function UpClose({
     remember(id);
   }, [id]);
 
-  // The memories on each side are fetched ahead, so moving is quick.
+  // The memories on each side are fetched ahead in full (words, date, people, comments), so moving to
+  // one shows it at once instead of waiting for its page. Kept a few minutes; a change made here clears it.
   useEffect(() => {
-    if (prev) router.prefetch(`/m/${prev.id}`);
-    if (next) router.prefetch(`/m/${next.id}`);
+    if (prev) router.prefetch(`/m/${prev.id}`, { kind: FULL_PREFETCH });
+    if (next) router.prefetch(`/m/${next.id}`, { kind: FULL_PREFETCH });
   }, [router, prev, next]);
 
   // The film strip shows this one in its middle.

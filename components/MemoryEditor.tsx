@@ -136,7 +136,8 @@ export function MemoryEditor({
           </div>
         </fieldset>
       )}
-      {memory.kind !== "photo" && (
+      {/* A photo has words, not a title; one that came with a title (from where it was brought in) can put it right or empty it. */}
+      {(memory.kind !== "photo" || !!memory.title) && (
         <label className="block">
           <span className="mb-1.5 block text-sm text-soft">{t.edit.titleLabel}</span>
           <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} className="field words text-lg" />

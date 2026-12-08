@@ -42,12 +42,17 @@ import { OnlyForNote, WhoSees } from "@/components/OnlyFor";
 import { inSelection, onlyCalm, seesCalm, VIEW_COOKIE, whereNow } from "@/lib/calm";
 import { hiddenFor, selectionWhere, threadPhotoIds } from "@/lib/calm-access";
 import { cookies } from "next/headers";
+import { cache } from "react";
 
 const LOCALE: Record<Lang, string> = { he: "he-IL", de: "de-DE", en: "en-GB" };
 
+/** Who is looking and the place, once for the page and its title: the page and generateMetadata share it. */
+const contextOnce = cache(() => pageContext({ quiet: true }));
+/** The memory itself, read once for the page and its title. */
+const memoryOnce = cache(async (id: string) => getMemory((await contextOnce()).db, id));
+
 export async function generateMetadata({ params }: PageProps<"/m/[id]">) {
-  const { db } = await pageContext({ quiet: true });
-  const card = await getMemory(db, (await params).id);
+  const card = await memoryOnce((await params).id);
   if (card?.hiddenAt) return {};
   return { title: card?.title || card?.text.slice(0, 40) || undefined };
 }
@@ -67,8 +72,8 @@ function shortWhen(row: Pick<AroundRow, "year" | "month" | "day" | "precision" |
  */
 export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
   const { id } = await params;
-  const { db, viewer, settings, lang, t, calm } = await pageContext({ quiet: true });
-  const card = await getMemory(db, id);
+  const { db, viewer, settings, lang, t, calm } = await contextOnce();
+  const card = await memoryOnce(id);
   if (!card) notFound();
   const canEdit = card.authorId === viewer.id || isAdmin(viewer);
   // Kept for a few people only (lib/calm.ts): they see it too.
@@ -85,15 +90,30 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
   // Inside the selection nothing leads out of it: people, places and chats are plain words, as the
   // family sees them (an admin goes to "Personal" for the links).
   const plain = closed || inCalm;
+  const undated = card.precision === "none" || card.year === null;
+  // Whoever can't edit it may still add a missing date (or a better one than "around") or place.
+  const needDate = card.precision === "none" || card.approx;
+  const needPlace = !card.placeId;
+  // Whoever may change it can keep it for a few people only (components/OnlyFor.tsx).
+  // Where it appears (for everyone, personal, kept for a few): not while it is simply hidden.
+  const canPlace = canEdit && (!card.hiddenAt || !!card.onlyFor?.length);
   // The faces found on the photo (lib/faces.ts): who they are can be said or put right on their own page.
-  const faceCount = settings.facesOn && !closed && card.fullPath ? Number((await db.select({ n: count() }).from(foundFaces).where(eq(foundFaces.memoryId, card.id)))[0]?.n ?? 0) : 0;
   // Where "Who's in the photo" stands (lib/face-fix.ts: photoStamps), and who the site took off by itself.
-  const stamp = faceCount > 0 && !plain ? ((await photoStamps(db, [card.id])).get(card.id) ?? null) : null;
-  const offIds = faceCount > 0 && !plain && canEdit ? await takenOffBySite(db, card.id) : [];
-  const siteOff = offIds.length
-    ? (await db.select({ id: allPeople.id, name: allPeople.name, names: allPeople.names }).from(allPeople).where(inArray(allPeople.id, offIds))).map((person) => ({ id: person.id, name: nameFor(person, lang) }))
-    : [];
-  const [around, notes, hearts, inMoments] = await Promise.all([
+  const facesOfPhoto = async () => {
+    const faceCount = settings.facesOn && !closed && card.fullPath ? Number((await db.select({ n: count() }).from(foundFaces).where(eq(foundFaces.memoryId, card.id)))[0]?.n ?? 0) : 0;
+    const [stamp, offIds] = await Promise.all([
+      faceCount > 0 && !plain ? photoStamps(db, [card.id]).then((stamps) => stamps.get(card.id) ?? null) : Promise.resolve(null),
+      faceCount > 0 && !plain && canEdit ? takenOffBySite(db, card.id) : Promise.resolve([] as string[]),
+    ]);
+    const siteOff = offIds.length
+      ? (await db.select({ id: allPeople.id, name: allPeople.name, names: allPeople.names }).from(allPeople).where(inArray(allPeople.id, offIds))).map((person) => ({ id: person.id, name: nameFor(person, lang) }))
+      : [];
+    return { faceCount, stamp, siteOff };
+  };
+  // Everything else the page shows, read at once: each read is a trip to the database, so none waits
+  // for another (moving from one memory to the next waits for all of them).
+  const [{ faceCount, stamp, siteOff }, around, notes, hearts, inMoments, yearBy, keptNames, pickable, myFace, fillPlaces, chatFaceMap] = await Promise.all([
+    facesOfPhoto(),
     aroundMemory(db, id, 4, inCalm ? selectionWhere(viewer) : undefined),
     // Someone who sees only the selection: no one else's personal comments (lib/calm.ts).
     memoryComments(db, id, closed ? { viewerId: viewer.id } : undefined),
@@ -106,6 +126,35 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
           .where(and(SHOWN, eq(memories.kind, "chat"), sql`${memories.thread} @> ${JSON.stringify([{ photo: { memoryId: id } }])}::jsonb`))
           .limit(10)
       : Promise.resolve([] as { id: string; title: string | null }[]),
+    // A year someone in the family gave when asked (lib/years.ts): who it is from.
+    undated
+      ? Promise.resolve(null)
+      : db
+          .select({ name: localMemberName() })
+          .from(memories)
+          .innerJoin(members, eq(members.id, memories.yearBy))
+          .where(eq(memories.id, card.id))
+          .limit(1)
+          .then((rows) => rows[0]?.name ?? null),
+    // Kept for a few: for whom.
+    card.onlyFor?.length
+      ? db
+          .select({ id: members.id, name: localMemberName() })
+          .from(members)
+          .where(inArray(members.id, card.onlyFor))
+          .then((rows) => rows.map((row) => row.name).join(", "))
+      : Promise.resolve(null),
+    canPlace
+      ? db
+          .select({ id: members.id, name: localMemberName() })
+          .from(members)
+          .where(isNull(members.revokedAt))
+          .then((rows) => rows.filter((row) => row.id !== viewer.id))
+      : Promise.resolve([] as { id: string; name: string }[]),
+    viewerFace(db, viewer),
+    !canEdit && (needDate || needPlace) ? allPeopleAndPlaces(db).then((all) => all.places) : Promise.resolve(null),
+    // A chat moment: a photo beside each sender's messages (his own, the member's, or who brought it).
+    card.kind === "chat" && card.thread ? chatFaces(db, settings) : Promise.resolve(null),
   ]);
   // The words and comments in the reader's language where a translation is kept; the rest is made for next time.
   const textRefs: TextRef[] = [
@@ -127,13 +176,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
   const aiOn = aiEnabled();
   // Translating the family's words (components/Translate.tsx): with the AI, or its stand-in on a computer.
   const canTranslate = aiOn || fakeAi();
-  // Whoever can't edit it may still add a missing date (or a better one than "around") or place.
-  const needDate = card.precision === "none" || card.approx;
-  const needPlace = !card.placeId;
-  const fillPlaces = !canEdit && (needDate || needPlace) ? (await allPeopleAndPlaces(db)).places : null;
-  // A chat moment: a photo beside each sender's messages (his own, the member's, or who brought it).
-  const faces = card.kind === "chat" && card.thread ? senderFaces(card.thread, await chatFaces(db, settings), card.authorId ? { face: card.authorFace } : null) : undefined;
-  const undated = card.precision === "none" || card.year === null;
+  const faces = card.kind === "chat" && card.thread && chatFaceMap ? senderFaces(card.thread, chatFaceMap, card.authorId ? { face: card.authorFace } : null) : undefined;
 
   // Where it stands in time: the pill, the memories on each side, the film strip, the ruler.
   const born = parseDate(settings.born).year;
@@ -182,15 +225,6 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
     if (card.precision === "day" && month) crumbs.push({ label: month, level: 2 });
     if (card.precision === "day" && dayLabel) here = [dayLabel, ageLabel].filter(Boolean).join(" · ");
     if (card.precision === "month" && month) here = [month, ageLabel].filter(Boolean).join(" · ");
-    // A year someone in the family gave when asked (lib/years.ts): who it is from.
-    const yearBy = (
-      await db
-        .select({ name: localMemberName() })
-        .from(memories)
-        .innerJoin(members, eq(members.id, memories.yearBy))
-        .where(eq(memories.id, card.id))
-        .limit(1)
-    )[0]?.name;
     if (yearBy) here = [here, t.years.yearBy(yearBy)].filter(Boolean).join(" · ");
   }
   const first = around?.years.first ?? null;
@@ -314,20 +348,11 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
   );
 
   // Kept for a few: for whom (and, for whoever may change it, "show it to everyone"); else hidden as before.
-  const keptNames = card.onlyFor?.length
-    ? (await db.select({ id: members.id, name: localMemberName() }).from(members).where(inArray(members.id, card.onlyFor))).map((row) => row.name).join(", ")
-    : null;
   const hiddenNote = keptNames ? (
     <OnlyForNote memoryId={card.id} note={keptForMe && !canEdit ? t.calm.onlyYou : t.calm.onlyForNote(keptNames)} canEdit={canEdit} labels={{ showEveryone: t.calm.showEveryone, error: t.common.error }} />
   ) : card.hiddenAt ? (
     <HiddenNote memoryId={card.id} labels={{ hidden: t.memory.hidden, note: t.memory.hiddenNote, unhide: t.memory.unhide, error: t.common.error }} />
   ) : null;
-  // Whoever may change it can keep it for a few people only (components/OnlyFor.tsx).
-  // Where it appears (for everyone, personal, kept for a few): not while it is simply hidden.
-  const canPlace = canEdit && (!card.hiddenAt || !!card.onlyFor?.length);
-  const pickable = canPlace
-    ? (await db.select({ id: members.id, name: localMemberName() }).from(members).where(isNull(members.revokedAt))).filter((row) => row.id !== viewer.id)
-    : [];
   const details = (
     <>
       {/* On a computer, beside the photo, at the top of its words (on a phone it is above the photo). */}
@@ -350,13 +375,13 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
               canTranslate={canTranslate}
               kept={kept}
               parts={[
-                { kind: "memory.title", id: card.id, text: card.title ?? "", as: "h1", className: "mb-3 font-display text-3xl leading-tight" },
+                { kind: "memory.title", id: card.id, text: card.title ?? "", as: "h1", className: "mb-2 text-[22px] font-semibold leading-snug tracking-tight" },
                 { kind: "memory.text", id: card.id, text: card.text, className: "words text-xl leading-relaxed" },
               ]}
             />
           ) : (
             // No words at all: the date is the heading.
-            <h1 className="font-display text-3xl leading-tight">{date ?? t.time.undated}</h1>
+            <h1 className="text-[22px] font-semibold leading-snug tracking-tight">{date ?? t.time.undated}</h1>
           )}
         </div>
       )}
@@ -514,7 +539,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
 
       <Comments
         memoryId={card.id}
-        viewer={{ id: viewer.id, name: viewer.name, face: await viewerFace(db, viewer) }}
+        viewer={{ id: viewer.id, name: viewer.name, face: myFace }}
         admin={isAdmin(viewer)}
         lang={lang}
         choice={settings.calmOn}
