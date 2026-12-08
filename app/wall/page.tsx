@@ -11,6 +11,8 @@ import { Translatable } from "@/components/Translate";
 import { TitleRow } from "@/components/BackButton";
 import { Avatar } from "@/components/Avatar";
 import { viewerFace } from "@/lib/member-face";
+import { EMPTY_THREAD, noteThreads } from "@/lib/note-replies";
+import { NoteReplies } from "@/components/NoteReplies";
 
 const LOCALE = { he: "he-IL", de: "de-DE", en: "en-GB" } as const;
 
@@ -21,8 +23,13 @@ const LOCALE = { he: "he-IL", de: "de-DE", en: "en-GB" } as const;
 export default async function WallPage() {
   const { db, viewer, settings, lang, t } = await pageContext();
   const list = await listNotes(db);
-  // Each note in the reader's language where a translation is kept, with its original a tap away.
-  const refs: TextRef[] = list.map((note) => ({ kind: "note", id: note.id }));
+  // Under each note: its hearts and replies (lib/note-replies.ts).
+  const [threads, face] = await Promise.all([noteThreads(db, list.map((note) => note.id)), viewerFace(db, viewer)]);
+  // Each note and reply in the reader's language where a translation is kept, with its original a tap away.
+  const refs: TextRef[] = [
+    ...list.map((note) => ({ kind: "note" as const, id: note.id })),
+    ...[...threads.values()].flatMap((thread) => thread.replies.map((reply) => ({ kind: "note.comment" as const, id: reply.id }))),
+  ];
   const kept = await keptTranslations(db, refs, lang, viewer.id);
   const when = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "long", year: "numeric" });
 
@@ -35,7 +42,7 @@ export default async function WallPage() {
         </div>
       </header>
 
-      <WallComposer lang={lang} me={{ name: viewer.name, face: await viewerFace(db, viewer) }} choice={settings.calmOn} />
+      <WallComposer lang={lang} me={{ name: viewer.name, face }} choice={settings.calmOn} />
 
       {list.length === 0 ? (
         <p className="mt-10 text-soft">{t.wall.empty}</p>
@@ -71,6 +78,15 @@ export default async function WallPage() {
                   </span>
                 </footer>
               </EditableNote>
+              <NoteReplies
+                noteId={note.id}
+                lang={lang}
+                viewer={{ id: viewer.id, name: viewer.name, face }}
+                admin={isAdmin(viewer)}
+                canTranslate={aiEnabled()}
+                kept={kept}
+                thread={threads.get(note.id) ?? EMPTY_THREAD}
+              />
             </article>
           ))}
         </div>

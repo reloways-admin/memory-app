@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.58",
+      "date": "2026-12-08",
+      "notes": {
+        "he": [
+          "מתחת לכל פתק בקיר אפשר עכשיו לסמן לב ולהגיב, כמו בסיפור או בתמונה. גם על תגובה אפשר לסמן לב. תגובה נראית לכל מי שרואה את הפתק, ומתורגמת לשפה של מי שקורא. המנהלים רואים את התגובות והלבבות ב«עדכונים»."
+        ],
+        "de": [
+          "Unter jeder Notiz an der Pinnwand kann man jetzt ein Herz geben und antworten, wie bei einer Geschichte oder einem Foto, auch ein Herz für eine Antwort. Eine Antwort sieht, wer die Notiz sieht, übersetzt in die eigene Sprache. Admins sehen sie unter „Neuigkeiten“."
+        ],
+        "en": [
+          "Under each note on the wall you can now leave a heart and reply, as on a story or a photo, and give a heart to a reply. A reply is seen by whoever sees the note, translated into the reader's language. Admins see replies and hearts in “Updates”."
+        ]
+      }
+    },
+    {
       "version": "0.6.57",
       "date": "2026-12-07",
       "notes": {

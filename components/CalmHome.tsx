@@ -11,6 +11,7 @@ import { viewerFace } from "@/lib/member-face";
 import type { Messages } from "@/lib/i18n/messages";
 import { getMemory } from "@/lib/memories";
 import { nameFor } from "@/lib/names";
+import { EMPTY_THREAD, noteThreads } from "@/lib/note-replies";
 import { mediaUrl } from "@/lib/page";
 import { noteItems, savedZoom, timeItems } from "@/lib/time";
 import { packTimeline } from "@/lib/time-item";
@@ -20,6 +21,7 @@ import { AreaSwitch } from "./AreaSwitch";
 import { Avatar } from "./Avatar";
 import { CalmLeave } from "./CalmList";
 import { EditableNote, NoteEditButton, NoteText } from "./NoteEdit";
+import { NoteReplies } from "./NoteReplies";
 import { NoteSquare } from "./NoteSquare";
 import { TimeCanvas } from "./TimeCanvas";
 import { Translatable } from "./Translate";
@@ -72,9 +74,14 @@ export async function CalmHome({
     settings.coverMemoryId ? getMemory(db, settings.coverMemoryId).then((card) => (card?.hiddenAt ? null : card)) : Promise.resolve(null),
     listNotes(db, 300, { viewerId: viewer.id }),
   ]);
+  // Under each note: its hearts and replies (lib/note-replies.ts); they are seen where the note is.
+  const [threads, face] = await Promise.all([noteThreads(db, notes.map((note) => note.id)), viewerFace(db, viewer)]);
   const kept = await keptTranslations(
     db,
-    notes.map((note) => ({ kind: "note" as const, id: note.id })),
+    [
+      ...notes.map((note) => ({ kind: "note" as const, id: note.id })),
+      ...[...threads.values()].flatMap((thread) => thread.replies.map((reply) => ({ kind: "note.comment" as const, id: reply.id }))),
+    ],
     lang,
     viewer.id,
   );
@@ -185,7 +192,7 @@ export async function CalmHome({
           </h2>
           <p className="mt-2 max-w-xl text-soft">{t.calm.writtenHelp(name)}</p>
           <div className="mt-6">
-            <WallComposer lang={lang} me={{ name: viewer.name, face: await viewerFace(db, viewer) }} choice />
+            <WallComposer lang={lang} me={{ name: viewer.name, face }} choice />
           </div>
           {notes.length > 0 && (
             <div className="masonry notes mt-8">
@@ -212,6 +219,15 @@ export async function CalmHome({
                       </span>
                     </footer>
                   </EditableNote>
+                  <NoteReplies
+                    noteId={note.id}
+                    lang={lang}
+                    viewer={{ id: viewer.id, name: viewer.name, face }}
+                    admin={isAdmin(viewer)}
+                    canTranslate={aiEnabled()}
+                    kept={kept}
+                    thread={threads.get(note.id) ?? EMPTY_THREAD}
+                  />
                 </article>
               ))}
             </div>

@@ -119,6 +119,12 @@ function Row({ lang, entry, fresh }: { lang: Lang; entry: FeedEntry; fresh: bool
         return { text: a.commentHeart(entry.title), more: null, link: a.open };
       case "note":
         return { text: a.note, more: entry.title ? `«${entry.title}…»` : null, link: a.toWall };
+      case "noteComment":
+        return { text: a.noteComment(entry.title), more: null, link: a.toWall };
+      case "noteHeart":
+        return { text: a.noteHeart(entry.count, entry.title), more: null, link: a.toWall };
+      case "noteCommentHeart":
+        return { text: a.noteCommentHeart(entry.title), more: null, link: a.toWall };
       case "answers":
         return { text: a.answers(entry.count, entry.changed ?? 0), more: null, link: a.toAnswers };
       case "request":

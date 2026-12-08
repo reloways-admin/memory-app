@@ -875,6 +875,56 @@ export const notes = pgTable(
   (t) => [index("notes_created").on(t.createdAt)],
 );
 
+/** One heart per member per note on the wall: shown with names under it, never a count (components/NoteReplies.tsx). */
+export const noteHearts = pgTable(
+  "note_hearts",
+  {
+    noteId: text("note_id")
+      .notNull()
+      .references(() => notes.id, { onDelete: "cascade" }),
+    memberId: text("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.noteId, t.memberId] })],
+);
+
+/**
+ * A reply under a note on the wall: seen by whoever sees the note (lib/note-replies.ts), so it has
+ * no "personal" of its own. Gone with its note.
+ */
+export const noteComments = pgTable(
+  "note_comments",
+  {
+    id: text("id").primaryKey(),
+    noteId: text("note_id")
+      .notNull()
+      .references(() => notes.id, { onDelete: "cascade" }),
+    memberId: text("member_id").references(() => members.id, { onDelete: "set null" }),
+    text: text("text").notNull(),
+    createdAt: createdAt(),
+    /** When its writer last changed it ("edited" shows beside it). */
+    editedAt: timestamp("edited_at", { withTimezone: true }),
+  },
+  (t) => [index("note_comments_note").on(t.noteId)],
+);
+
+/** One heart per member per reply under a note, as on a memory's comments. */
+export const noteCommentHearts = pgTable(
+  "note_comment_hearts",
+  {
+    commentId: text("comment_id")
+      .notNull()
+      .references(() => noteComments.id, { onDelete: "cascade" }),
+    memberId: text("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.commentId, t.memberId] })],
+);
+
 /**
  * A small photo in the weekly email (lib/news.ts): email apps load it without signing in, so each
  * gets an address nobody can guess (/p/w/TOKEN.jpg, app/p/w/[token]/route.ts) for 30 days. Only
@@ -938,6 +988,7 @@ export const translations = pgTable(
         "memory.tags",
         "comment",
         "note",
+        "note.comment",
         "person.relation",
         "person.about",
         "place.about",

@@ -36,6 +36,9 @@ import {
   hearts,
   inbox,
   loginTokens,
+  noteCommentHearts,
+  noteComments,
+  noteHearts,
   notes,
   members,
   memories,
@@ -68,6 +71,7 @@ import { spotsLater } from "@/lib/geo";
 import { findPlace } from "@/lib/import/places";
 import { namesLater, translateLater } from "@/lib/translate-run";
 import { cleanName, renameMemberRow } from "@/lib/member-name";
+import { seesNote } from "@/lib/note-replies";
 import { alertLater } from "@/lib/alerts";
 import { nameFor } from "@/lib/names";
 import { calmForShare, type Calm, type Where } from "@/lib/calm";
@@ -1386,6 +1390,104 @@ export async function deleteNote(id: string): Promise<void> {
   if (!rows[0] || (rows[0].memberId !== viewer.id && !isAdmin(viewer))) return;
   await db.delete(notes).where(eq(notes.id, id));
   refresh();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Hearts and replies under a note (components/NoteReplies.tsx): whoever sees the note (lib/note-replies.ts)
+
+const idInput = z.string().min(1).max(64);
+
+/** The note, if this viewer may see it (a personal one: its writer and whoever sees more than the selection). */
+async function seenNote(db: Db, viewer: Viewer, noteId: unknown): Promise<string | null> {
+  const parsed = idInput.safeParse(noteId);
+  if (!parsed.success) return null;
+  const row = (await db.select({ id: notes.id, personal: notes.personal, memberId: notes.memberId }).from(notes).where(eq(notes.id, parsed.data)).limit(1))[0];
+  if (!row) return null;
+  return seesNote(await reachOf(db, await getSettings(db), viewer), row) ? row.id : null;
+}
+
+/** The note a reply is under, if this viewer may see it. */
+async function seenReply(db: Db, viewer: Viewer, replyId: unknown): Promise<{ id: string; memberId: string | null; text: string } | null> {
+  const parsed = idInput.safeParse(replyId);
+  if (!parsed.success) return null;
+  const row = (await db.select({ id: noteComments.id, noteId: noteComments.noteId, memberId: noteComments.memberId, text: noteComments.text }).from(noteComments).where(eq(noteComments.id, parsed.data)).limit(1))[0];
+  if (!row || !(await seenNote(db, viewer, row.noteId))) return null;
+  return row;
+}
+
+export async function toggleNoteHeart(noteId: unknown): Promise<{ hearted: boolean }> {
+  const viewer = await requireMember();
+  const db = await getDb();
+  const id = await seenNote(db, viewer, noteId);
+  if (!id) return { hearted: false };
+  const where = and(eq(noteHearts.noteId, id), eq(noteHearts.memberId, viewer.id));
+  const existing = await db.select({ id: noteHearts.noteId }).from(noteHearts).where(where).limit(1);
+  if (existing[0]) {
+    await db.delete(noteHearts).where(where);
+    refresh();
+    return { hearted: false };
+  }
+  await db.insert(noteHearts).values({ noteId: id, memberId: viewer.id }).onConflictDoNothing();
+  refresh();
+  return { hearted: true };
+}
+
+/** A reply under a note: seen wherever the note is seen. Translated like every word written here. */
+export async function addNoteComment(noteId: unknown, body: unknown): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  const value = typeof body === "string" ? body.trim().slice(0, 4000) : "";
+  if (!value) return { ok: false };
+  const db = await getDb();
+  const note = await seenNote(db, viewer, noteId);
+  if (!note) return { ok: false };
+  const id = newId();
+  await db.insert(noteComments).values({ id, noteId: note, memberId: viewer.id, text: value });
+  translateLater([{ kind: "note.comment", id }], viewer.id);
+  refresh();
+  return { ok: true };
+}
+
+/** Its writer changes a reply: it then says "edited", and its translations are made again. */
+export async function editNoteComment(replyId: unknown, body: unknown): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  const value = typeof body === "string" ? body.trim().slice(0, 4000) : "";
+  if (!value) return { ok: false };
+  const db = await getDb();
+  const reply = await seenReply(db, viewer, replyId);
+  if (!reply || reply.memberId !== viewer.id) return { ok: false };
+  if (reply.text === value) return { ok: true };
+  await db.update(noteComments).set({ text: value, editedAt: new Date() }).where(eq(noteComments.id, reply.id));
+  translateLater([{ kind: "note.comment", id: reply.id }], viewer.id);
+  refresh();
+  return { ok: true };
+}
+
+/** Its writer or an admin takes a reply away. */
+export async function deleteNoteComment(replyId: unknown): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  const db = await getDb();
+  const reply = await seenReply(db, viewer, replyId);
+  if (!reply || (reply.memberId !== viewer.id && !isAdmin(viewer))) return { ok: false };
+  await db.delete(noteComments).where(eq(noteComments.id, reply.id));
+  refresh();
+  return { ok: true };
+}
+
+export async function toggleNoteCommentHeart(replyId: unknown): Promise<{ hearted: boolean }> {
+  const viewer = await requireMember();
+  const db = await getDb();
+  const reply = await seenReply(db, viewer, replyId);
+  if (!reply) return { hearted: false };
+  const where = and(eq(noteCommentHearts.commentId, reply.id), eq(noteCommentHearts.memberId, viewer.id));
+  const existing = await db.select({ id: noteCommentHearts.commentId }).from(noteCommentHearts).where(where).limit(1);
+  if (existing[0]) {
+    await db.delete(noteCommentHearts).where(where);
+    refresh();
+    return { hearted: false };
+  }
+  await db.insert(noteCommentHearts).values({ commentId: reply.id, memberId: viewer.id }).onConflictDoNothing();
+  refresh();
+  return { hearted: true };
 }
 
 // ---------------------------------------------------------------------------------------------

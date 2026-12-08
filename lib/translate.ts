@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mainBlock, readerBlock } from "./bilingual";
 import { and, eq, inArray, or } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
-import { comments, eventInbox, inbox, linkInbox, memories, momentInbox, notes, people, places, translations, voiceInbox } from "@/lib/db/schema";
+import { comments, eventInbox, inbox, linkInbox, memories, momentInbox, noteComments, notes, people, places, translations, voiceInbox } from "@/lib/db/schema";
 import type { Lang } from "@/lib/dates";
 import { guessLang } from "@/lib/lang-guess";
 import { seesMemory, type Reach } from "@/lib/calm";
@@ -20,7 +20,8 @@ export { guessLang };
 /** memory.transcript: what is said in a recording, written down (shown with its original a tap away). */
 /** memory.message: one message of a chat moment, "<memory id>-<its place in the thread>". */
 /** memory.tags: a memory's keywords, as one list ("garden, summer, dinner"; tagsText, tagsFrom). */
-export type TextKind = "memory.title" | "memory.text" | "memory.transcript" | "memory.message" | "memory.tags" | "comment" | "note" | "person.relation" | "person.about" | "place.about" | WaitingKind;
+/** note.comment: a reply under a note on the wall (lib/note-replies.ts). */
+export type TextKind = "memory.title" | "memory.text" | "memory.transcript" | "memory.message" | "memory.tags" | "comment" | "note" | "note.comment" | "person.relation" | "person.about" | "place.about" | WaitingKind;
 export type TextRef = { kind: TextKind; id: string };
 
 /**
@@ -41,7 +42,7 @@ export const WAITING_KINDS = [
   "voice.transcript",
 ] as const;
 export type WaitingKind = (typeof WAITING_KINDS)[number];
-export const TEXT_KINDS = ["memory.title", "memory.text", "memory.transcript", "memory.message", "memory.tags", "comment", "note", "person.relation", "person.about", "place.about", ...WAITING_KINDS] as const;
+export const TEXT_KINDS = ["memory.title", "memory.text", "memory.transcript", "memory.message", "memory.tags", "comment", "note", "note.comment", "person.relation", "person.about", "place.about", ...WAITING_KINDS] as const;
 
 export function isWaitingKind(kind: TextKind): kind is WaitingKind {
   return (WAITING_KINDS as readonly string[]).includes(kind);
@@ -85,7 +86,8 @@ async function seenRefs(db: Db, refs: TextRef[], reach: Reach): Promise<TextRef[
   const memoryIds = [...new Set(refs.filter((ref) => ref.kind.startsWith("memory.")).map(waitingId))];
   const commentIds = refs.filter((ref) => ref.kind === "comment").map((ref) => ref.id);
   const noteIds = reach.closed ? refs.filter((ref) => ref.kind === "note").map((ref) => ref.id) : [];
-  const [cards, said, wall] = await Promise.all([
+  const replyIds = reach.closed ? refs.filter((ref) => ref.kind === "note.comment").map((ref) => ref.id) : [];
+  const [cards, said, wall, replies] = await Promise.all([
     memoryIds.length
       ? db.select({ id: memories.id, kind: memories.kind, authorId: memories.authorId, hiddenAt: memories.hiddenAt, onlyFor: memories.onlyFor, calm: memories.calm }).from(memories).where(inArray(memories.id, memoryIds))
       : Promise.resolve([]),
@@ -97,16 +99,26 @@ async function seenRefs(db: Db, refs: TextRef[], reach: Reach): Promise<TextRef[
           .where(inArray(comments.id, commentIds))
       : Promise.resolve([]),
     noteIds.length ? db.select({ id: notes.id, personal: notes.personal, memberId: notes.memberId }).from(notes).where(inArray(notes.id, noteIds)) : Promise.resolve([]),
+    // A reply under a note is read by whoever reads the note.
+    replyIds.length
+      ? db
+          .select({ id: noteComments.id, personal: notes.personal, memberId: notes.memberId })
+          .from(noteComments)
+          .innerJoin(notes, eq(notes.id, noteComments.noteId))
+          .where(inArray(noteComments.id, replyIds))
+      : Promise.resolve([]),
   ]);
   const seen = new Set(cards.filter((card) => seesMemory(reach, card)).map((card) => card.id));
   // Someone who sees only the selection: not others' personal comments and wall notes.
   const open = (row: { personal: boolean; memberId: string | null }) => !reach.closed || !row.personal || row.memberId === reach.id;
   const heard = new Set(said.filter((row) => seesMemory(reach, row) && open(row)).map((row) => row.id));
   const pinned = new Set(wall.filter(open).map((row) => row.id));
+  const answered = new Set(replies.filter(open).map((row) => row.id));
   return refs.filter((ref) => {
     if (ref.kind.startsWith("memory.")) return seen.has(waitingId(ref));
     if (ref.kind === "comment") return heard.has(ref.id);
     if (ref.kind === "note") return !reach.closed || pinned.has(ref.id);
+    if (ref.kind === "note.comment") return !reach.closed || answered.has(ref.id);
     if (ref.kind.startsWith("person.") || ref.kind === "place.about") return !reach.closed;
     return true;
   });
@@ -126,6 +138,7 @@ export async function sourceTexts(db: Db, refs: TextRef[]): Promise<Map<string, 
   const memoryIds = [...new Set(refs.filter((r) => r.kind.startsWith("memory.")).map(waitingId))];
   const commentIds = refs.filter((r) => r.kind === "comment").map((r) => r.id);
   const noteIds = refs.filter((r) => r.kind === "note").map((r) => r.id);
+  const replyIds = refs.filter((r) => r.kind === "note.comment").map((r) => r.id);
   const personIds = [...new Set(refs.filter((r) => r.kind.startsWith("person.")).map((r) => r.id))];
   const placeIds = refs.filter((r) => r.kind === "place.about").map((r) => r.id);
   const waitingIds = (prefix: string) => [...new Set(refs.filter((r) => r.kind.startsWith(prefix)).map(waitingId))];
@@ -139,7 +152,7 @@ export async function sourceTexts(db: Db, refs: TextRef[]): Promise<Map<string, 
     inboxIds.length ? db.select({ id: inbox.id, words: inbox.words, care: inbox.careReason }).from(inbox).where(inArray(inbox.id, inboxIds)) : Promise.resolve([]),
     voiceIds.length ? db.select({ id: voiceInbox.id, transcript: voiceInbox.transcript }).from(voiceInbox).where(inArray(voiceInbox.id, voiceIds)) : Promise.resolve([]),
   ]);
-  const [m, c, n, pe, pl] = await Promise.all([
+  const [m, c, n, r, pe, pl] = await Promise.all([
     memoryIds.length
       ? db
           .select({ id: memories.id, title: memories.title, text: memories.text, transcript: memories.transcript, thread: memories.thread, tags: memories.tags })
@@ -150,6 +163,7 @@ export async function sourceTexts(db: Db, refs: TextRef[]): Promise<Map<string, 
       ? db.select({ id: comments.id, text: comments.text }).from(comments).where(inArray(comments.id, commentIds))
       : Promise.resolve([]),
     noteIds.length ? db.select({ id: notes.id, text: notes.text }).from(notes).where(inArray(notes.id, noteIds)) : Promise.resolve([]),
+    replyIds.length ? db.select({ id: noteComments.id, text: noteComments.text }).from(noteComments).where(inArray(noteComments.id, replyIds)) : Promise.resolve([]),
     personIds.length
       ? db.select({ id: people.id, relation: people.relation, about: people.about }).from(people).where(inArray(people.id, personIds))
       : Promise.resolve([]),
@@ -169,6 +183,7 @@ export async function sourceTexts(db: Db, refs: TextRef[]): Promise<Map<string, 
   }
   for (const row of c) if (row.text.trim()) out.set(`comment:${row.id}`, row.text);
   for (const row of n) if (row.text.trim()) out.set(`note:${row.id}`, row.text);
+  for (const row of r) if (row.text.trim()) out.set(`note.comment:${row.id}`, row.text);
   for (const row of pe) {
     if (row.relation?.trim() && wanted.has(`person.relation:${row.id}`)) out.set(`person.relation:${row.id}`, row.relation);
     if (row.about?.trim() && wanted.has(`person.about:${row.id}`)) out.set(`person.about:${row.id}`, row.about);

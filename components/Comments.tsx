@@ -140,7 +140,7 @@ export function Comments({
                     parts={[{ kind: "comment", id: note.id, text: note.text, className: "words mt-0.5 leading-relaxed" }]}
                   />
                   <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-                    <CommentHeart commentId={note.id} viewer={viewer} hearts={note.hearts ?? []} labels={{ heart: t.memory.heart, remove: t.memory.removeHeart }} />
+                    <SmallHeart viewer={viewer} hearts={note.hearts ?? []} labels={{ heart: t.memory.heart, remove: t.memory.removeHeart }} toggle={() => toggleCommentHeart(note.id)} />
                     {own && (
                       <button type="button" onClick={() => setEditing({ id: note.id, text: note.text })} className="font-medium text-glow hover:underline">
                         {t.common.edit}
@@ -206,17 +206,20 @@ export function Comments({
   );
 }
 
-/** A small heart under a comment, and the names of those who left one (as on the memory: never a count). */
-function CommentHeart({
-  commentId,
+/**
+ * A small heart under a comment (or a note on the wall, or a reply under one: components/NoteReplies.tsx),
+ * and the names of those who left one (as on the memory: never a count). `toggle` gives it or takes it back.
+ */
+export function SmallHeart({
   viewer,
   hearts,
   labels,
+  toggle,
 }: {
-  commentId: string;
   viewer: { id: string; name: string };
   hearts: { id: string; name: string }[];
   labels: { heart: string; remove: string };
+  toggle: () => Promise<unknown>;
 }) {
   const [list, setList] = useOptimistic(hearts);
   const [, start] = useTransition();
@@ -230,7 +233,7 @@ function CommentHeart({
         onClick={() =>
           start(async () => {
             setList(mine ? list.filter((person) => person.id !== viewer.id) : [...list, { id: viewer.id, name: viewer.name }]);
-            await toggleCommentHeart(commentId);
+            await toggle();
           })
         }
         className={`-m-1.5 inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors ${mine ? "text-glow" : "text-faint hover:text-ink"}`}

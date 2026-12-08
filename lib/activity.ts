@@ -1,13 +1,13 @@
 import { and, asc, count, eq, gt, gte, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
-import { accessRequests, commentHearts, comments, hearts, inbox, members, memories, notes, sessions, yearAnswers, yearAsks } from "@/lib/db/schema";
+import { accessRequests, commentHearts, comments, hearts, inbox, members, memories, noteCommentHearts, noteComments, noteHearts, notes, sessions, yearAnswers, yearAsks } from "@/lib/db/schema";
 import { faceUrl } from "@/lib/face";
 import { localMemberName } from "@/lib/local-names";
 import { cardPortrait } from "@/lib/member-face";
 
 /**
  * "Updates" for admins (app/activity): what happened on the site in the last weeks, from what it
- * already keeps (memories, comments, hearts, notes, answers about years, requests, sessions), in two
+ * already keeps (memories, comments, hearts, notes and their replies and hearts, answers about years, requests, sessions), in two
  * lists: what others did ("new"), and what this admin did ("mine": what they added or approved, in
  * batches, with a way to see each batch; what waits in "To review"; whom they invited; whom they
  * asked about years). Nothing new is recorded for it but when the admin last opened it.
@@ -21,7 +21,22 @@ const BATCH_GAP = 15 * 60_000;
 /** At most this many entries in each list. */
 const MOST = 150;
 
-export type ActivityKind = "added" | "comment" | "heart" | "commentHeart" | "note" | "answers" | "request" | "firstVisit" | "approved" | "uploaded" | "invited" | "asked";
+export type ActivityKind =
+  | "added"
+  | "comment"
+  | "heart"
+  | "commentHeart"
+  | "note"
+  | "noteComment"
+  | "noteHeart"
+  | "noteCommentHeart"
+  | "answers"
+  | "request"
+  | "firstVisit"
+  | "approved"
+  | "uploaded"
+  | "invited"
+  | "asked";
 
 export type ActivityEntry = {
   key: string;
@@ -69,6 +84,14 @@ export function yearsOf(rows: { year: number | null }[]): { from: number; to: nu
   return years.length ? { from: Math.min(...years), to: Math.max(...years) } : null;
 }
 const newestFirst = (a: ActivityEntry, b: ActivityEntry) => b.at.getTime() - a.at.getTime();
+/** A note's first words, to name it in a line: cut at a word's end. */
+export function noteWords(text: string, most = 40): string {
+  const words = text.replace(/\s+/g, " ").trim();
+  if (words.length <= most) return words;
+  const cut = words.slice(0, most + 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > most / 2 ? cut.slice(0, space) : cut.slice(0, most)).trimEnd()}…`;
+}
 const iso = (date: Date) => date.toISOString();
 
 /** The link to see one batch of memories someone added (app/activity/added). */
@@ -87,7 +110,7 @@ export async function activityFor(
   const face = (row: { name: string; photo: string | null; picture: string | null; portrait: string | null }) => ({ name: row.name, face: faceUrl(row) });
   const memory = { memoryId: memories.id, title: memories.title, thumbPath: memories.thumbPath };
 
-  const [added, said, loved, lovedWords, wall, answered, asked, mineAdded, waiting, invited, firsts, requests] = await Promise.all([
+  const [added, said, loved, lovedWords, wall, replied, lovedNotes, lovedReplies, answered, asked, mineAdded, waiting, invited, firsts, requests] = await Promise.all([
     db
       .select({ id: memories.id, at: memories.createdAt, by: memories.authorId, thumbPath: memories.thumbPath, year: memories.year, ...person })
       .from(memories)
@@ -118,6 +141,25 @@ export async function activityFor(
       .from(notes)
       .innerJoin(members, eq(members.id, notes.memberId))
       .where(and(gte(notes.createdAt, since), ne(notes.memberId, viewer.id))),
+    db
+      .select({ id: noteComments.id, at: noteComments.createdAt, noteId: notes.id, noteText: notes.text, ...person })
+      .from(noteComments)
+      .innerJoin(members, eq(members.id, noteComments.memberId))
+      .innerJoin(notes, eq(notes.id, noteComments.noteId))
+      .where(and(gte(noteComments.createdAt, since), ne(noteComments.memberId, viewer.id))),
+    db
+      .select({ at: noteHearts.createdAt, by: noteHearts.memberId, noteId: notes.id, noteText: notes.text, ...person })
+      .from(noteHearts)
+      .innerJoin(members, eq(members.id, noteHearts.memberId))
+      .innerJoin(notes, eq(notes.id, noteHearts.noteId))
+      .where(and(gte(noteHearts.createdAt, since), ne(noteHearts.memberId, viewer.id))),
+    db
+      .select({ at: noteCommentHearts.createdAt, commentId: noteCommentHearts.commentId, noteId: notes.id, noteText: notes.text, ...person })
+      .from(noteCommentHearts)
+      .innerJoin(members, eq(members.id, noteCommentHearts.memberId))
+      .innerJoin(noteComments, eq(noteComments.id, noteCommentHearts.commentId))
+      .innerJoin(notes, eq(notes.id, noteComments.noteId))
+      .where(and(gte(noteCommentHearts.createdAt, since), ne(noteCommentHearts.memberId, viewer.id))),
     db
       .select({ id: yearAsks.id, at: yearAsks.sentAt, ...person })
       .from(yearAsks)
@@ -189,6 +231,26 @@ export async function activityFor(
   for (const row of wall) {
     news.push({ key: `note-${row.id}`, kind: "note", at: row.at, who: face(row), count: 1, title: row.text.replace(/\s+/g, " ").trim().slice(0, 90), thumbs: [], href: `/wall#note-${row.id}` });
   }
+  for (const row of replied) {
+    news.push({ key: `ncomment-${row.id}`, kind: "noteComment", at: row.at, who: face(row), count: 1, title: noteWords(row.noteText), thumbs: [], href: `/wall#note-${row.noteId}` });
+  }
+  // Hearts on notes from one person on one day: one line, as on memories.
+  for (const [, rows] of byKey(lovedNotes, (row) => `${row.by}-${iso(row.at).slice(0, 10)}`)) {
+    const last = rows.reduce((a, b) => (a.at > b.at ? a : b));
+    news.push({
+      key: `nheart-${last.by}-${iso(last.at)}`,
+      kind: "noteHeart",
+      at: last.at,
+      who: face(last),
+      count: rows.length,
+      title: rows.length === 1 ? noteWords(last.noteText) : null,
+      thumbs: [],
+      href: rows.length === 1 ? `/wall#note-${last.noteId}` : "/wall",
+    });
+  }
+  for (const row of lovedReplies) {
+    news.push({ key: `ncheart-${row.commentId}-${iso(row.at)}`, kind: "noteCommentHeart", at: row.at, who: face(row), count: 1, title: noteWords(row.noteText), thumbs: [], href: `/wall#note-${row.noteId}` });
+  }
   for (const row of answered) {
     const counts = answersOf.get(row.id);
     news.push({ key: `answers-${row.id}`, kind: "answers", at: row.at!, who: face(row), count: Number(counts?.n ?? 0), title: null, thumbs: [], href: "/years/answers", changed: counts?.changed ?? 0 });
@@ -245,6 +307,9 @@ export async function unseenActivity(db: Db, viewer: { id: string }, seenAt: Dat
     n(db.select({ n: count() }).from(hearts).where(and(gt(hearts.createdAt, after), ne(hearts.memberId, viewer.id)))),
     n(db.select({ n: count() }).from(commentHearts).where(and(gt(commentHearts.createdAt, after), ne(commentHearts.memberId, viewer.id)))),
     n(db.select({ n: count() }).from(notes).where(and(gt(notes.createdAt, after), ne(notes.memberId, viewer.id)))),
+    n(db.select({ n: count() }).from(noteComments).where(and(gt(noteComments.createdAt, after), ne(noteComments.memberId, viewer.id)))),
+    n(db.select({ n: count() }).from(noteHearts).where(and(gt(noteHearts.createdAt, after), ne(noteHearts.memberId, viewer.id)))),
+    n(db.select({ n: count() }).from(noteCommentHearts).where(and(gt(noteCommentHearts.createdAt, after), ne(noteCommentHearts.memberId, viewer.id)))),
     n(db.select({ n: count() }).from(yearAsks).where(gt(yearAsks.sentAt, after))),
     n(db.select({ n: count() }).from(accessRequests).where(gt(accessRequests.createdAt, after))),
   ]);

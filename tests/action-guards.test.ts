@@ -17,6 +17,7 @@ const FAMILY: Record<string, string[]> = {
     "prepareUploads", "uploadMode", "createPhotoMemories", "dropUploads", "removeFromPhoto", "confirmPhotoFaces", "createStoryOrVideo", "prepareRecording", "createRecording",
     "transcribeMemory", "saveTranscript", "fillMemory", "updateMemory", "setHidden", "deleteMemory",
     "addComment", "deleteComment", "editComment", "toggleHeart", "toggleCommentHeart", "createPerson", "aiSuggestPhotos", "aiDescribeMemory", "addNote", "editNote",
+    "toggleNoteHeart", "addNoteComment", "editNoteComment", "deleteNoteComment", "toggleNoteCommentHeart",
     "updateMyName", "saveMyRelation", "skipMyRelation", "setMyPhoto", "removeMyPhoto", "translateRefs", "updateMyEmail", "nameEventQuietly",
     "suggestPerson",
   ],
