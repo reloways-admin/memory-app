@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isAdmin } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
-import { mediaUrl, pageContext } from "@/lib/page";
+import { maybeTranslated, mediaUrl, pageContext } from "@/lib/page";
 import { overview } from "@/lib/years";
 import { TitleRow } from "@/components/BackButton";
 import { YearAnswerButton } from "@/components/years/YearAnswerButton";
@@ -23,6 +23,9 @@ export default async function YearAnswersPage() {
   if (!isAdmin(viewer)) notFound();
   const y = t.years;
   const data = await overview(db);
+  // The photos' names in the reader's language, where a translation is kept (no new one is made here).
+  const named = data.moves.filter((move) => move.title).map((move) => ({ id: move.memoryId, title: move.title, text: "" }));
+  const titles = new Map((await maybeTranslated(db, named, lang, true)).map((card) => [card.id, card.title]));
   const thumb = (path: string | null) =>
     path ? (
       // eslint-disable-next-line @next/next/no-img-element
@@ -108,10 +111,12 @@ export default async function YearAnswersPage() {
                   <li key={`${move.askId}-${move.memoryId}`} className={`flex items-center gap-3 rounded-[18px] bg-card p-3 ring-1 ring-line ${move.outcome === "undone" ? "opacity-60" : ""}`}>
                     <Link href={`/m/${move.memoryId}`}>{thumb(move.thumb)}</Link>
                     <div className="min-w-0 flex-1">
-                      <p className="font-medium tabular-nums">{move.changed ? y.moveChanged(move.from, move.to) : y.moveSame(move.to)}</p>
-                      <p className="text-sm text-soft">{y.moveBy(move.by)}</p>
+                      {/* The photo as it is now: its name and its date; the answer that put the year in, small below. */}
+                      {titles.get(move.memoryId) && <p className="truncate font-medium">{titles.get(move.memoryId)}</p>}
+                      <p className={titles.get(move.memoryId) ? "text-sm tabular-nums text-ink" : "font-medium tabular-nums"}>{formatDate(move.date, lang) ?? t.time.undated}</p>
+                      <p className="text-xs text-soft">{y.answerOf(move.by, move.changed ? y.moveChanged(move.from, move.to) : y.moveSame(move.to))}</p>
                       {/* Someone put another date on it afterwards (lib/year-by.ts): that one stands now. */}
-                      {move.later && <p className="text-sm font-medium text-ink">{y.changedLater(formatDate(move.later, lang) ?? t.time.undated)}</p>}
+                      {move.later && <p className="text-xs text-soft">{y.changedLater}</p>}
                       <SelectionToggle memoryId={move.memoryId} calm={move.calm} labels={{ inSelection: y.inSelection, out: y.outOfSelection, add: y.toSelection, error: y.error }} />
                     </div>
                     {move.later ? null : move.outcome === "applied" ? (

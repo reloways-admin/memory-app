@@ -374,6 +374,10 @@ export type Overview = {
     askId: string;
     memoryId: string;
     thumb: string | null;
+    /** The photo's name as it is now, if it has one. */
+    title: string | null;
+    /** The photo's date as it is now (the answer's year, unless it was changed afterwards or taken back). */
+    date: { precision: "day" | "month" | "year" | "none"; approx: boolean; year: number | null; month: number | null; day: number | null };
     from: number | null;
     to: number;
     by: string;
@@ -401,6 +405,7 @@ export async function overview(db: Db): Promise<Overview> {
       outcome: yearAnswers.outcome,
       before: yearAnswers.before,
       thumb: memories.thumbPath,
+      title: memories.title,
       calm: memories.calm,
       memory: DATED,
       now: { precision: memories.precision, approx: memories.approx, year: memories.year, month: memories.month, day: memories.day },
@@ -424,6 +429,8 @@ export async function overview(db: Db): Promise<Overview> {
         askId: row.askId,
         memoryId: row.memoryId,
         thumb: row.thumb,
+        title: row.title?.trim() || null,
+        date: row.now,
         from,
         to,
         by: nameOf(row.askId),

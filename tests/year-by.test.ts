@@ -62,11 +62,16 @@ describe("on the family's answers page", () => {
     expect(await saveAnswer(db, RUTH, ask.askId, "ybmemo0002", "changed", 1996)).toBe(true);
     await sendAnswers(db, RUTH, ask.askId);
     // Afterwards someone puts the day it was taken on the first.
-    await db.update(memories).set({ precision: "day", approx: false, year: 2026, month: 11, day: 27, yearBy: null }).where(eq(memories.id, "ybmemo0001"));
+    await db.update(memories).set({ title: "Am Fenster", precision: "day", approx: false, year: 2026, month: 11, day: 27, yearBy: null }).where(eq(memories.id, "ybmemo0001"));
     const { moves } = await overview(db);
     const byId = Object.fromEntries(moves.map((move) => [move.memoryId, move]));
     expect(byId.ybmemo0001.later).toEqual({ precision: "day", approx: false, year: 2026, month: 11, day: 27 });
     expect(byId.ybmemo0002.later).toBeNull();
     expect(byId.ybmemo0002.to).toBe(1996);
+    // The page shows each photo as it is now: its name, if it has one, and its date.
+    expect(byId.ybmemo0001.title).toBe("Am Fenster");
+    expect(byId.ybmemo0001.date).toEqual({ precision: "day", approx: false, year: 2026, month: 11, day: 27 });
+    expect(byId.ybmemo0002.title).toBeNull();
+    expect(byId.ybmemo0002.date).toMatchObject({ precision: "year", year: 1996 });
   });
 });
