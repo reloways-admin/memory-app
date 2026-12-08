@@ -796,16 +796,52 @@ export function TimeCanvas({
   const yearAt = (clientY: number) => {
     const rect = railRef.current!.getBoundingClientRect();
     const p = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
-    return { year: Math.round(from + p * (to - from)), top: p * rect.height };
+    return { year: Math.round(from + p * (to - from)), exact: from + p * (to - from), top: p * rect.height };
   };
-  const jump = (year: number) => {
-    let target: HTMLElement | null = null;
-    for (const el of document.querySelectorAll<HTMLElement>("[data-from]")) {
-      if (Number(el.dataset.from) <= year) target = el;
+  /**
+   * Where a moment of the life is on the page: the top of its year (or of the empty years it falls
+   * in), and between one year and the next as far along as it is, so dragging glides instead of
+   * jumping from year to year.
+   */
+  const placeOf = (exact: number): number | null => {
+    const sections = [...document.querySelectorAll<HTMLElement>("[data-from]")];
+    let at = -1;
+    for (let i = 0; i < sections.length; i++) {
+      if (Number(sections[i].dataset.from) <= exact) at = i;
       else break;
     }
-    if (target) window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 76 });
+    if (at < 0) return null;
+    const topOf = (el: HTMLElement) => el.getBoundingClientRect().top + window.scrollY;
+    const start = topOf(sections[at]);
+    const next = sections[at + 1];
+    if (!next) return start;
+    const a = Number(sections[at].dataset.from);
+    const b = Number(next.dataset.from);
+    const along = b > a ? Math.min(1, Math.max(0, (exact - a) / (b - a))) : 0;
+    return start + along * (topOf(next) - start);
   };
+  /** To a year: gliding there for a tap or a key, at once while a finger or the mouse drags. */
+  const jump = (year: number, glide = false) => {
+    const top = placeOf(year);
+    if (top === null) return;
+    if (!glide || reducedMotion()) {
+      window.scrollTo({ top: top - 76 });
+      return;
+    }
+    window.scrollTo({ top: top - 76, behavior: "smooth" });
+    // Memories drawn on the way change the page's length: where the glide ends, the year is put right.
+    window.addEventListener(
+      "scrollend",
+      () => {
+        const again = placeOf(year);
+        if (again !== null && Math.abs(window.scrollY - (again - 76)) > 12) window.scrollTo({ top: again - 76 });
+      },
+      { once: true },
+    );
+  };
+  // On a computer, the year under the mouse on the rail: shown beside it, and a click goes there.
+  const [hoverAt, setHoverAt] = useState<{ year: number; top: number } | null>(null);
+  const pointing = drag ?? hoverAt;
   const decades: number[] = [];
   for (let d = Math.ceil(from / 10) * 10; d <= to; d += 10) decades.push(d);
   const filled = rows.flatMap((row) => (row.kind === "year" ? [row.year] : []));
@@ -908,6 +944,21 @@ export function TimeCanvas({
         }`}
       >
         <span className="absolute inset-y-0 end-4 w-px bg-gradient-to-b from-line via-faint/50 to-glow md:end-6" />
+        {/* On a computer the whole rail answers the mouse: the year under it shows beside it, a click glides there. */}
+        <div
+          aria-hidden="true"
+          onPointerMove={(e) => setHoverAt(yearAt(e.clientY))}
+          onPointerLeave={() => setHoverAt(null)}
+          onClick={(e) => jump(yearAt(e.clientY).exact, true)}
+          className={`absolute inset-y-0 end-0 hidden w-12 cursor-pointer md:end-1.5 [@media(hover:hover)_and_(pointer:fine)]:block ${showTools ? "pointer-events-auto" : ""}`}
+        />
+        {hoverAt && !drag && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute end-[12px] h-[9px] w-[9px] -translate-y-1/2 rounded-full bg-glow ring-2 ring-paper md:end-[20px]"
+            style={{ top: hoverAt.top }}
+          />
+        )}
         {filled.map((year) => (
           <span key={year} className="absolute end-[15px] h-[3px] w-[3px] -translate-y-1/2 rounded-full bg-ink/45 md:end-[23px]" style={{ top: `${share(year) * 100}%` }} />
         ))}
@@ -918,8 +969,9 @@ export function TimeCanvas({
             type="button"
             tabIndex={showTools ? 0 : -1}
             aria-label={t.time.toDecade(decade)}
-            onClick={() => jump(decade)}
-            className={`absolute end-5 -translate-y-1/2 rounded-full px-1 py-1.5 text-[10px] font-medium tabular-nums text-faint transition-colors hover:text-ink focus-visible:text-ink focus-visible:outline-2 focus-visible:outline-glow md:end-8 md:text-[11px] ${
+            onClick={() => jump(decade, true)}
+            onPointerEnter={() => setHoverAt(null)}
+            className={`absolute end-5 -translate-y-1/2 cursor-pointer rounded-full px-1.5 py-1 text-[10px] font-medium tabular-nums text-faint transition-[color,background-color,box-shadow,transform] duration-150 hover:scale-[1.15] hover:bg-card hover:font-semibold hover:text-ink hover:shadow-[var(--shadow)] hover:ring-1 hover:ring-glow/50 focus-visible:text-ink focus-visible:outline-2 focus-visible:outline-glow md:end-8 md:text-[11px] ${
               showTools ? "pointer-events-auto" : ""
             }`}
             style={{ top: `${share(decade) * 100}%`, touchAction: "pan-y" }}
@@ -940,19 +992,21 @@ export function TimeCanvas({
           tabIndex={showTools ? 0 : -1}
           onKeyDown={(e) => {
             const now = where?.year ?? from;
-            if (e.key === "ArrowDown" || e.key === "PageDown") jump(Math.min(to, now + (e.key === "PageDown" ? 10 : 1)));
-            else if (e.key === "ArrowUp" || e.key === "PageUp") jump(Math.max(from, now - (e.key === "PageUp" ? 10 : 1)));
+            if (e.key === "ArrowDown" || e.key === "PageDown") jump(Math.min(to, now + (e.key === "PageDown" ? 10 : 1)), true);
+            else if (e.key === "ArrowUp" || e.key === "PageUp") jump(Math.max(from, now - (e.key === "PageUp" ? 10 : 1)), true);
             else return;
             e.preventDefault();
           }}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
+            setHoverAt(null);
             setDrag(yearAt(e.clientY));
           }}
           onPointerMove={(e) => {
             if (!drag) return;
+            // Every move, not only a new year: the page glides along with the finger.
             const at = yearAt(e.clientY);
-            if (at.year !== drag.year) jump(at.year);
+            jump(at.exact);
             setDrag(at);
           }}
           onPointerUp={() => setDrag(null)}
@@ -966,13 +1020,13 @@ export function TimeCanvas({
             <span className="h-4 w-[3px] rounded-full bg-ink" />
           </span>
         </button>
-        {drag && (
+        {pointing && (
           <span
-            className="glass absolute end-12 -translate-y-1/2 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold shadow-[var(--shadow-lift)] ring-1 ring-line/70 md:end-16"
-            style={{ top: drag.top }}
+            className="glass pointer-events-none absolute end-12 -translate-y-1/2 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold shadow-[var(--shadow-lift)] ring-1 ring-line/70 md:end-16"
+            style={{ top: pointing.top }}
           >
-            <span className="tabular-nums">{drag.year}</span>
-            {ageOf(drag.year) !== null && <span className="font-medium text-soft"> · {t.timeline.age(ageOf(drag.year)!)}</span>}
+            <span className="tabular-nums">{pointing.year}</span>
+            {ageOf(pointing.year) !== null && <span className="font-medium text-soft"> · {t.timeline.age(ageOf(pointing.year)!)}</span>}
           </span>
         )}
       </div>

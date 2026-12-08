@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.63",
+      "date": "2026-12-08",
+      "notes": {
+        "he": [
+          "מעבר בין השנים חלק: לחיצה על שנה בפס שבצד גולשת אליה, וגרירה של הפס מזיזה את הדף בצורה רציפה. במחשב, ריחוף על פס השנים מראה את השנה שמתחת לעכבר, ולחיצה עוברת אליה."
+        ],
+        "de": [
+          "Weicher zwischen den Jahren: Ein Tipp auf ein Jahr an der Leiste gleitet dorthin, und Ziehen bewegt die Seite stufenlos. Am Computer zeigt die Leiste beim Darüberfahren das Jahr unter der Maus, ein Klick führt hin."
+        ],
+        "en": [
+          "Smoother between the years: a tap on a year on the rail glides there, and dragging moves the page without jumps. On a computer, the rail shows the year under the mouse, and a click goes there."
+        ]
+      }
+    },
+    {
       "version": "0.6.62",
       "date": "2026-12-08",
       "notes": {
