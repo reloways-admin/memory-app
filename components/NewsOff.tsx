@@ -6,8 +6,8 @@ import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 
 /** "Stop getting the weekly email?" (or the admins' email) with one button (app/news/off/[token]/page.tsx). */
-export function NewsOff({ lang, token, what = "news", done: initial }: { lang: Lang; token: string; what?: "news" | "alerts"; done: boolean }) {
-  const m = what === "alerts" ? { ...MESSAGES[lang].news, ...MESSAGES[lang].alerts } : MESSAGES[lang].news;
+export function NewsOff({ lang, token, what = "news", done: initial }: { lang: Lang; token: string; what?: "news" | "alerts" | "replies"; done: boolean }) {
+  const m = what === "news" ? MESSAGES[lang].news : { ...MESSAGES[lang].news, ...MESSAGES[lang][what] };
   const [done, setDone] = useState(initial);
   const [failed, setFailed] = useState(false);
   const [pending, start] = useTransition();

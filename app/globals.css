@@ -265,18 +265,48 @@ select.field[dir="rtl"] {
   animation: rise 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
-/* Notes on the wall: five soft tones, calm in both themes (by id, lib/wall.ts noteTone). */
-.note-0 { background: #fbf3df; }
-.note-1 { background: #e9f1e4; }
-.note-2 { background: #e5eef7; }
-.note-3 { background: #f1e8f4; }
-.note-4 { background: #f7e7e2; }
+/*
+ * Notes on the wall: one warm ivory paper for all, quiet like a quotation in a book. Each note's own
+ * colour (by id, lib/wall.ts noteTone) shows only in the quote mark above its words (.note-mark) and
+ * in the small quote icons on the timeline and the home page (.note-accent).
+ */
+:root {
+  --note-paper: #fffdf8;
+  --note-edge: #eee7d9;
+}
+:root[data-theme="dark"] {
+  --note-paper: #1a1917;
+  --note-edge: #2e2b25;
+}
+.note-0,
+.note-1,
+.note-2,
+.note-3,
+.note-4 {
+  background: var(--note-paper);
+  box-shadow: 0 0 0 1px var(--note-edge), 0 6px 18px rgb(17 17 17 / 0.04);
+}
+.note-0 { --note-accent: #e8920c; }
+.note-1 { --note-accent: #4fa36b; }
+.note-2 { --note-accent: #3d86c6; }
+.note-3 { --note-accent: #8a6ad0; }
+.note-4 { --note-accent: #e0664f; }
 [data-theme="dark"] {
-  .note-0 { background: #2a2416; }
-  .note-1 { background: #1d261b; }
-  .note-2 { background: #19212b; }
-  .note-3 { background: #251d29; }
-  .note-4 { background: #2a1d19; }
+  .note-0 { --note-accent: #ffad33; }
+  .note-1 { --note-accent: #6cc18a; }
+  .note-2 { --note-accent: #6aaae6; }
+  .note-3 { --note-accent: #b096ee; }
+  .note-4 { --note-accent: #f2876f; }
+}
+.note-accent { color: var(--note-accent, var(--glow)); }
+/* The large quote mark at the top of a note on the wall. */
+.note-mark {
+  display: block;
+  height: 26px;
+  margin-top: -4px;
+  font: 700 46px/1 Georgia, "Times New Roman", serif;
+  color: var(--note-accent, var(--glow));
+  user-select: none;
 }
 
 /* The slideshow's slow zoom: four directions, one per slide in turn. */

@@ -2,6 +2,27 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.59",
+      "date": "2026-12-08",
+      "notes": {
+        "he": [
+          "מתחת לכל תגובה לפתק יש עכשיו «להגיב», כמו בפייסבוק: התשובה מופיעה מתחת לתגובה, קצת פנימה, ותשובה לתשובה מתחילה בשם של מי שעונים לו.",
+          "מי שכתב פתק מקבל מייל כשמגיבים לו, ומי שכתב תגובה מקבל מייל כשעונים לו. על לב אין מייל. אפשר לכבות ב«ההגדרות שלי» → מיילים.",
+          "מראה חדש לפתקים: נייר שנהב עדין לכולם, והצבע של כל פתק מופיע רק במירכאות שמעל המילים. כך גם בציר הזמן ובדף הבית."
+        ],
+        "de": [
+          "Unter jeder Antwort auf eine Notiz gibt es jetzt „Antworten“, wie bei Facebook: Die Antwort steht darunter, etwas eingerückt; wer auf eine Antwort antwortet, beginnt mit deren Namen.",
+          "Wer eine Notiz schrieb, bekommt eine E-Mail, wenn jemand antwortet, und wer kommentierte, wenn ihm jemand antwortet. Für Herzen nicht. Ausschalten in „Meine Einstellungen“ → E-Mails.",
+          "Ein neuer Look für die Notizen: ein zartes elfenbeinfarbenes Papier für alle, die Farbe jeder Notiz nur im Anführungszeichen über den Worten. Auch auf der Zeitleiste und der Startseite."
+        ],
+        "en": [
+          "Under each reply to a note there is now “Reply”, as on Facebook: the answer shows under that reply, one step in, and answering an answer starts with its writer's name.",
+          "Whoever wrote a note gets an email when someone replies, and whoever wrote a reply when someone answers it. Not for hearts. Turn it off in My settings → Emails.",
+          "A new look for the notes: one soft ivory paper for all, each note's colour only in the quote mark above its words. On the timeline and the home page too."
+        ]
+      }
+    },
+    {
       "version": "0.6.58",
       "date": "2026-12-08",
       "notes": {

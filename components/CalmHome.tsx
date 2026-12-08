@@ -11,7 +11,7 @@ import { viewerFace } from "@/lib/member-face";
 import type { Messages } from "@/lib/i18n/messages";
 import { getMemory } from "@/lib/memories";
 import { nameFor } from "@/lib/names";
-import { EMPTY_THREAD, noteThreads } from "@/lib/note-replies";
+import { allReplies, EMPTY_THREAD, noteThreads } from "@/lib/note-replies";
 import { mediaUrl } from "@/lib/page";
 import { noteItems, savedZoom, timeItems } from "@/lib/time";
 import { packTimeline } from "@/lib/time-item";
@@ -80,7 +80,7 @@ export async function CalmHome({
     db,
     [
       ...notes.map((note) => ({ kind: "note" as const, id: note.id })),
-      ...[...threads.values()].flatMap((thread) => thread.replies.map((reply) => ({ kind: "note.comment" as const, id: reply.id }))),
+      ...allReplies(threads).map((reply) => ({ kind: "note.comment" as const, id: reply.id })),
     ],
     lang,
     viewer.id,
@@ -198,6 +198,7 @@ export async function CalmHome({
             <div className="masonry notes mt-8">
               {notes.map((note) => (
                 <article key={note.id} id={`note-${note.id}`} className={`note-${noteTone(note.id)} scroll-mt-24 rounded-[var(--radius)] p-5`}>
+                  <span aria-hidden="true" className="note-mark">”</span>
                   {/* Its writer or an admin can put it right (components/NoteEdit.tsx); it then says "edited" (who did it is kept, not shown). */}
                   <EditableNote id={note.id} text={note.text} lang={lang} canEdit={note.memberId === viewer.id || isAdmin(viewer)}>
                     <NoteText>

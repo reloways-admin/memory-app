@@ -6,9 +6,10 @@ import { cardPortrait } from "@/lib/member-face";
 import { localMemberName } from "@/lib/local-names";
 
 /**
- * Hearts and replies under the notes on the wall (components/NoteReplies.tsx), as under a memory:
- * a heart on the note, replies under it, a heart on a reply. Whoever may see a note may read its
- * replies and leave a heart or a reply (seesNote); a reply has no "personal" of its own: it is seen
+ * Hearts and replies under the notes on the wall (components/NoteReplies.tsx), as on Facebook: a
+ * heart on the note, replies under it, answers under a reply (one step in: an answer to an answer
+ * goes under the same reply), a heart on each. Whoever may see a note may read its replies and
+ * leave a heart, a reply or an answer (seesNote); a reply has no "personal" of its own: it is seen
  * where its note is.
  */
 
@@ -23,6 +24,10 @@ export type NoteReply = {
   memberName: string | null;
   memberFace: string | null;
   hearts: HeartPerson[];
+  /** The reply this answers; null for a reply to the note itself. */
+  parentId: string | null;
+  /** Under a reply to the note: its answers, oldest first (an answer has none of its own). */
+  answers: NoteReply[];
 };
 export type NoteThread = { hearts: HeartPerson[]; replies: NoteReply[] };
 
@@ -55,6 +60,7 @@ export async function noteThreads(db: Db, noteIds: string[]): Promise<Map<string
         createdAt: noteComments.createdAt,
         editedAt: noteComments.editedAt,
         memberId: noteComments.memberId,
+        parentId: noteComments.parentId,
         memberName: localMemberName(),
         memberPhoto: members.photo,
         memberPicture: members.picture,
@@ -86,14 +92,38 @@ export async function noteThreads(db: Db, noteIds: string[]): Promise<Map<string
     return kept;
   };
   for (const row of loved) thread(row.noteId).hearts.push({ id: row.id, name: row.name });
+  const made = new Map<string, NoteReply>();
   for (const { memberPhoto, memberPicture, memberPortrait, noteId, ...row } of rows) {
-    thread(noteId).replies.push({
+    const reply: NoteReply = {
       ...row,
       createdAt: row.createdAt.toISOString(),
       editedAt: row.editedAt ? row.editedAt.toISOString() : null,
       memberFace: faceUrl({ photo: memberPhoto, picture: memberPicture, portrait: memberPortrait }),
       hearts: heartsOf.get(row.id) ?? [],
-    });
+      answers: [],
+    };
+    made.set(reply.id, reply);
+    // Oldest first, so a reply is always made before its answers.
+    const parent = reply.parentId ? made.get(reply.parentId) : undefined;
+    if (parent) parent.answers.push(reply);
+    else thread(noteId).replies.push(reply);
   }
+  return out;
+}
+
+/** Every reply and answer of these threads (to translate them all at once). */
+export function allReplies(threads: Map<string, NoteThread>): NoteReply[] {
+  return [...threads.values()].flatMap((thread) => thread.replies.flatMap((reply) => [reply, ...reply.answers]));
+}
+
+/**
+ * Who is emailed about a new reply (lib/reply-mail.ts): the note's writer ("note"), and the writer of
+ * the reply or answer it answers ("answer"). One email each: someone who is both gets "answer", the
+ * nearer one. Never the one who wrote it.
+ */
+export function replyRecipients(input: { by: string; noteWriter: string | null; answered: string | null }): { memberId: string; why: "note" | "answer" }[] {
+  const out: { memberId: string; why: "note" | "answer" }[] = [];
+  if (input.answered && input.answered !== input.by) out.push({ memberId: input.answered, why: "answer" });
+  if (input.noteWriter && input.noteWriter !== input.by && input.noteWriter !== input.answered) out.push({ memberId: input.noteWriter, why: "note" });
   return out;
 }

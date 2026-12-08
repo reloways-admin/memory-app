@@ -669,6 +669,13 @@ const en = {
     offAsk: "Stop getting the email when something new comes in?",
     offDone: "Done. This email won't come to you anymore. You can turn it on again in My settings.",
   },
+  replies: {
+    title: "Email when someone replies to me",
+    mine: "Email me when someone replies to me",
+    mineHelp: "When someone replies to your note on the wall, or answers your reply under a note: who wrote, and their words. Not for hearts.",
+    offAsk: "Stop getting the email when someone replies to you?",
+    offDone: "Done. This email won't come to you anymore. You can turn it on again in My settings.",
+  },
   goes: {
     intro: "Only you see what waits here.",
     personal: "What you approve goes to the personal area: you, the admins and whoever sees everything see it. Only what an admin chooses goes into the selection the whole family sees.",
@@ -1030,6 +1037,9 @@ const en = {
     reply: "Reply",
     replyPlaceholder: "Write a reply…",
     confirmDeleteReply: "Delete this reply?",
+    confirmDeleteWithAnswers: "Delete this reply? Its answers go with it.",
+    answerPlaceholder: "Write an answer…",
+    moreAnswers: (n: number) => (n === 1 ? "Show 1 more answer" : `Show ${n} more answers`),
   },
   years: {
     title: "Which year are these photos from?",
@@ -2398,6 +2408,13 @@ const de: Messages = {
     offAsk: "Keine E-Mail mehr bekommen, wenn etwas Neues dazukommt?",
     offDone: "Erledigt. Diese E-Mail kommt nicht mehr zu dir. In deinen Einstellungen kannst du sie wieder einschalten.",
   },
+  replies: {
+    title: "E-Mail, wenn mir jemand antwortet",
+    mine: "E-Mail, wenn mir jemand antwortet",
+    mineHelp: "Wenn jemand auf deine Notiz an der Pinnwand antwortet oder auf deinen Kommentar unter einer Notiz: wer, und was. Nicht für Herzen.",
+    offAsk: "Die E-Mail nicht mehr bekommen, wenn dir jemand antwortet?",
+    offDone: "Erledigt. Diese E-Mail kommt nicht mehr zu dir. In deinen Einstellungen kannst du sie wieder einschalten.",
+  },
   goes: {
     intro: "Was hier wartet, siehst nur du.",
     personal: "Was du freigibst, kommt in den persönlichen Bereich: Ihn sehen du, die Admins und wer alles sieht. In die Auswahl, die die ganze Familie sieht, kommt nur, was ein Admin auswählt.",
@@ -2759,6 +2776,9 @@ const de: Messages = {
     reply: "Antworten",
     replyPlaceholder: "Eine Antwort schreiben…",
     confirmDeleteReply: "Diese Antwort löschen?",
+    confirmDeleteWithAnswers: "Diese Antwort löschen? Die Antworten darauf werden mit gelöscht.",
+    answerPlaceholder: "Eine Antwort schreiben…",
+    moreAnswers: (n) => (n === 1 ? "1 weitere Antwort zeigen" : `${n} weitere Antworten zeigen`),
   },
   years: {
     title: "Aus welchem Jahr sind diese Fotos?",
@@ -4133,6 +4153,13 @@ const he: Messages = {
     offAsk: "להפסיק לקבל מייל כשמשהו חדש נכנס?",
     offDone: "בוצע. המייל הזה לא יגיע אליך יותר. אפשר להפעיל אותו שוב בהגדרות שלי.",
   },
+  replies: {
+    title: "מייל כשמגיבים לי",
+    mine: "מייל כשמגיבים לי",
+    mineHelp: "כשמישהו מגיב לפתק שלך בקיר, או עונה לתגובה שלך מתחת לפתק: מי כתב, ומה. לא על לב.",
+    offAsk: "להפסיק לקבל מייל כשמגיבים לך?",
+    offDone: "בוצע. המייל הזה לא יגיע אליך יותר. אפשר להפעיל אותו שוב בהגדרות שלי.",
+  },
   goes: {
     intro: "מה שמחכה כאן מוצג רק לך.",
     personal: "מה שמאשרים נכנס לאישי: רואים אותו אתה, המנהלים ומי שרואה הכול. למבחר, שכל המשפחה רואה, נכנס רק מה שמנהל בוחר.",
@@ -4494,6 +4521,9 @@ const he: Messages = {
     reply: "להגיב",
     replyPlaceholder: "לכתוב תגובה…",
     confirmDeleteReply: "למחוק את התגובה?",
+    confirmDeleteWithAnswers: "למחוק את התגובה? גם התשובות אליה יימחקו.",
+    answerPlaceholder: "לכתוב תשובה…",
+    moreAnswers: (n: number) => (n === 1 ? "להציג תשובה נוספת" : `להציג עוד ${n} תשובות`),
   },
   years: {
     title: "מאיזו שנה התמונות?",

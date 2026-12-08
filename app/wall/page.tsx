@@ -11,7 +11,7 @@ import { Translatable } from "@/components/Translate";
 import { TitleRow } from "@/components/BackButton";
 import { Avatar } from "@/components/Avatar";
 import { viewerFace } from "@/lib/member-face";
-import { EMPTY_THREAD, noteThreads } from "@/lib/note-replies";
+import { allReplies, EMPTY_THREAD, noteThreads } from "@/lib/note-replies";
 import { NoteReplies } from "@/components/NoteReplies";
 
 const LOCALE = { he: "he-IL", de: "de-DE", en: "en-GB" } as const;
@@ -28,7 +28,7 @@ export default async function WallPage() {
   // Each note and reply in the reader's language where a translation is kept, with its original a tap away.
   const refs: TextRef[] = [
     ...list.map((note) => ({ kind: "note" as const, id: note.id })),
-    ...[...threads.values()].flatMap((thread) => thread.replies.map((reply) => ({ kind: "note.comment" as const, id: reply.id }))),
+    ...allReplies(threads).map((reply) => ({ kind: "note.comment" as const, id: reply.id })),
   ];
   const kept = await keptTranslations(db, refs, lang, viewer.id);
   const when = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "long", year: "numeric" });
@@ -50,6 +50,7 @@ export default async function WallPage() {
         <div className="masonry notes mt-10">
           {list.map((note) => (
             <article key={note.id} id={`note-${note.id}`} className={`note-${noteTone(note.id)} scroll-mt-24 rounded-[var(--radius)] p-5`}>
+              <span aria-hidden="true" className="note-mark">”</span>
               {/* Its writer or an admin can put it right (components/NoteEdit.tsx); it then says "edited" (who did it is kept, not shown). */}
               <EditableNote id={note.id} text={note.text} lang={lang} canEdit={note.memberId === viewer.id || isAdmin(viewer)}>
                 <NoteText>

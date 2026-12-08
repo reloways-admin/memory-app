@@ -77,7 +77,9 @@ import { nameFor } from "@/lib/names";
 import { calmForShare, type Calm, type Where } from "@/lib/calm";
 import { cardForInvitee, isUnclaimed } from "@/lib/my-card";
 import { appUrl } from "@/lib/google";
-import { emailSignInAvailable, sendInvitation, sendSignInLink } from "@/lib/mail";
+import { emailSignInAvailable, mailConfig, sendHtml, sendInvitation, sendSignInLink } from "@/lib/mail";
+import { siteUrl } from "@/lib/news";
+import { sendReplyEmails } from "@/lib/reply-send";
 
 function refresh() {
   revalidatePath("/", "layout");
@@ -1406,11 +1408,21 @@ async function seenNote(db: Db, viewer: Viewer, noteId: unknown): Promise<string
   return seesNote(await reachOf(db, await getSettings(db), viewer), row) ? row.id : null;
 }
 
-/** The note a reply is under, if this viewer may see it. */
-async function seenReply(db: Db, viewer: Viewer, replyId: unknown): Promise<{ id: string; memberId: string | null; text: string } | null> {
+/** A reply (or an answer to one), if this viewer may see its note. */
+async function seenReply(
+  db: Db,
+  viewer: Viewer,
+  replyId: unknown,
+): Promise<{ id: string; noteId: string; parentId: string | null; memberId: string | null; text: string } | null> {
   const parsed = idInput.safeParse(replyId);
   if (!parsed.success) return null;
-  const row = (await db.select({ id: noteComments.id, noteId: noteComments.noteId, memberId: noteComments.memberId, text: noteComments.text }).from(noteComments).where(eq(noteComments.id, parsed.data)).limit(1))[0];
+  const row = (
+    await db
+      .select({ id: noteComments.id, noteId: noteComments.noteId, parentId: noteComments.parentId, memberId: noteComments.memberId, text: noteComments.text })
+      .from(noteComments)
+      .where(eq(noteComments.id, parsed.data))
+      .limit(1)
+  )[0];
   if (!row || !(await seenNote(db, viewer, row.noteId))) return null;
   return row;
 }
@@ -1432,19 +1444,44 @@ export async function toggleNoteHeart(noteId: unknown): Promise<{ hearted: boole
   return { hearted: true };
 }
 
-/** A reply under a note: seen wherever the note is seen. Translated like every word written here. */
-export async function addNoteComment(noteId: unknown, body: unknown): Promise<{ ok: boolean }> {
+/**
+ * A reply under a note, or (`toId`: the reply or answer tapped) an answer under a reply, one step in:
+ * an answer to an answer goes under the same reply. Seen wherever the note is seen, translated like
+ * every word written here. The note's writer, and whoever is answered, get an email (lib/reply-send.ts).
+ */
+export async function addNoteComment(noteId: unknown, body: unknown, toId: unknown = null): Promise<{ ok: boolean }> {
   const viewer = await requireMember();
   const value = typeof body === "string" ? body.trim().slice(0, 4000) : "";
   if (!value) return { ok: false };
   const db = await getDb();
   const note = await seenNote(db, viewer, noteId);
   if (!note) return { ok: false };
+  let parentId: string | null = null;
+  let answered: string | null = null;
+  if (toId !== null && toId !== undefined) {
+    const to = await seenReply(db, viewer, toId);
+    if (!to || to.noteId !== note) return { ok: false };
+    parentId = to.parentId ?? to.id;
+    answered = to.memberId;
+  }
   const id = newId();
-  await db.insert(noteComments).values({ id, noteId: note, memberId: viewer.id, text: value });
+  await db.insert(noteComments).values({ id, noteId: note, parentId, memberId: viewer.id, text: value });
   translateLater([{ kind: "note.comment", id }], viewer.id);
+  replyMailLater(id, answered);
   refresh();
   return { ok: true };
+}
+
+/** The emails about a new reply go after the answer, so no one waits. Not in the public demo, nor where no email can go. */
+function replyMailLater(replyId: string, answered: string | null): void {
+  if (isPublicDemo() || (process.env.VERCEL && !mailConfig())) return;
+  after(async () => {
+    try {
+      await sendReplyEmails(await getDb(), { replyId, answered, site: await siteUrl(), send: sendHtml });
+    } catch {
+      // An email that could not go is not sent again: the reply is on the note.
+    }
+  });
 }
 
 /** Its writer changes a reply: it then says "edited", and its translations are made again. */

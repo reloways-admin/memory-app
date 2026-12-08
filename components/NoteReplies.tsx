@@ -5,7 +5,7 @@ import { useDraft } from "@/lib/use-draft";
 import { addNoteComment, deleteNoteComment, editNoteComment, toggleNoteCommentHeart, toggleNoteHeart } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
-import type { NoteThread } from "@/lib/note-replies";
+import type { NoteReply, NoteThread } from "@/lib/note-replies";
 import { Translatable } from "./Translate";
 import { Avatar } from "./Avatar";
 import { SmallHeart } from "./Comments";
@@ -14,11 +14,19 @@ import { CommentIcon } from "./Icons";
 const LOCALE: Record<Lang, string> = { he: "he-IL", de: "de-DE", en: "en-GB" };
 /** How many of the newest replies show under a note at first; the earlier ones are one tap away. */
 const SHOWN = 2;
+/** How many of a reply's newest answers show at first. */
+const SHOWN_ANSWERS = 1;
+
+type Viewer = { id: string; name: string; face: string | null };
+/** Where an answer is being written: under which reply (`parentId`), to which reply or answer (`toId`). */
+type Answering = { parentId: string; toId: string; start: string };
 
 /**
- * At the foot of a note on the wall (app/wall, components/CalmHome.tsx): a heart, with the names of
- * those who left one, and replies, as under a memory (lib/note-replies.ts). The place to write opens
- * on "Reply" only, so the wall stays a wall of notes, not of empty boxes.
+ * At the foot of a note on the wall (app/wall, components/CalmHome.tsx), as on Facebook: a heart with
+ * the names of those who left one, replies to the note, and under each reply its answers, one step
+ * in (lib/note-replies.ts). "Reply" under a reply or an answer opens a place to write under that
+ * reply; answering an answer starts with its writer's name. The places to write open on a tap only,
+ * so the wall stays a wall of notes, not of empty boxes.
  */
 export function NoteReplies({
   noteId,
@@ -31,26 +39,24 @@ export function NoteReplies({
 }: {
   noteId: string;
   lang: Lang;
-  viewer: { id: string; name: string; face: string | null };
+  viewer: Viewer;
   admin: boolean;
   canTranslate: boolean;
   kept?: Record<string, string>;
   thread: NoteThread;
 }) {
   const t = MESSAGES[lang];
-  const heartLabels = { heart: t.memory.heart, remove: t.memory.removeHeart };
   const [text, setText, clearText] = useDraft(`noteReply:${noteId}`, "");
   const [writing, setWriting] = useState(false);
   const [all, setAll] = useState(false);
-  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const [answering, setAnswering] = useState<Answering | null>(null);
   const [failed, setFailed] = useState(false);
   const [pending, start] = useTransition();
   // Words not sent yet (kept on this device) keep the place to write open.
-  const open = writing || text.length > 0;
+  const composing = writing || text.length > 0;
   const replies = thread.replies;
   const hidden = all ? 0 : Math.max(0, replies.length - SHOWN);
-  const shown = replies.slice(hidden);
-  const when = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "short" });
 
   const send = () => {
     const value = text.trim();
@@ -68,23 +74,34 @@ export function NoteReplies({
     });
   };
 
-  const save = () => {
-    if (!editing) return;
-    const value = editing.text.trim();
-    if (!value) return;
-    setFailed(false);
-    start(async () => {
-      const result = await editNoteComment(editing.id, value);
-      if (result.ok) setEditing(null);
-      else setFailed(true);
-    });
+  /** "Reply" under a reply or an answer: the place to write opens under that reply. */
+  const answer = (reply: NoteReply) => {
+    const parentId = reply.parentId ?? reply.id;
+    // Answering an answer by someone else starts with their name, as on Facebook.
+    const named = reply.parentId && reply.memberId !== viewer.id && reply.memberName ? `${reply.memberName}, ` : "";
+    setAnswering({ parentId, toId: reply.id, start: named });
+    setOpen((now) => new Set(now).add(parentId));
   };
+
+  const item = (reply: NoteReply, inner: boolean) => (
+    <ReplyItem
+      key={reply.id}
+      reply={reply}
+      inner={inner}
+      lang={lang}
+      viewer={viewer}
+      admin={admin}
+      canTranslate={canTranslate}
+      kept={kept}
+      onAnswer={() => answer(reply)}
+    />
+  );
 
   return (
     <div className="mt-3 border-t border-ink/10 pt-2.5">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs">
-        <SmallHeart viewer={viewer} hearts={thread.hearts} labels={heartLabels} toggle={() => toggleNoteHeart(noteId)} />
-        {!open && (
+        <SmallHeart viewer={viewer} hearts={thread.hearts} labels={{ heart: t.memory.heart, remove: t.memory.removeHeart }} toggle={() => toggleNoteHeart(noteId)} />
+        {!composing && (
           <button type="button" onClick={() => setWriting(true)} className="-my-1.5 inline-flex min-h-8 items-center gap-1.5 font-semibold text-soft hover:text-ink">
             <CommentIcon size={15} />
             {t.wall.reply}
@@ -98,93 +115,46 @@ export function NoteReplies({
         </button>
       )}
 
-      {shown.length > 0 && (
+      {replies.length > hidden && (
         <ul className="mt-3 space-y-3.5">
-          {shown.map((reply) => {
-            const own = reply.memberId === viewer.id;
-            if (editing?.id === reply.id) {
-              return (
-                <li key={reply.id} className="rounded-[14px] bg-card/80 p-3 ring-2 ring-glow">
-                  <textarea
-                    dir="auto"
-                    autoFocus
-                    value={editing.text}
-                    onChange={(event) => setEditing({ id: reply.id, text: event.target.value })}
-                    onKeyDown={(event) => {
-                      if (event.key === "Escape") {
-                        event.stopPropagation();
-                        setEditing(null);
-                      }
-                    }}
-                    aria-label={t.upClose.editing}
-                    rows={Math.min(8, Math.max(2, Math.ceil(editing.text.length / 40)))}
-                    maxLength={4000}
-                    className="words block w-full resize-none bg-transparent text-[15px] leading-relaxed outline-none focus-visible:outline-none"
-                  />
-                  <div className="mt-2 flex items-center justify-end gap-2">
-                    <button type="button" onClick={() => setEditing(null)} className="rounded-full px-3.5 py-1.5 text-sm font-medium text-soft hover:text-ink">
-                      {t.common.cancel}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={save}
-                      disabled={pending || !editing.text.trim()}
-                      className="btn-primary rounded-full px-4 py-1.5 text-sm font-medium disabled:opacity-40"
-                    >
-                      {pending ? t.common.saving : t.common.save}
-                    </button>
-                  </div>
-                </li>
-              );
-            }
+          {replies.slice(hidden).map((reply) => {
+            const answers = reply.answers;
+            const shut = open.has(reply.id) ? 0 : Math.max(0, answers.length - SHOWN_ANSWERS);
+            const here = answering?.parentId === reply.id ? answering : null;
             return (
-              <li key={reply.id} className="flex items-start gap-2.5">
-                <Avatar name={reply.memberName} src={reply.memberFace} size={28} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline justify-between gap-3 text-xs">
-                    <bdi className="truncate font-semibold text-ink/85">{reply.memberName ?? "—"}</bdi>
-                    <span className="shrink-0 text-faint">
-                      {when.format(new Date(reply.createdAt))}
-                      {reply.editedAt && <> · {t.wall.edited}</>}
-                    </span>
-                  </div>
-                  <Translatable
-                    lang={lang}
-                    canTranslate={canTranslate}
-                    kept={kept}
-                    parts={[{ kind: "note.comment", id: reply.id, text: reply.text, className: "words mt-0.5 text-[15px] leading-relaxed" }]}
-                  />
-                  <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-soft">
-                    <SmallHeart viewer={viewer} hearts={reply.hearts} labels={heartLabels} toggle={() => toggleNoteCommentHeart(reply.id)} />
-                    {own && (
-                      <button type="button" onClick={() => setEditing({ id: reply.id, text: reply.text })} className="font-medium hover:text-ink">
-                        {t.common.edit}
+              <li key={reply.id}>
+                {item(reply, false)}
+                {(answers.length > 0 || here) && (
+                  // One step in, under the reply's words: the answers, then the place to write one.
+                  <div className="ms-[38px] mt-2.5 space-y-3">
+                    {shut > 0 && (
+                      <button type="button" onClick={() => setOpen((now) => new Set(now).add(reply.id))} className="text-xs font-semibold text-glow hover:underline">
+                        {t.wall.moreAnswers(shut)}
                       </button>
                     )}
-                    {(own || admin) && (
-                      <button
-                        type="button"
-                        disabled={pending}
-                        onClick={() => {
-                          if (!window.confirm(t.wall.confirmDeleteReply)) return;
-                          start(async () => {
-                            await deleteNoteComment(reply.id);
-                          });
+                    {answers.slice(shut).map((one) => item(one, true))}
+                    {here && (
+                      <AnswerBox
+                        key={here.toId}
+                        noteId={noteId}
+                        to={here}
+                        lang={lang}
+                        viewer={viewer}
+                        onDone={(sent) => {
+                          setAnswering(null);
+                          if (sent) setOpen((now) => new Set(now).add(reply.id));
                         }}
-                        className="hover:text-red-600"
-                      >
-                        {t.common.delete}
-                      </button>
+                      />
                     )}
                   </div>
-                </div>
+                )}
               </li>
             );
           })}
         </ul>
       )}
 
-      {open && (
+      {composing && (
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -236,5 +206,203 @@ export function NoteReplies({
         </p>
       )}
     </div>
+  );
+}
+
+/** A reply to the note, or (`inner`) an answer under one: smaller, one step in. */
+function ReplyItem({
+  reply,
+  inner,
+  lang,
+  viewer,
+  admin,
+  canTranslate,
+  kept,
+  onAnswer,
+}: {
+  reply: NoteReply;
+  inner: boolean;
+  lang: Lang;
+  viewer: Viewer;
+  admin: boolean;
+  canTranslate: boolean;
+  kept?: Record<string, string>;
+  onAnswer: () => void;
+}) {
+  const t = MESSAGES[lang];
+  const [editing, setEditing] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [pending, start] = useTransition();
+  const own = reply.memberId === viewer.id;
+  const when = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "short" });
+
+  if (editing !== null) {
+    const save = () => {
+      const value = editing.trim();
+      if (!value) return;
+      setFailed(false);
+      start(async () => {
+        const result = await editNoteComment(reply.id, value);
+        if (result.ok) setEditing(null);
+        else setFailed(true);
+      });
+    };
+    return (
+      <div className="rounded-[14px] bg-card/80 p-3 ring-2 ring-glow">
+        <textarea
+          dir="auto"
+          autoFocus
+          onFocus={(event) => event.currentTarget.setSelectionRange(event.currentTarget.value.length, event.currentTarget.value.length)}
+          value={editing}
+          onChange={(event) => setEditing(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.stopPropagation();
+              setEditing(null);
+            }
+          }}
+          aria-label={t.upClose.editing}
+          rows={Math.min(8, Math.max(2, Math.ceil(editing.length / 40)))}
+          maxLength={4000}
+          className="words block w-full resize-none bg-transparent text-[15px] leading-relaxed outline-none focus-visible:outline-none"
+        />
+        {failed && (
+          <p role="alert" className="mt-1 text-xs text-red-600">
+            {t.common.error}
+          </p>
+        )}
+        <div className="mt-2 flex items-center justify-end gap-2">
+          <button type="button" onClick={() => setEditing(null)} className="rounded-full px-3.5 py-1.5 text-sm font-medium text-soft hover:text-ink">
+            {t.common.cancel}
+          </button>
+          <button type="button" onClick={save} disabled={pending || !editing.trim()} className="btn-primary rounded-full px-4 py-1.5 text-sm font-medium disabled:opacity-40">
+            {pending ? t.common.saving : t.common.save}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex items-start gap-2.5">
+      <Avatar name={reply.memberName} src={reply.memberFace} size={inner ? 22 : 28} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline justify-between gap-3 text-xs">
+          <bdi className="truncate font-semibold text-ink/85">{reply.memberName ?? "—"}</bdi>
+          <span className="shrink-0 text-faint">
+            {when.format(new Date(reply.createdAt))}
+            {reply.editedAt && <> · {t.wall.edited}</>}
+          </span>
+        </div>
+        <Translatable
+          lang={lang}
+          canTranslate={canTranslate}
+          kept={kept}
+          parts={[{ kind: "note.comment", id: reply.id, text: reply.text, className: `words mt-0.5 leading-relaxed ${inner ? "text-[14.5px]" : "text-[15px]"}` }]}
+        />
+        <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-soft">
+          <SmallHeart viewer={viewer} hearts={reply.hearts} labels={{ heart: t.memory.heart, remove: t.memory.removeHeart }} toggle={() => toggleNoteCommentHeart(reply.id)} />
+          <button type="button" onClick={onAnswer} className="font-semibold hover:text-ink">
+            {t.wall.reply}
+          </button>
+          {own && (
+            <button type="button" onClick={() => setEditing(reply.text)} className="font-medium hover:text-ink">
+              {t.common.edit}
+            </button>
+          )}
+          {(own || admin) && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                if (!window.confirm(reply.answers.length > 0 ? t.wall.confirmDeleteWithAnswers : t.wall.confirmDeleteReply)) return;
+                start(async () => {
+                  await deleteNoteComment(reply.id);
+                });
+              }}
+              className="hover:text-red-600"
+            >
+              {t.common.delete}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The place to write an answer under a reply; it may start with the answered one's name. */
+function AnswerBox({ noteId, to, lang, viewer, onDone }: { noteId: string; to: Answering; lang: Lang; viewer: Viewer; onDone: (sent: boolean) => void }) {
+  const t = MESSAGES[lang];
+  const [text, setText, clearText] = useDraft(`noteAnswer:${to.toId}`, to.start);
+  const [failed, setFailed] = useState(false);
+  const [pending, start] = useTransition();
+  const empty = !text.trim() || text.trim() === to.start.trim();
+  const send = () => {
+    if (empty) return;
+    setFailed(false);
+    start(async () => {
+      const result = await addNoteComment(noteId, text.trim(), to.toId);
+      if (!result.ok) {
+        setFailed(true);
+        return;
+      }
+      clearText();
+      onDone(true);
+    });
+  };
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        send();
+      }}
+      className="flex items-start gap-2.5"
+    >
+      <Avatar name={viewer.name} src={viewer.face} size={22} className="mt-1.5" />
+      <div className="min-w-0 flex-1">
+        <div className="rounded-[14px] bg-card/85 ring-1 ring-line transition-shadow focus-within:ring-ink/40">
+          <textarea
+            dir="auto"
+            autoFocus
+            onFocus={(event) => event.currentTarget.setSelectionRange(event.currentTarget.value.length, event.currentTarget.value.length)}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && empty) {
+                event.stopPropagation();
+                clearText();
+                onDone(false);
+              }
+            }}
+            placeholder={t.wall.answerPlaceholder}
+            aria-label={t.wall.answerPlaceholder}
+            rows={2}
+            maxLength={4000}
+            className="words block w-full resize-none bg-transparent px-3 pb-1 pt-2 text-[14.5px] leading-relaxed outline-none placeholder:text-faint"
+          />
+          <div className="flex items-center justify-end gap-1.5 px-2 pb-2">
+            <button
+              type="button"
+              onClick={() => {
+                clearText();
+                onDone(false);
+              }}
+              className="rounded-full px-3 py-1 text-sm font-medium text-soft hover:text-ink"
+            >
+              {t.common.cancel}
+            </button>
+            <button type="submit" disabled={pending || empty} className="btn-primary rounded-full px-4 py-1 text-sm font-medium disabled:opacity-40">
+              {t.memory.send}
+            </button>
+          </div>
+        </div>
+        {failed && (
+          <p role="alert" className="mt-1 text-xs text-red-600">
+            {t.common.error}
+          </p>
+        )}
+      </div>
+    </form>
   );
 }

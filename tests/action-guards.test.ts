@@ -22,7 +22,7 @@ const FAMILY: Record<string, string[]> = {
     "suggestPerson",
   ],
   "app/calm-actions.ts": ["chooseView", "setOnlyFor", "setWhere"],
-  "app/news-actions.ts": ["setMyNews"],
+  "app/news-actions.ts": ["setMyNews", "setMyReplies"],
   "app/voice-actions.ts": ["transcribeVoice"],
   // Whoever is asked which year photos are from answers on their own page (lib/years.ts checks it is their ask).
   "app/year-actions.ts": ["saveYear", "sendYears"],

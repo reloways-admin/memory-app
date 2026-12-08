@@ -12,7 +12,8 @@ import { sendNews } from "@/lib/news";
  * The weekly email with what's new (lib/news.ts): a member turns it on or off for themselves, or
  * from the link in the email without signing in; an admin turns it on for the place, and can
  * send this week's to themselves first. The admins' email when something new comes in
- * (lib/alerts.ts) is turned on or off the same ways.
+ * (lib/alerts.ts), and anyone's email when someone replies to them (lib/reply-send.ts), are turned
+ * on or off the same ways.
  */
 
 export async function setMyNews(on: unknown): Promise<{ ok: boolean }> {
@@ -34,13 +35,23 @@ export async function setMyAlerts(on: unknown): Promise<{ ok: boolean }> {
   return { ok: true };
 }
 
+/** The email when someone replies to my note or answers my reply (lib/reply-send.ts). */
+export async function setMyReplies(on: unknown): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  if (typeof on !== "boolean") return { ok: false };
+  const db = await getDb();
+  await db.update(members).set({ replyEmail: on }).where(eq(members.id, viewer.id));
+  revalidatePath("/me");
+  return { ok: true };
+}
+
 /** From the email's own link: no sign-in, only that member's random token. `what`: which email. */
 export async function newsOffByToken(token: unknown, what: unknown = "news"): Promise<{ ok: boolean }> {
   if (typeof token !== "string" || !/^[A-Za-z0-9_-]{40,64}$/.test(token)) return { ok: false };
   const db = await getDb();
   const done = await db
     .update(members)
-    .set(what === "alerts" ? { alertEmail: false } : { newsEmail: false })
+    .set(what === "alerts" ? { alertEmail: false } : what === "replies" ? { replyEmail: false } : { newsEmail: false })
     .where(eq(members.newsToken, token))
     .returning({ id: members.id });
   return { ok: done.length > 0 };

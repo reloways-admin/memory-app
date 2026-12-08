@@ -1421,7 +1421,7 @@ function Tile({
       );
     }
     if (item.kind === "story" || item.kind === "note") {
-      // A note keeps its colour from the wall (lib/wall.ts: noteTone); a story its own.
+      // A note keeps its paper and colour from the wall (lib/wall.ts: noteTone); a story its own.
       const paper = item.kind === "note" ? `note-${item.tone ?? 0}` : "bg-glow-soft ring-1 ring-glow/30";
       return (
         <button
@@ -1439,7 +1439,7 @@ function Tile({
               {chip ? (
                 <span className="mb-1 block text-[10.5px] font-semibold text-ink">{chip}</span>
               ) : (
-                <QuoteIcon size={level === 1 ? 11 : 14} className="mb-1 text-glow" />
+                <QuoteIcon size={level === 1 ? 11 : 14} className={`mb-1 ${item.kind === "note" ? "note-accent" : "text-glow"}`} />
               )}
               <span dir="auto" className={`block overflow-hidden text-ink/85 ${level === 1 ? "line-clamp-4 text-[10px] leading-[1.3] md:text-[11px]" : "line-clamp-5 text-[12px] leading-snug md:text-[13px]"}`}>
                 {item.title ?? item.text}
@@ -1560,7 +1560,7 @@ function Tile({
         style={vt}
         className={`block w-full rounded-[var(--radius)] p-5 text-start transition-shadow hover:shadow-[var(--shadow-lift)] ${item.kind === "note" ? `note-${item.tone ?? 0}` : "bg-glow-soft ring-1 ring-glow/25"}`}
       >
-        <QuoteIcon size={20} className="mb-3 text-glow" />
+        <QuoteIcon size={20} className={`mb-3 ${item.kind === "note" ? "note-accent" : "text-glow"}`} />
         {item.title && <span dir="auto" className="mb-1.5 block text-lg font-semibold leading-snug tracking-tight">{item.title}</span>}
         <span dir="auto" className="words line-clamp-[8] block text-[15px] text-ink/85">
           {item.text}
