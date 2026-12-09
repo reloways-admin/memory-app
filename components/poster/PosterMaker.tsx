@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import {
@@ -45,10 +46,14 @@ function gridArea(rtl: boolean): Box {
   return { x: rtl ? side : side + rail + railGap, y: top, w: A5.width - 2 * side - rail - railGap, h: A5.height - top - 13 * MM };
 }
 
-/** The mosaic page: the picture, with the name and years below it. */
-function mosaicArea(): Box {
-  return { x: 8 * MM, y: 8 * MM, w: A5.width - 16 * MM, h: A5.height - 32 * MM };
+/** The mosaic page: the picture, with the name and years below it; or the picture alone, edge to edge. */
+function mosaicArea(caption: boolean): Box {
+  return caption ? { x: 8 * MM, y: 8 * MM, w: A5.width - 16 * MM, h: A5.height - 32 * MM } : { x: 0, y: 0, w: A5.width, h: A5.height };
 }
+
+/** How much of the big photo is laid over the small ones: light shows more of them, strong a sharper face. */
+const STRENGTH = { light: 0.3, normal: 0.5, strong: 0.7 } as const;
+type Strength = keyof typeof STRENGTH;
 
 /** How big each small photo is fetched: big enough for the grid's tiles and the mosaic's cells. */
 function tileSize(count: number, rtl: boolean): number {
@@ -219,14 +224,24 @@ function drawGrid(canvas: HTMLCanvasElement, list: PosterItem[], tiles: Map<stri
   context.fillText(text.counts, A5.width / 2, A5.height - 6.5 * MM);
 }
 
-function drawMosaic(canvas: HTMLCanvasElement, photos: Tile[], size: number, target: ImageBitmap, face: Box | null, text: { name: string; span: string | null }, rtl: boolean, font: string) {
+function drawMosaic(
+  canvas: HTMLCanvasElement,
+  photos: Tile[],
+  size: number,
+  target: ImageBitmap,
+  face: Box | null,
+  text: { name: string; span: string | null } | null,
+  strength: number,
+  rtl: boolean,
+  font: string,
+) {
   canvas.width = A5.width;
   canvas.height = A5.height;
   const context = canvas.getContext("2d");
   if (!context) return;
   context.fillStyle = PAPER;
   context.fillRect(0, 0, A5.width, A5.height);
-  const area = mosaicArea();
+  const area = mosaicArea(!!text);
   const crop = coverCrop({ w: target.width, h: target.height }, area, face);
   const { cols, rows, cellW, cellH } = mosaicCells(area, mosaicCount(photos.length));
   // The picture's colour in each cell: drawn 4 × 4 pixels a cell, and those averaged.
@@ -271,11 +286,11 @@ function drawMosaic(canvas: HTMLCanvasElement, photos: Tile[], size: number, tar
     const box = { x, y, w: Math.round(area.x + (col + 1) * cellW) - x, h: Math.round(area.y + (row + 1) * cellH) - y };
     if (tile >= 0) drawTile(context, photos[tile], size, box);
   });
-  // The picture itself over the small photos, half seen through: from afar it is the picture.
-  context.globalAlpha = 0.5;
+  // The picture itself over the small photos, seen through: from afar it is the picture.
+  context.globalAlpha = strength;
   context.drawImage(target, crop.x, crop.y, crop.w, crop.h, area.x, area.y, area.w, area.h);
   context.globalAlpha = 1;
-  heading(context, rtl, font, text.name, text.span, area.y + area.h + 11 * MM, area.y + area.h + 17 * MM, 4.6 * MM, 2.8 * MM);
+  if (text) heading(context, rtl, font, text.name, text.span, area.y + area.h + 11 * MM, area.y + area.h + 17 * MM, 4.6 * MM, 2.8 * MM);
 }
 
 /** The page as a file: the JPEG itself, or a PDF of exactly A5 around it. */
@@ -293,6 +308,97 @@ async function save(canvas: HTMLCanvasElement, kind: "pdf" | "jpg", name: string
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/**
+ * Every photo the viewer sees (app/poster/photos), by year, newest first, to choose the mosaic's
+ * photo from; asked for when it opens. Escape or the shade behind closes it.
+ */
+function PhotoPicker({ lang, current, onPick, onClose }: { lang: Lang; current: string | null; onPick: (id: string) => void; onClose: () => void }) {
+  const t = MESSAGES[lang];
+  const [list, setList] = useState<[string, string, number | null][] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let gone = false;
+    void fetch("/poster/photos")
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+      .then((data: { photos: [string, string, number | null][] }) => !gone && setList(data.photos))
+      .catch(() => !gone && setFailed(true));
+    return () => {
+      gone = true;
+    };
+  }, []);
+
+  // The page behind holds still while the picker is open; Escape closes it.
+  useEffect(() => {
+    const root = document.documentElement;
+    const was = root.style.overflow;
+    root.style.overflow = "hidden";
+    panel.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      root.style.overflow = was;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [onClose]);
+
+  const years: { year: number | null; photos: [string, string][] }[] = [];
+  for (const [id, thumb, year] of list ?? []) {
+    const last = years.at(-1);
+    if (last && last.year === year) last.photos.push([id, thumb]);
+    else years.push({ year, photos: [[id, thumb]] });
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center" role="presentation">
+      <button type="button" aria-label={t.common.close} onClick={onClose} className="sheet-fade absolute inset-0 bg-black/40" />
+      <div
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t.poster.pickTitle}
+        tabIndex={-1}
+        className="sheet-up relative flex max-h-[88dvh] w-full max-w-3xl flex-col rounded-t-[24px] bg-card shadow-2xl outline-none md:rounded-[24px]"
+      >
+        <div className="flex items-start justify-between gap-4 px-5 pb-3 pt-5 md:px-6">
+          <div>
+            <h2 className="font-display text-3xl font-medium">{t.poster.pickTitle}</h2>
+            <p className="mt-1 text-sm text-soft">{t.poster.pickHelp}</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label={t.common.close} className="grid size-10 shrink-0 place-items-center rounded-full text-2xl leading-none text-soft ring-1 ring-line hover:text-ink">
+            ×
+          </button>
+        </div>
+        <div className="overflow-y-auto px-5 pb-[calc(env(safe-area-inset-bottom,0px)+20px)] md:px-6 md:pb-6">
+          {!list && <p className="py-10 text-center text-sm text-soft">{failed ? t.poster.pickFailed : t.poster.pickLoading}</p>}
+          {years.map((group) => (
+            <section key={group.year ?? "none"} className="mt-4 first:mt-0">
+              <h3 className="sticky top-0 z-10 bg-card py-1.5 text-sm font-medium text-soft">{group.year ?? t.poster.noYear}</h3>
+              <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6 md:grid-cols-8">
+                {group.photos.map(([id, thumb]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={id === current}
+                    onClick={() => onPick(id)}
+                    className={`aspect-square overflow-hidden rounded-md ring-2 ring-offset-1 ring-offset-card ${id === current ? "ring-glow" : "ring-transparent hover:ring-line"}`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element -- the site's own private photo, served as it is */}
+                    <img src={thumb} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /** The font of the page, ready to draw with. */
@@ -334,8 +440,16 @@ export function PosterMaker({
   const [job, setJob] = useState<{ key: string; done: number; all: number; failed: number; tiles: Map<string, Tile> | null }>({ key: "", done: 0, all: 0, failed: 0, tiles: null });
   const cache = useRef(new Map<string, Tile>());
   const [chosen, setChosen] = useState(0);
+  // A photo chosen from all of them: the page comes again with it first in `photos` (app/poster ?photo=).
+  const [wanted, setWanted] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [coming, startComing] = useTransition();
+  const router = useRouter();
+  const closePicker = useCallback(() => setPicking(false), []);
   const [target, setTarget] = useState<{ id: string; bitmap: ImageBitmap } | null>(null);
   const [drawn, setDrawn] = useState({ grid: "", mosaic: "" });
+  const [strength, setStrength] = useState<Strength>("normal");
+  const [caption, setCaption] = useState(true);
   const gridCanvas = useRef<HTMLCanvasElement>(null);
   const mosaicCanvas = useRef<HTMLCanvasElement>(null);
   const [saving, setSaving] = useState("");
@@ -374,7 +488,9 @@ export function PosterMaker({
   }, [photoIds, size, key]);
 
   // The photo the mosaic is made of, in full.
-  const photo = photos[chosen] ?? null;
+  const wantedAt = wanted ? photos.findIndex((one) => one.id === wanted) : -1;
+  const at = wantedAt >= 0 ? wantedAt : chosen;
+  const photo = photos[at] ?? null;
   useEffect(() => {
     if (!photo) return;
     let gone = false;
@@ -416,18 +532,19 @@ export function PosterMaker({
     });
     if (tiles.length === 0) return;
     const face = photos.find((one) => one.id === target.id)?.face ?? null;
+    // Drawn again in place when the strength or the caption changes; the page stays shown meanwhile.
     void pageFont().then((font) => {
-      drawMosaic(canvas, tiles, size, target.bitmap, face, { name, span }, rtl, font);
+      drawMosaic(canvas, tiles, size, target.bitmap, face, caption ? { name, span } : null, STRENGTH[strength], rtl, font);
       setDrawn((was) => ({ ...was, mosaic: mosaicKey }));
     });
-  }, [ready, target, photoIds, photos, size, name, span, rtl, mosaicKey]);
+  }, [ready, target, photoIds, photos, size, name, span, rtl, mosaicKey, strength, caption]);
 
   async function download(which: "grid" | "mosaic", kind: "pdf" | "jpg") {
     const canvas = which === "grid" ? gridCanvas.current : mosaicCanvas.current;
     if (!canvas) return;
     setSaving(`${which}:${kind}`);
     try {
-      await save(canvas, kind, fileName([name, which === "grid" ? t.gridFile : t.mosaicFile, "A5"], kind));
+      await save(canvas, kind, fileName([name, which === "grid" ? t.gridFile : t.mosaicFile, which === "mosaic" && !caption ? t.bare : "", "A5"], kind));
     } finally {
       setSaving("");
     }
@@ -451,7 +568,12 @@ export function PosterMaker({
   const sheet = (canvas: React.RefObject<HTMLCanvasElement | null>, shown: boolean, label: string) => (
     <div className="relative mx-auto aspect-[148/210] w-full max-w-[26rem] overflow-hidden rounded-[3px] bg-white shadow-[0_1px_2px_rgb(0_0_0/0.10),0_14px_36px_rgb(0_0_0/0.10)] ring-1 ring-line">
       <canvas ref={canvas} role="img" aria-label={label} className={`block h-full w-full transition-opacity duration-500 ${shown ? "opacity-100" : "opacity-0"}`} />
-      {!shown && loading}
+      {!shown &&
+        (loading || (
+          <p className="absolute inset-0 grid place-items-center text-sm text-soft" aria-live="polite">
+            {t.drawing}
+          </p>
+        ))}
     </div>
   );
 
@@ -467,8 +589,36 @@ export function PosterMaker({
     </div>
   );
 
+  /** A small choice of two or three, like the one above the pages. */
+  const choice = <T extends string>(label: string, value: T, options: [T, string][], onChange: (value: T) => void, help?: string) => (
+    <div className="mt-4">
+      <p className="text-xs text-soft">{label}</p>
+      <div role="radiogroup" aria-label={label} className="mt-2 inline-flex flex-wrap rounded-full bg-paper p-1 ring-1 ring-line">
+        {options.map(([option, text]) => (
+          <button
+            key={option}
+            type="button"
+            role="radio"
+            aria-checked={value === option}
+            onClick={() => onChange(option)}
+            className={`rounded-full px-3.5 py-1 text-sm ${value === option ? "bg-ink text-paper" : "text-soft hover:text-ink"}`}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+      {help && <p className="mt-1.5 text-xs text-soft">{help}</p>}
+    </div>
+  );
+
   const gridShown = drawn.grid === key;
-  const mosaicShown = drawn.mosaic === mosaicKey && !!target;
+  const mosaicShown = drawn.mosaic === mosaicKey && !!target && !coming && target.id === photo?.id;
+
+  function pick(id: string) {
+    setPicking(false);
+    setWanted(id);
+    startComing(() => router.replace(`/poster?photo=${id}`, { scroll: false }));
+  }
 
   return (
     <div>
@@ -490,13 +640,13 @@ export function PosterMaker({
       )}
       {job.key === key && job.failed > 0 && <p className="mb-4 text-sm text-soft">{t.failed(job.failed)}</p>}
       <div className="grid gap-6 md:grid-cols-2">
-        <section className="rounded-[var(--radius)] bg-card p-5 ring-1 ring-line md:p-6">
+        <section className="min-w-0 rounded-[var(--radius)] bg-card p-5 ring-1 ring-line md:p-6">
           <h2 className="font-display text-2xl">{t.grid}</h2>
           <p className="mt-1 text-sm text-soft">{t.gridHelp}</p>
           <div className="mt-5">{sheet(gridCanvas, gridShown, t.grid)}</div>
           {buttons("grid", gridShown)}
         </section>
-        <section className="rounded-[var(--radius)] bg-card p-5 ring-1 ring-line md:p-6">
+        <section className="min-w-0 rounded-[var(--radius)] bg-card p-5 ring-1 ring-line md:p-6">
           <h2 className="font-display text-2xl">{t.mosaic}</h2>
           <p className="mt-1 text-sm text-soft">{t.mosaicHelp}</p>
           {photos.length === 0 || photoIds.length === 0 ? (
@@ -505,24 +655,51 @@ export function PosterMaker({
             <>
               <div className="mt-5">{sheet(mosaicCanvas, mosaicShown, t.mosaic)}</div>
               {buttons("mosaic", mosaicShown)}
-              {photos.length > 1 && (
-                <div className="mt-5">
-                  <p className="text-xs text-soft">{t.choose}</p>
+              <div className="mt-5">
+                <p className="text-xs text-soft">{t.choose}</p>
+                {photos.length > 1 && (
                   <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
                     {photos.map((one, index) => (
                       <button
                         key={one.id}
                         type="button"
-                        aria-pressed={index === chosen}
-                        onClick={() => setChosen(index)}
-                        className={`h-14 w-14 shrink-0 overflow-hidden rounded-lg ring-2 ring-offset-2 ring-offset-card ${index === chosen ? "ring-glow" : "ring-transparent hover:ring-line"}`}
+                        aria-pressed={index === at}
+                        onClick={() => {
+                          setWanted(null);
+                          setChosen(index);
+                        }}
+                        className={`h-14 w-14 shrink-0 overflow-hidden rounded-lg ring-2 ring-offset-2 ring-offset-card ${index === at ? "ring-glow" : "ring-transparent hover:ring-line"}`}
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element -- the site's own private photo, served as it is */}
                         <img src={one.thumb} alt="" className="h-full w-full object-cover" />
                       </button>
                     ))}
                   </div>
-                </div>
+                )}
+                <button type="button" onClick={() => setPicking(true)} className="mt-2 rounded-full px-4 py-2 text-sm font-medium ring-1 ring-line hover:text-ink">
+                  {t.other}
+                </button>
+              </div>
+              {picking && <PhotoPicker lang={lang} current={photo?.id ?? null} onPick={pick} onClose={closePicker} />}
+              {choice(
+                t.strength,
+                strength,
+                [
+                  ["light", t.light],
+                  ["normal", t.normal],
+                  ["strong", t.strong],
+                ],
+                setStrength,
+                t.strengthHelp,
+              )}
+              {choice(
+                t.caption,
+                caption ? "with" : "bare",
+                [
+                  ["with", t.withCaption],
+                  ["bare", t.bare],
+                ],
+                (value) => setCaption(value === "with"),
               )}
             </>
           )}

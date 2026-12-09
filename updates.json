@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.69",
+      "date": "2026-12-09",
+      "notes": {
+        "he": [
+          "בפסיפס שבדף «להדפסה» אפשר עכשיו לבחור כמה חזקה התמונה הגדולה (חלשה, רגילה, חזקה), להוריד «רק הפסיפס» בלי שם ושנים על כל הדף, ולבחור את התמונה של הפסיפס מכל התמונות."
+        ],
+        "de": [
+          "Beim Mosaik auf der Seite „Drucken“ lässt sich jetzt wählen, wie stark das große Foto ist (leicht, normal, stark), „Nur das Mosaik“ ohne Name und Jahre auf der ganzen Seite herunterladen und das Foto des Mosaiks aus allen Fotos wählen."
+        ],
+        "en": [
+          "On the \"Print\" page's mosaic you can now choose how strong the big photo is (light, normal, strong), download \"Mosaic only\" without name and years across the whole page, and choose the mosaic's photo from all the photos."
+        ]
+      }
+    },
+    {
       "version": "0.6.68",
       "date": "2026-12-09",
       "notes": {

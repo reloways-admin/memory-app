@@ -17,8 +17,11 @@ import type { Box } from "@/lib/poster";
  * someone who sees only the selection prints the selection and their own personal memories, as
  * they see them.
  */
-export default async function PosterPage() {
+export default async function PosterPage({ searchParams }: PageProps<"/poster">) {
   const { db, viewer, settings, lang, t } = await pageContext({ quiet: true });
+  // A photo chosen from all of them (PosterMaker's picker): first in the mosaic's row, if it is one they see.
+  const asked = (await searchParams).photo;
+  const picked = typeof asked === "string" && /^[a-z0-9]{8,20}$/.test(asked) ? asked : null;
   const reach = await reachOf(db, settings, viewer);
   const seen = and(visibleWhere(reach), SHOWN);
   const rows = await db
@@ -68,6 +71,20 @@ export default async function PosterPage() {
         .from(memories)
         .where(and(inArray(memories.id, [settings.coverMemoryId]), seen))
     : [];
+  const pickedRows = picked
+    ? await db
+        .select({ id: memories.id, full: memories.fullPath, best: memories.bestPath, thumb: memories.thumbPath })
+        .from(memories)
+        .where(and(eq(memories.id, picked), eq(memories.kind, "photo"), seen))
+    : [];
+  const pickedFace =
+    pickedRows.length > 0 && subject
+      ? await db
+          .select({ box: faces.box })
+          .from(faces)
+          .where(and(eq(faces.memoryId, pickedRows[0].id), eq(faces.personId, subject)))
+          .limit(1)
+      : [];
   const photos: PosterPhoto[] = [];
   const add = (row: { id: string; full: string | null; best: string | null; thumb: string | null }, face: Box | null) => {
     if (photos.length >= 24 || photos.some((photo) => photo.id === row.id)) return;
@@ -75,6 +92,7 @@ export default async function PosterPage() {
     const thumb = mediaUrl(row.thumb);
     if (src && thumb) photos.push({ id: row.id, src, thumb, face });
   };
+  if (pickedRows[0]) add(pickedRows[0], pickedFace[0]?.box ?? null);
   const cover = coverRows.find((row) => row.kind === "photo");
   if (cover) add(cover, faceRows.find((row) => row.id === cover.id)?.box ?? null);
   for (const row of faceRows) add(row, row.box);
