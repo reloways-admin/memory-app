@@ -1335,6 +1335,12 @@ const en = {
       order: "Order as a story",
       useTitle: (title: string) => `Title: “${title}”`,
       none: "Nothing more to add right now.",
+      fill: "Fill to a length",
+      fillHelp: "The AI adds photos until the slideshow runs as long as you choose, around the ones already in it: different years and people, not many from one day. Nothing is saved until you press Save.",
+      fillButton: "Fill",
+      filling: "Choosing photos…",
+      filled: (n: number) => (n === 1 ? "Added one photo." : `Added ${n} photos.`),
+      full: "The slideshow is already this long.",
     },
     access: {
       title: "Who sees it",
@@ -1386,6 +1392,33 @@ const en = {
     next: "Next",
     fullscreen: "Full screen",
     end: "With love",
+    byTime: "By time",
+    shuffle: "Shuffle",
+    length: (seconds: number) => {
+      const minutes = Math.max(1, Math.round(seconds / 60));
+      const hours = Math.floor(minutes / 60);
+      const rest = minutes % 60;
+      return hours ? (rest ? `${hours} h ${rest} min` : `${hours} h`) : `${minutes} min`;
+    },
+    video: "Download as a video",
+    videoPage: {
+      title: "As a video",
+      intro: "The slideshow as an MP4 file: to play at a gathering, on a TV or from a USB stick, or to send. Each photo whole, with a soft fade between them.",
+      start: "Make the video",
+      keepOpen: "It takes a few minutes. Keep this tab open until it is done.",
+      making: (done: number, total: number) => `Slide ${done} of ${total}`,
+      left: (minutes: number) => (minutes <= 1 ? "About a minute left" : `About ${minutes} minutes left`),
+      stop: "Stop",
+      stopped: "Stopped. The file is not complete.",
+      done: (size: string) => `The video is ready (${size}).`,
+      download: "Download it",
+      again: "Make it again",
+      noSupport: "This browser can't make a video. Open this page in Chrome on a computer.",
+      inMemory: "In this browser the video is built in memory, so a long one may not fit. Chrome on a computer saves it straight to a file.",
+      failed: "The video stopped in the middle. Try again, or in Chrome on a computer.",
+      empty: "There are no slides in this slideshow yet.",
+      send: "To send it to someone, for example the place of the gathering: upload the file to Google Drive or WeTransfer and send them the link. It is too big for WhatsApp or email.",
+    },
   },
   firstSteps: {
     title: "First steps",
@@ -1692,6 +1725,7 @@ const en = {
         import_sort: "Sorting what is uploaded",
         event_names: "Names for events",
         show_ideas: "Slideshow ideas",
+        show_fill: "Filling slideshows",
         chat_photos: "Reading chats",
         date_guess: "Guessing years",
         calm: "Choosing the selection",
@@ -3131,6 +3165,12 @@ const de: Messages = {
       order: "Als Geschichte ordnen",
       useTitle: (title) => `Titel: „${title}“`,
       none: "Gerade nichts mehr hinzuzufügen.",
+      fill: "Auf eine Länge füllen",
+      fillHelp: "Die KI fügt Fotos hinzu, bis die Präsentation so lange läuft wie gewählt, passend zu denen, die schon darin sind: verschiedene Jahre und Menschen, nicht viele von einem Tag. Gespeichert wird erst mit „Speichern“.",
+      fillButton: "Füllen",
+      filling: "Fotos werden gewählt…",
+      filled: (n) => (n === 1 ? "Ein Foto hinzugefügt." : `${n} Fotos hinzugefügt.`),
+      full: "Die Präsentation ist schon so lang.",
     },
     access: {
       title: "Wer sie sieht",
@@ -3182,6 +3222,33 @@ const de: Messages = {
     next: "Weiter",
     fullscreen: "Vollbild",
     end: "In Liebe",
+    byTime: "Nach der Zeit",
+    shuffle: "Mischen",
+    length: (seconds) => {
+      const minutes = Math.max(1, Math.round(seconds / 60));
+      const hours = Math.floor(minutes / 60);
+      const rest = minutes % 60;
+      return hours ? (rest ? `${hours} Std. ${rest} Min.` : `${hours} Std.`) : `${minutes} Min.`;
+    },
+    video: "Als Video herunterladen",
+    videoPage: {
+      title: "Als Video",
+      intro: "Die Präsentation als MP4-Datei: zum Abspielen bei einem Treffen, auf einem Fernseher oder vom USB-Stick, oder zum Verschicken. Jedes Foto ganz, mit sanftem Übergang.",
+      start: "Video erstellen",
+      keepOpen: "Das dauert einige Minuten. Diesen Tab bis zum Ende offen lassen.",
+      making: (done, total) => `Bild ${done} von ${total}`,
+      left: (minutes) => (minutes <= 1 ? "Noch etwa eine Minute" : `Noch etwa ${minutes} Minuten`),
+      stop: "Anhalten",
+      stopped: "Angehalten. Die Datei ist nicht vollständig.",
+      done: (size) => `Das Video ist fertig (${size}).`,
+      download: "Herunterladen",
+      again: "Noch einmal erstellen",
+      noSupport: "Dieser Browser kann kein Video erstellen. Die Seite in Chrome auf einem Computer öffnen.",
+      inMemory: "In diesem Browser entsteht das Video im Arbeitsspeicher, ein langes passt vielleicht nicht hinein. Chrome auf einem Computer speichert es direkt in eine Datei.",
+      failed: "Das Video ist mittendrin stehen geblieben. Noch einmal versuchen, oder in Chrome auf einem Computer.",
+      empty: "In dieser Präsentation sind noch keine Bilder.",
+      send: "Zum Verschicken, etwa an den Ort des Treffens: die Datei bei Google Drive oder WeTransfer hochladen und den Link schicken. Für WhatsApp oder E-Mail ist sie zu groß.",
+    },
   },
   firstSteps: {
     title: "Erste Schritte",
@@ -3490,6 +3557,7 @@ const de: Messages = {
         import_sort: "Sortieren beim Hochladen",
         event_names: "Namen für Ereignisse",
         show_ideas: "Ideen für Präsentationen",
+        show_fill: "Präsentationen füllen",
         chat_photos: "Chats lesen",
         date_guess: "Jahre schätzen",
         calm: "Die Auswahl treffen",
@@ -4933,6 +5001,12 @@ const he: Messages = {
       order: "לסדר כסיפור",
       useTitle: (title: string) => `שם: „${title}”`,
       none: "כרגע אין מה להוסיף.",
+      fill: "למלא עד אורך",
+      fillHelp: "ה־AI מוסיף תמונות עד שהמצגת נמשכת כמה שבוחרים, סביב התמונות שכבר בה: שנים שונות ואנשים שונים, לא הרבה מאותו יום. שום דבר לא נשמר עד שלוחצים «לשמור».",
+      fillButton: "למלא",
+      filling: "בוחר תמונות…",
+      filled: (n: number) => (n === 1 ? "נוספה תמונה אחת." : `נוספו ${n} תמונות.`),
+      full: "המצגת כבר באורך הזה.",
     },
     access: {
       title: "מי רואה אותה",
@@ -4984,6 +5058,35 @@ const he: Messages = {
     next: "הבא",
     fullscreen: "מסך מלא",
     end: "באהבה",
+    byTime: "לפי הזמן",
+    shuffle: "לערבב",
+    length: (seconds: number) => {
+      const minutes = Math.max(1, Math.round(seconds / 60));
+      const hours = Math.floor(minutes / 60);
+      const rest = minutes % 60;
+      const h = hours === 1 ? "שעה" : hours === 2 ? "שעתיים" : `${hours} שעות`;
+      if (!hours) return minutes === 1 ? "דקה" : `${minutes} דקות`;
+      return rest ? `${h} ${rest === 1 ? "ודקה" : `ו־${rest} דקות`}` : h;
+    },
+    video: "להוריד כסרטון",
+    videoPage: {
+      title: "כסרטון",
+      intro: "המצגת כקובץ MP4: להציג באירוע, בטלוויזיה או מדיסק און קי, או לשלוח. כל תמונה שלמה, עם מעבר רך ביניהן.",
+      start: "להכין את הסרטון",
+      keepOpen: "ההכנה לוקחת כמה דקות. צריך להשאיר את הלשונית פתוחה עד הסוף.",
+      making: (done: number, total: number) => `שקופית ${done} מתוך ${total}`,
+      left: (minutes: number) => (minutes <= 1 ? "נשארה בערך דקה" : `נשארו בערך ${minutes} דקות`),
+      stop: "לעצור",
+      stopped: "נעצר. הקובץ לא שלם.",
+      done: (size: string) => `הסרטון מוכן (${size}).`,
+      download: "להוריד אותו",
+      again: "להכין שוב",
+      noSupport: "הדפדפן הזה לא יודע להכין סרטון. אפשר לפתוח את הדף ב־Chrome במחשב.",
+      inMemory: "בדפדפן הזה הסרטון נבנה בזיכרון, וסרטון ארוך עלול לא להיכנס. ב־Chrome במחשב הוא נשמר ישר לקובץ.",
+      failed: "הסרטון נעצר באמצע. אפשר לנסות שוב, או ב־Chrome במחשב.",
+      empty: "עוד אין שקופיות במצגת הזאת.",
+      send: "כדי לשלוח אותו למישהו, למשל למקום של האירוע: מעלים את הקובץ ל־Google Drive או ל־WeTransfer ושולחים את הקישור. לוואטסאפ או למייל הוא גדול מדי.",
+    },
   },
   firstSteps: {
     title: "צעדים ראשונים",
@@ -5289,6 +5392,7 @@ const he: Messages = {
         import_sort: "מיון בהעלאה",
         event_names: "שמות לאירועים",
         show_ideas: "רעיונות למצגות",
+        show_fill: "מילוי מצגות",
         chat_photos: "קריאת צ׳אטים",
         date_guess: "ניחוש שנים",
         calm: "בחירת המבחר",

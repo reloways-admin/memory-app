@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest";
+import { fillCount, frameAt, frameCount, motionAt, photoBox, readsRtl, VIDEO, videoParts, wrapLines } from "@/lib/show-video";
+import { photoScore, spreadOverYears } from "@/lib/show-fill";
+
+const frame = { width: VIDEO.width, height: VIDEO.height };
+
+describe("videoParts", () => {
+  it("puts a title card, the slides and a closing card one after another", () => {
+    const { parts, total } = videoParts(3, 40);
+    expect(parts.map((part) => part.kind)).toEqual(["title", "slide", "slide", "slide", "end"]);
+    expect(parts.map((part) => part.start)).toEqual([0, 4, 44, 84, 124]);
+    expect(total).toBe(VIDEO.title + 3 * 40 + VIDEO.end);
+    expect(frameCount(total)).toBe(total * VIDEO.fps);
+  });
+
+  it("makes an hour of 90 slides at 40 seconds", () => {
+    const { total } = videoParts(90, 40);
+    expect(total).toBe(3600 + VIDEO.title + VIDEO.end);
+  });
+});
+
+describe("frameAt", () => {
+  const { parts } = videoParts(2, 30);
+  it("fades each part in over the one before it", () => {
+    expect(frameAt(parts, 0)).toEqual({ current: 0, previous: null, fade: 1 });
+    expect(frameAt(parts, 4.5)).toEqual({ current: 1, previous: 0, fade: 0.5 });
+    expect(frameAt(parts, 5)).toEqual({ current: 1, previous: null, fade: 1 });
+    expect(frameAt(parts, 34.25).previous).toBe(1);
+    expect(frameAt(parts, 64.5)).toEqual({ current: 3, previous: 2, fade: 0.5 });
+  });
+  it("stays on the closing card at the very end", () => {
+    expect(frameAt(parts, 1e6).current).toBe(parts.length - 1);
+  });
+});
+
+describe("photoBox", () => {
+  const shapes = [
+    { width: 2048, height: 1536 },
+    { width: 1536, height: 2048 },
+    { width: 2048, height: 1152 },
+    { width: 2048, height: 900 },
+  ];
+  it("always shows the whole photo, never outside the frame", () => {
+    for (const photo of shapes) {
+      for (const motion of [null, 0, 0.25, 0.5, 0.75, 1]) {
+        for (let n = 0; n < 4; n++) {
+          const box = photoBox(photo, frame, motion, n);
+          expect(box.x).toBeGreaterThanOrEqual(-1e-6);
+          expect(box.y).toBeGreaterThanOrEqual(-1e-6);
+          expect(box.x + box.w).toBeLessThanOrEqual(frame.width + 1e-6);
+          expect(box.y + box.h).toBeLessThanOrEqual(frame.height + 1e-6);
+          expect(box.w / box.h).toBeCloseTo(photo.width / photo.height, 6);
+        }
+      }
+    }
+  });
+  it("fills the frame's height or width without the zoom", () => {
+    const box = photoBox({ width: 2048, height: 1536 }, frame, null, 0);
+    expect(box.h).toBeCloseTo(frame.height, 6);
+    expect(box.x).toBeCloseTo((frame.width - box.w) / 2, 6);
+  });
+  it("grows one photo and shrinks the next", () => {
+    const photo = { width: 2048, height: 1536 };
+    expect(photoBox(photo, frame, 1, 0).w).toBeGreaterThan(photoBox(photo, frame, 0, 0).w);
+    expect(photoBox(photo, frame, 1, 1).w).toBeLessThan(photoBox(photo, frame, 0, 1).w);
+  });
+});
+
+describe("motionAt", () => {
+  it("goes from 0 to 1 over a part and the fade after it", () => {
+    const { parts } = videoParts(1, 30);
+    expect(motionAt(parts[1], parts[1].start)).toBe(0);
+    expect(motionAt(parts[1], parts[1].start + 31)).toBe(1);
+    expect(motionAt(parts[1], parts[1].start + 15)).toBeGreaterThan(0.5);
+  });
+});
+
+describe("wrapLines", () => {
+  const measure = (line: string) => line.length;
+  it("breaks words into lines", () => {
+    expect(wrapLines("one two three four", 9, 3, measure)).toEqual(["one two", "three", "four"]);
+  });
+  it("ends with … when something is left out", () => {
+    const lines = wrapLines("one two three four five six", 9, 2, measure);
+    expect(lines).toHaveLength(2);
+    expect(lines[1].endsWith("…")).toBe(true);
+  });
+  it("keeps a word longer than the line on its own line", () => {
+    expect(wrapLines("extraordinary day", 5, 3, measure)).toEqual(["extraordinary", "day"]);
+  });
+  it("knows Hebrew reads right to left", () => {
+    expect(readsRtl("יום הולדת")).toBe(true);
+    expect(readsRtl("Birthday 1987")).toBe(false);
+  });
+});
+
+describe("fillCount", () => {
+  it("adds what is missing for the length, never past 500 slides", () => {
+    expect(fillCount(60, 40, 10)).toBe(80);
+    expect(fillCount(60, 40, 95)).toBe(0);
+    expect(fillCount(60, 3, 0)).toBe(500);
+    expect(fillCount(30, 30, 498)).toBe(0);
+  });
+});
+
+describe("spreadOverYears", () => {
+  const photo = (id: string, year: number | null, day: string | null, score = 0) => ({ id, year, day, score });
+  it("takes one from each year before a second from any", () => {
+    const items = [photo("a1", 1990, "d1"), photo("a2", 1990, "d2"), photo("a3", 1990, "d3"), photo("b1", 2000, "d4"), photo("c1", null, null)];
+    expect(spreadOverYears(items, 3).map((item) => item.id)).toEqual(["a1", "b1", "c1"]);
+    expect(spreadOverYears(items, 10).map((item) => item.id)).toEqual(["a1", "b1", "c1", "a2", "a3"]);
+  });
+  it("spreads a year over its days, the best photo of a day first", () => {
+    const items = [photo("x1", 2001, "may", 1), photo("x2", 2001, "may", 5), photo("x3", 2001, "may", 2), photo("y1", 2001, "june", 3)];
+    expect(spreadOverYears(items, 4).map((item) => item.id)).toEqual(["x2", "y1", "x3", "x1"]);
+  });
+  it("prefers photos with people and words", () => {
+    expect(photoScore({ people: [1, 2], title: null, text: "a party", aiNote: "two people" })).toBe(6);
+    expect(photoScore({ people: [], title: null, text: " ", aiNote: null })).toBe(0);
+  });
+});

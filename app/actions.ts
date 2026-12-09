@@ -64,7 +64,8 @@ import { parseVideoUrl } from "@/lib/video";
 import { getShow, showAccess, slideCandidates } from "@/lib/slideshows";
 import { getMemory, getSettings, loadCards, SHOWN, type MemoryCard } from "@/lib/memories";
 import { buildCorpus } from "@/lib/corpus";
-import { AiError, aiEnabled, askMemories, fakeAi, nameEvents, suggestForPhotos, suggestForShow, translateBatch, type PhotoSuggestion, type ShowIdeas, type ShowMemory } from "@/lib/ai";
+import { AiError, aiEnabled, askMemories, fakeAi, fillForShow, nameEvents, suggestForPhotos, suggestForShow, translateBatch, type PhotoSuggestion, type ShowIdeas, type ShowMemory } from "@/lib/ai";
+import { photoScore, spreadOverYears } from "@/lib/show-fill";
 import { memoryRefs, personRefs, placeRefs, readableRefs, TEXT_KINDS, translateMissing, type TextRef } from "@/lib/translate";
 import { spotSchema, type Spot } from "@/lib/geo-shape";
 import { spotsLater } from "@/lib/geo";
@@ -2135,6 +2136,19 @@ async function editableShow(db: Db, viewer: Viewer, id: string): Promise<boolean
   return !!rows[0] && (await showAccess(db, rows[0], viewer)).edit;
 }
 
+/** A memory as the AI sees it for a slideshow: its date, kind, words, people, place and the note of what is seen. */
+function showMemory(card: MemoryCard): ShowMemory {
+  return {
+    id: card.id,
+    kind: card.kind === "story" ? "story" : "photo",
+    date: card.year ? [card.year, card.month, card.day].filter(Boolean).join("-") : null,
+    words: [card.title, card.text].filter(Boolean).join(" · "),
+    people: card.people.map((person) => person.name),
+    place: card.placeName,
+    seen: card.aiNote,
+  };
+}
+
 /**
  * Ideas from the AI for a slideshow (lib/ai, suggestForShow): memories to add with a few words why,
  * an order that tells its story, a title. For whoever may change it; nothing changes until they
@@ -2148,22 +2162,13 @@ export async function suggestShow(showId: string, lang: Lang): Promise<{ ok: tru
   const db = await getDb();
   const found = await getShow(db, showId);
   if (!found || !(await showAccess(db, found.show, viewer)).edit) return { ok: false, error: "invalid" };
-  const asMemory = (card: MemoryCard): ShowMemory => ({
-    id: card.id,
-    kind: card.kind === "story" ? "story" : "photo",
-    date: card.year ? [card.year, card.month, card.day].filter(Boolean).join("-") : null,
-    words: [card.title, card.text].filter(Boolean).join(" · "),
-    people: card.people.map((person) => person.name),
-    place: card.placeName,
-    seen: card.aiNote,
-  });
-  const slides = found.slides.map((slide) => asMemory(slide.card));
+  const slides = found.slides.map((slide) => showMemory(slide.card));
   const inShow = new Set(slides.map((slide) => slide.id));
   const names = new Set(slides.flatMap((slide) => slide.people));
   const placesIn = new Set(slides.map((slide) => slide.place).filter(Boolean));
   const candidates = (await slideCandidates(db))
     .filter((card) => !inShow.has(card.id))
-    .map(asMemory)
+    .map(showMemory)
     .map((memory) => ({ memory, score: memory.people.filter((name) => names.has(name)).length * 2 + (memory.place && placesIn.has(memory.place) ? 1 : 0) + (memory.words ? 1 : 0) }))
     .sort((a, b) => b.score - a.score)
     .slice(0, 500)
@@ -2171,6 +2176,63 @@ export async function suggestShow(showId: string, lang: Lang): Promise<{ ok: tru
   try {
     const ideas = await suggestForShow(db, { title: found.show.title, slides, candidates }, await placeContext(db), lang, viewer.id);
     return { ok: true, ideas };
+  } catch (error) {
+    return { ok: false, error: error instanceof AiError ? error.message : "failed" };
+  }
+}
+
+/**
+ * Fills a slideshow to a length: the AI chooses photos to add around the slides the editor has now
+ * (saved or not). For whoever may change it; nothing is saved until they save. The photos go to the
+ * AI as their dates, names, words and the note of what is seen, never the photos themselves; at most
+ * 600, spread over the years (lib/show-fill.ts). When the AI chooses fewer, the next ones of that
+ * spread make up the rest, so the slideshow reaches its length.
+ */
+export async function fillShow(input: unknown): Promise<{ ok: true; ids: string[] } | { ok: false; error: string }> {
+  const viewer = await requireArchive();
+  if (!aiEnabled()) return { ok: false, error: "off" };
+  const parsed = z
+    .object({
+      id: z.string().max(20),
+      slideIds: z.array(z.string().regex(/^[a-z0-9]{8,20}$/)).max(500),
+      count: z.number().int().min(1).max(500),
+    })
+    .safeParse(input);
+  if (!parsed.success) return { ok: false, error: "invalid" };
+  const db = await getDb();
+  const found = await getShow(db, parsed.data.id);
+  if (!found || !(await showAccess(db, found.show, viewer)).edit) return { ok: false, error: "invalid" };
+  const inShow = new Set(parsed.data.slideIds);
+  const count = Math.min(parsed.data.count, 500 - inShow.size);
+  if (count <= 0) return { ok: true, ids: [] };
+  const cards = await slideCandidates(db);
+  const byId = new Map(cards.map((card) => [card.id, card]));
+  const slides = [...inShow].flatMap((id) => {
+    const card = byId.get(id);
+    return card ? [showMemory(card)] : [];
+  });
+  const spread = spreadOverYears(
+    cards
+      .filter((card) => card.kind === "photo" && card.fullPath && !inShow.has(card.id))
+      .map((card) => ({
+        id: card.id,
+        card,
+        year: card.year,
+        day: card.year && card.month && card.day ? `${card.year}-${card.month}-${card.day}` : null,
+        score: photoScore(card),
+      })),
+    Math.min(600, Math.max(300, count * 3)),
+  );
+  if (!spread.length) return { ok: true, ids: [] };
+  try {
+    const picked = await fillForShow(
+      db,
+      { title: found.show.title, slides, candidates: spread.map((entry) => showMemory(entry.card)), count },
+      await placeContext(db),
+      viewer.id,
+    );
+    const chosen = new Set(picked);
+    return { ok: true, ids: [...picked, ...spread.map((entry) => entry.id).filter((id) => !chosen.has(id))].slice(0, count) };
   } catch (error) {
     return { ok: false, error: error instanceof AiError ? error.message : "failed" };
   }
@@ -2228,7 +2290,7 @@ export async function createShow(title: string, memoryIds: string[] = []): Promi
 const showSave = z.object({
   id: z.string().max(20),
   title: text(120).min(1),
-  seconds: z.number().int().min(2).max(30),
+  seconds: z.number().int().min(2).max(60),
   showWords: z.boolean(),
   showDates: z.boolean(),
   motion: z.boolean(),

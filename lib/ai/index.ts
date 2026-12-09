@@ -7,7 +7,7 @@ import type { Lang } from "@/lib/dates";
 import { claudeGenerate } from "./claude";
 import { openaiGenerate } from "./openai";
 import { AiError, aiEnabled, availableProviders, demoAi, fakeAi, pickProvider, PROVIDER_NAME, type GenerateInput, type Provider } from "./provider";
-import { demoAsk, demoCalm, demoNames, demoPhotoSuggestions, demoShowIdeas, demoTranslate, demoYears } from "./demo";
+import { demoAsk, demoCalm, demoFillShow, demoNames, demoPhotoSuggestions, demoShowIdeas, demoTranslate, demoYears } from "./demo";
 import { claudeModel } from "./claude";
 import { openaiModel } from "./openai";
 import { guessLang } from "@/lib/lang-guess";
@@ -566,6 +566,45 @@ ${RULES}`;
     title: answer.title.trim().slice(0, 120),
     advice: answer.advice.trim().slice(0, 400),
   };
+}
+
+// Filling a slideshow to a length: which photos to add, around the ones already in it.
+
+const showFillSchema = z.object({
+  pick: z.array(z.string()).describe("The ids of the photos chosen, as many as asked for, the strongest first."),
+});
+
+/**
+ * Photos to add so a slideshow runs as long as the family wants (app/actions.ts: fillShow): the AI
+ * chooses `count` of the candidates, around the slides already in it. It sees each photo as one line
+ * (date, people, place, words, what is seen), never the photo itself. Returns known ids only, each once.
+ */
+export async function fillForShow(
+  db: Db,
+  show: { title: string; slides: ShowMemory[]; candidates: ShowMemory[]; count: number },
+  context: PlaceContext,
+  memberId: string | null,
+): Promise<string[]> {
+  if (demoAi()) return demoFillShow(show);
+  const system = `You help a family make a slideshow in a private memorial album for ${context.name}.
+${about(context)}
+You get the slideshow's title, the slides the family already put in it, and photos it could use, one line each.
+Choose exactly ${show.count} photos to add, so the slideshow runs as long as the family wants. They chose the slides already in it on purpose: build around them, in their spirit and the title's.
+Choose a full, warm picture of a life: spread over the years, many different people, photos with people before photos without, faces and moments before places and things. Not many from the same day or event: when several are alike, choose one.
+Leave out photos whose note shows a hospital or another medical setting, a funeral or a grave, or someone in distress, unless the slideshow is about that.
+Use only the ids given.
+${RULES}`;
+  const text = [
+    `Title: ${show.title}`,
+    `Slides now (${show.slides.length}):`,
+    ...show.slides.map(showLine),
+    `Photos it could use (${show.candidates.length}):`,
+    ...show.candidates.map(showLine),
+    `Choose ${show.count}.`,
+  ].join("\n");
+  const answer = await generate(db, "show_fill", { name: "show_fill", system, parts: [{ type: "text", text }], schema: showFillSchema, effort: "low" }, memberId);
+  const known = new Set(show.candidates.map((memory) => memory.id));
+  return [...new Set(answer.pick)].filter((id) => known.has(id)).slice(0, show.count);
 }
 
 // ---------------------------------------------------------------------------------------------

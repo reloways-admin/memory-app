@@ -77,6 +77,11 @@ export function demoShowIdeas(
   return { add: add.map((memory) => ({ id: memory.id, why: why[lang] })), order, title: show.title, advice: NOTE[lang] };
 }
 
+/** Photos to fill a slideshow: the first ones of the list, which comes spread over the years (lib/show-fill.ts). */
+export function demoFillShow(show: { candidates: { id: string }[]; count: number }) {
+  return show.candidates.slice(0, show.count).map((memory) => memory.id);
+}
+
 /** Names of people and places in three languages: as they were written (the demo's own come prepared). */
 export function demoNames(items: { key: string; name: string }[]) {
   return items.map((item) => ({ key: item.key, names: { he: item.name, de: item.name, en: item.name } }));

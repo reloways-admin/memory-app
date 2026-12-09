@@ -56,6 +56,10 @@ export default async function ShowPage({ params }: PageProps<"/shows/[id]">) {
           text: card.text,
           date: formatDate(card, lang),
           year: card.year,
+          when:
+            card.year === null
+              ? null
+              : [String(card.year).padStart(4, "0"), String(card.month ?? 0).padStart(2, "0"), String(card.day ?? 0).padStart(2, "0"), card.takenAt?.toISOString() ?? ""].join("-"),
           personIds: card.people.map((person) => person.id),
         }))}
         people={options.people.map(({ id: personId, name }) => ({ id: personId, name }))}

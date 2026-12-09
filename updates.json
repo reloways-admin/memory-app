@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.70",
+      "date": "2026-12-09",
+      "notes": {
+        "he": [
+          "במצגות אפשר עכשיו עד 60 שניות לכל שקופית, לסדר «לפי הזמן» או «לערבב», ולראות את האורך הכולל. ב«רעיונות מה־AI» יש «למלא עד אורך»: ה־AI מוסיף תמונות עד חצי שעה, שעה או שעה וחצי.",
+          "חדש: «להוריד כסרטון». המצגת נבנית בדפדפן כקובץ MP4, כל תמונה שלמה ועם מעבר רך. הכי טוב ב־Chrome במחשב: הסרטון נשמר ישר לקובץ, ושעה לוקחת בערך 5 דקות."
+        ],
+        "de": [
+          "In Präsentationen jetzt bis zu 60 Sekunden pro Bild, Reihenfolge „Nach der Zeit“ oder „Mischen“, und die Gesamtlänge. Unter „Ideen von der KI“ gibt es „Auf eine Länge füllen“: Die KI fügt Fotos für eine halbe, eine oder anderthalb Stunden hinzu.",
+          "Neu: „Als Video herunterladen“. Die Präsentation wird im Browser zur MP4-Datei, jedes Foto ganz, mit sanftem Übergang. Am besten in Chrome auf einem Computer: Das Video geht direkt in eine Datei, eine Stunde dauert etwa 5 Minuten."
+        ],
+        "en": [
+          "Slideshows now allow up to 60 seconds a slide, ordering \"By time\" or \"Shuffle\", and show the total length. Under \"Ideas from the AI\" there is \"Fill to a length\": the AI adds photos for half an hour, an hour or an hour and a half.",
+          "New: \"Download as a video\". The slideshow becomes an MP4 file in the browser, each photo whole, with a soft fade. Best in Chrome on a computer: the video goes straight into a file, and an hour takes about 5 minutes."
+        ]
+      }
+    },
+    {
       "version": "0.6.69",
       "date": "2026-12-09",
       "notes": {

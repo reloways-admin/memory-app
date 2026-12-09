@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { deleteShow, saveShow, suggestShow } from "@/app/actions";
+import { deleteShow, fillShow, saveShow, suggestShow } from "@/app/actions";
 import type { ShowIdeas } from "@/lib/ai";
 import { ShowAccess } from "./ShowAccess";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
+import { shuffled } from "@/lib/poster";
+import { fillCount } from "@/lib/show-video";
 import { PlayIcon, QuoteIcon } from "../Icons";
 
 export type Candidate = {
@@ -18,14 +20,21 @@ export type Candidate = {
   text: string;
   date: string | null;
   year: number | null;
+  /** Its place in time, to put the slides in order ("1987-05-03-…"); null without a year. */
+  when: string | null;
   personIds: string[];
 };
+
+/** The lengths the AI can fill a slideshow to, in minutes. */
+const FILL_MINUTES = [30, 60, 90] as const;
 
 type Slide = { memoryId: string; caption: string };
 
 /**
- * Making a slideshow: the chosen slides in order (drag, or the arrows), each with words for this
- * show only if wanted, and below them every photo and story to choose from, by year or person.
+ * Making a slideshow: the chosen slides in order (drag, the arrows, in time or shuffled), each with
+ * words for this show only if wanted, and below them every photo and story to choose from, by year
+ * or person. The AI may suggest photos, or fill the slideshow to a length; it can be downloaded as a
+ * video (app/shows/[id]/video).
  */
 export function ShowEditor({
   lang,
@@ -72,14 +81,37 @@ export function ShowEditor({
     if (result.ok) setIdeas(result.ideas);
     else setAskError(true);
   };
+  const [fillMinutes, setFillMinutes] = useState<number>(60);
+  const [filling, setFilling] = useState(false);
+  const [fillNote, setFillNote] = useState<string | null>(null);
+  const [fillError, setFillError] = useState(false);
   const addIdeas = (ids: string[]) => {
     setSlides((current) => [...current, ...ids.filter((id) => !current.some((slide) => slide.memoryId === id)).map((memoryId) => ({ memoryId, caption: "" }))]);
     setState("idle");
   };
   const [pending, start] = useTransition();
-
   const byId = useMemo(() => new Map(candidates.map((candidate) => [candidate.id, candidate])), [candidates]);
   const inShow = new Set(slides.map((slide) => slide.memoryId));
+  const fill = async () => {
+    const count = fillCount(fillMinutes, seconds, slides.length);
+    setFillError(false);
+    if (count <= 0) {
+      setFillNote(t.shows.ai.full);
+      return;
+    }
+    setFilling(true);
+    setFillNote(null);
+    const result = await fillShow({ id: show.id, slideIds: slides.map((slide) => slide.memoryId), count }).catch(() => ({ ok: false as const, error: "failed" }));
+    setFilling(false);
+    if (!result.ok) {
+      setFillError(true);
+      return;
+    }
+    const fresh = result.ids.filter((id) => byId.has(id) && !inShow.has(id));
+    addIdeas(fresh);
+    setFillNote(fresh.length ? t.shows.ai.filled(fresh.length) : t.shows.ai.none);
+  };
+
   const years = useMemo(
     () => [...new Set(candidates.map((candidate) => candidate.year).filter((value): value is number => value !== null))].sort((a, b) => a - b),
     [candidates],
@@ -95,6 +127,23 @@ export function ShowEditor({
       const [item] = next.splice(from, 1);
       next.splice(to, 0, item);
       return next;
+    });
+    setState("idle");
+  }
+
+  /** The slides in time (those without a year at the end), or shuffled anew. */
+  function reorder(how: "time" | "shuffle") {
+    setSlides((list) => {
+      if (how === "shuffle") return shuffled(list.length, Math.floor(Math.random() * 2 ** 31) + 1).map((n) => list[n]);
+      const when = (slide: Slide) => byId.get(slide.memoryId)?.when ?? null;
+      return [...list].sort((a, b) => {
+        const x = when(a);
+        const y = when(b);
+        if (x === y) return 0;
+        if (x === null) return 1;
+        if (y === null) return -1;
+        return x < y ? -1 : 1;
+      });
     });
     setState("idle");
   }
@@ -143,7 +192,7 @@ export function ShowEditor({
             <input
               type="range"
               min={3}
-              max={15}
+              max={60}
               value={seconds}
               onChange={(event) => { setSeconds(Number(event.target.value)); setState("idle"); }}
               className="accent-[var(--ink)]"
@@ -253,14 +302,61 @@ export function ShowEditor({
               )}
             </div>
           )}
+          <div className="mt-5 border-t border-glow/25 pt-4">
+            <h3 className="font-semibold">{t.shows.ai.fill}</h3>
+            <p className="mt-1 max-w-xl text-sm text-soft">{t.shows.ai.fillHelp}</p>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <div role="radiogroup" aria-label={t.shows.ai.fill} className="inline-flex rounded-full bg-paper p-1 ring-1 ring-line">
+                {FILL_MINUTES.map((minutes) => (
+                  <button
+                    key={minutes}
+                    type="button"
+                    role="radio"
+                    aria-checked={fillMinutes === minutes}
+                    onClick={() => {
+                      setFillMinutes(minutes);
+                      setFillNote(null);
+                    }}
+                    className={`rounded-full px-4 py-1.5 text-sm font-medium ${fillMinutes === minutes ? "bg-ink text-paper" : "text-soft hover:text-ink"}`}
+                  >
+                    {t.shows.length(minutes * 60)}
+                  </button>
+                ))}
+              </div>
+              <button type="button" disabled={filling} onClick={() => void fill()} className="btn-primary rounded-full px-5 py-2 text-sm font-medium disabled:opacity-50">
+                {filling ? t.shows.ai.filling : t.shows.ai.fillButton}
+              </button>
+            </div>
+            {fillNote && (
+              <p className="mt-3 text-sm" aria-live="polite">
+                {fillNote}
+              </p>
+            )}
+            {fillError && <p className="mt-3 text-sm text-red-600">{t.common.error}</p>}
+          </div>
         </section>
       )}
 
       <section>
-        <h2 className="mb-4 flex items-baseline gap-3 text-xl font-semibold tracking-tight">
-          {t.shows.chosen}
-          <span className="text-sm font-medium text-soft">{t.shows.slides(slides.length)}</span>
-        </h2>
+        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <h2 className="me-auto flex flex-wrap items-baseline gap-x-3 text-xl font-semibold tracking-tight">
+            {t.shows.chosen}
+            <span className="text-sm font-medium text-soft">
+              {t.shows.slides(slides.length)}
+              {slides.length > 0 && ` · ${t.shows.length(slides.length * seconds)}`}
+            </span>
+          </h2>
+          {slides.length > 1 && (
+            <div className="flex gap-2">
+              <button type="button" onClick={() => reorder("time")} className="rounded-full bg-card px-4 py-1.5 text-sm font-medium ring-1 ring-line hover:ring-ink/40">
+                {t.shows.byTime}
+              </button>
+              <button type="button" onClick={() => reorder("shuffle")} className="rounded-full bg-card px-4 py-1.5 text-sm font-medium ring-1 ring-line hover:ring-ink/40">
+                {t.shows.shuffle}
+              </button>
+            </div>
+          )}
+        </div>
         {slides.length === 0 ? (
           <p className="rounded-[20px] bg-card p-6 text-soft ring-1 ring-line">{t.shows.chosenEmpty}</p>
         ) : (
@@ -335,6 +431,17 @@ export function ShowEditor({
           </ol>
         )}
         <p className="mt-2 text-xs text-faint">{t.shows.captionHelp}</p>
+        {slides.length > 0 && (
+          // On a phone the bar below has no room for it; the video is made best on a computer anyway.
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => save(() => router.push(`/shows/${show.id}/video`))}
+            className="mt-4 rounded-full px-5 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink/40 disabled:opacity-40 sm:hidden"
+          >
+            {t.shows.video}
+          </button>
+        )}
       </section>
 
       <section>
@@ -423,6 +530,14 @@ export function ShowEditor({
         >
           <PlayIcon size={14} />
           {t.shows.play}
+        </button>
+        <button
+          type="button"
+          disabled={pending || slides.length === 0}
+          onClick={() => save(() => router.push(`/shows/${show.id}/video`))}
+          className="hidden rounded-full px-5 py-2.5 font-medium ring-1 ring-line hover:ring-ink/40 disabled:opacity-40 sm:inline-block"
+        >
+          {t.shows.video}
         </button>
         {state === "saved" && <span className="text-sm text-soft">{t.shows.saved}</span>}
         {state === "error" && <span className="text-sm text-red-600">{t.common.error}</span>}

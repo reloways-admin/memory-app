@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
-import { formatDate, lifeSpan } from "@/lib/dates";
+import { lifeSpan } from "@/lib/dates";
+import { playerSlides } from "@/lib/player-slides";
 import { getShow, showAccess } from "@/lib/slideshows";
-import { mediaUrl, pageContext } from "@/lib/page";
+import { pageContext } from "@/lib/page";
 import { nameFor } from "@/lib/names";
 import { ShowPlayer } from "@/components/shows/ShowPlayer";
 
@@ -32,15 +33,7 @@ export default async function PlayPage({ params }: PageProps<"/shows/[id]/play">
       showWords={found.show.showWords}
       showDates={found.show.showDates}
       motion={found.show.motion}
-      slides={found.slides.map(({ card, caption }) => ({
-        id: card.id,
-        kind: card.kind === "story" ? "story" : "photo",
-        src: mediaUrl(card.fullPath),
-        title: card.title,
-        words: caption ?? [card.kind === "photo" ? card.title : null, card.text].filter(Boolean).join(" · "),
-        date: formatDate(card, lang),
-        people: card.people.map((person) => person.name).join(", "),
-      }))}
+      slides={playerSlides(found.slides, lang)}
     />
   );
 }
