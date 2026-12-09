@@ -31,6 +31,8 @@ import { seesCalm, VIEW_COOKIE } from "@/lib/calm";
 import { AreaSwitch } from "@/components/AreaSwitch";
 import { CalmHome } from "@/components/CalmHome";
 import { YearAskCard } from "@/components/years/YearAskCard";
+import { CoverPhoto } from "@/components/CoverPhoto";
+import { focusOf } from "@/lib/cover-focus";
 
 /**
  * The home page: who this place is for, the first-visit cards, what happened on this day in other
@@ -99,19 +101,16 @@ export default async function Home({ searchParams }: PageProps<"/">) {
       )}
       {coverSrc && cover ? (
         <section className="relative overflow-hidden md:mt-6 md:rounded-[28px]">
-          <Link href={`/m/${cover.id}`} className="block">
-            {/* Held at the top: in a portrait the face is near the top, and a wide screen shows only a band of it. */}
-            {/* 2px wider and taller on every side, inside the frame: a photo's own edge (a thin dark row
-                left by cropping or editing) stays outside it, never a line along the frame. On a computer
-                the frame grows with the window, from 560 to 680px tall, leaving room under it. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={coverSrc}
-              alt={cover.text.slice(0, 120)}
-              className="-m-[2px] h-[calc(62dvh_+_4px)] min-h-[calc(20rem_+_4px)] w-[calc(100%_+_4px)] max-w-none object-cover object-top md:h-[calc(clamp(560px,_100dvh_-_16rem,_680px)_+_4px)]"
-            />
-            <span className="scrim absolute inset-0" />
-          </Link>
+          {/* Where it sits in its frame, an admin moves it here (lib/cover-focus.ts): until then, the top
+              middle, since in a portrait the face is near the top and a wide screen shows only a band. */}
+          <CoverPhoto
+            src={coverSrc}
+            alt={cover.text.slice(0, 120)}
+            href={`/m/${cover.id}`}
+            focus={focusOf(settings.coverFocus)}
+            canMove={isAdmin(viewer)}
+            labels={t.home.coverMove}
+          />
           <div className="rise pointer-events-none absolute inset-x-0 bottom-0 p-6 text-white md:p-10">{intro(true)}</div>
         </section>
       ) : (

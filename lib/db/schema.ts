@@ -19,6 +19,11 @@ export const settings = pgTable("settings", {
   about: text("about"),
   coverMemoryId: text("cover_memory_id"),
   /**
+   * Where the main photo sits in its frame on the home page, as an admin dragged it (lib/cover-focus.ts):
+   * { x, y } in percent. Null: the top middle. Choosing another main photo starts it over.
+   */
+  coverFocus: jsonb("cover_focus").$type<{ x: number; y: number }>(),
+  /**
    * The photo at the top of invitation and sign-in emails: a square copy (m/<id>/invite.jpg) of a
    * photo an admin chose, and that photo's memory. The only photo that opens without signing in,
    * at an address nobody can guess (app/p/[file]/route.ts).

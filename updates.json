@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.78",
+      "date": "2026-12-09",
+      "notes": {
+        "he": [
+          "מנהלים יכולים להזיז את התמונה הראשית בתוך המסגרת בדף הבית: «להזיז את התמונה» (במחשב הכפתור מופיע כשהעכבר על התמונה), גוררים אותה ולוחצים «לשמור». כולם רואים אותה במקום שנשמר. «כמו בהתחלה» מחזיר אותה למעלה באמצע."
+        ],
+        "de": [
+          "Admins können das Hauptfoto auf der Startseite in seinem Rahmen verschieben: „Foto verschieben“ (am Computer erscheint der Knopf, wenn die Maus über dem Foto ist), das Foto ziehen und „Speichern“. Alle sehen es dort. „Wie am Anfang“ setzt es oben in die Mitte zurück."
+        ],
+        "en": [
+          "Admins can move the main photo within its frame on the home page: “Move the photo” (on a computer the button shows when the pointer is over the photo), drag it and “Save”. Everyone sees it there. “As at first” puts it back at the top middle."
+        ]
+      }
+    },
+    {
       "version": "0.6.77",
       "date": "2026-12-09",
       "notes": {

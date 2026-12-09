@@ -30,6 +30,8 @@ import { TimeCanvas } from "./TimeCanvas";
 import { Translatable } from "./Translate";
 import { WallComposer } from "./WallComposer";
 import { YearAskCard } from "./years/YearAskCard";
+import { CoverPhoto } from "./CoverPhoto";
+import { focusOf } from "@/lib/cover-focus";
 
 type Settings = Parameters<typeof nameFor>[0] & {
   born: string | null;
@@ -37,6 +39,7 @@ type Settings = Parameters<typeof nameFor>[0] & {
   fullName: string | null;
   about: string | null;
   coverMemoryId: string | null;
+  coverFocus: unknown;
   invitePhoto: string | null;
 };
 
@@ -104,21 +107,6 @@ export async function CalmHome({
       )}
     </>
   );
-  const coverImage = coverSrc && cover && (
-    <>
-      {/* 2px wider and taller on every side, inside the frame: a photo's own edge (a thin dark row
-          left by cropping or editing) stays outside it, never a line along the frame. On a computer
-          the frame grows with the window, from 560 to 680px tall, leaving room under it. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={coverSrc}
-        alt={cover.text.slice(0, 120)}
-        className="-m-[2px] h-[calc(62dvh_+_4px)] min-h-[calc(20rem_+_4px)] w-[calc(100%_+_4px)] max-w-none object-cover object-top md:h-[calc(clamp(560px,_100dvh_-_16rem,_680px)_+_4px)]"
-      />
-      <span className="scrim absolute inset-0" />
-    </>
-  );
-
   return (
     <div className="mx-auto max-w-6xl pb-16 md:px-8">
       {/* Before it is on, only an admin sees this: said plainly, with the way back to choosing. */}
@@ -138,16 +126,18 @@ export async function CalmHome({
       ) : (
         <div className="md:h-6" />
       )}
-      {coverImage && cover ? (
+      {coverSrc && cover ? (
         <section className="relative overflow-hidden md:rounded-[28px]">
-          {/* The portrait opens its page only for whoever may open it: one who sees only the selection, only when it is in it. */}
-          {canLeave || cover.calm === "in" ? (
-            <Link href={`/m/${cover.id}`} className="block">
-              {coverImage}
-            </Link>
-          ) : (
-            <div>{coverImage}</div>
-          )}
+          {/* The portrait opens its page only for whoever may open it: one who sees only the selection,
+              only when it is in it. Where it sits in its frame, an admin moves it (lib/cover-focus.ts). */}
+          <CoverPhoto
+            src={coverSrc}
+            alt={cover.text.slice(0, 120)}
+            href={canLeave || cover.calm === "in" ? `/m/${cover.id}` : null}
+            focus={focusOf(settings.coverFocus)}
+            canMove={isAdmin(viewer)}
+            labels={t.home.coverMove}
+          />
           <div className="rise pointer-events-none absolute inset-x-0 bottom-0 p-6 text-white md:p-10">{intro(true)}</div>
         </section>
       ) : (

@@ -7,6 +7,7 @@ import { animalsBack, keptOnPhoto, leftPhoto, notInByHand } from "@/lib/face-fix
 import { animalOf } from "@/lib/find-words";
 import { mergePeople } from "@/lib/people-merge";
 import { choosePortraitPhoto, portraitBackToSite } from "@/lib/portrait";
+import { focusOf } from "@/lib/cover-focus";
 import { isDoorMember, isPublicDemo } from "@/lib/demo";
 
 import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
@@ -777,8 +778,25 @@ export async function deleteMemory(id: string, stay = false): Promise<void> {
 export async function setCover(id: string): Promise<void> {
   await requireAdmin();
   const db = await getDb();
-  await db.update(settings).set({ coverMemoryId: id, updatedAt: new Date() }).where(eq(settings.id, 1));
+  // Another photo sits in its frame from the top middle again (lib/cover-focus.ts).
+  await db.update(settings).set({ coverMemoryId: id, coverFocus: null, updatedAt: new Date() }).where(eq(settings.id, 1));
   refresh();
+}
+
+const focusSchema = z.object({ x: z.number().finite().min(0).max(100), y: z.number().finite().min(0).max(100) });
+
+/** Where the main photo sits in its frame on the home page (admins, components/CoverPhoto.tsx); null: the top middle. */
+export async function setCoverFocus(focus: { x: number; y: number } | null): Promise<{ ok: boolean }> {
+  await requireAdmin();
+  const parsed = focus === null ? null : focusSchema.safeParse(focus);
+  if (parsed && !parsed.success) return { ok: false };
+  const db = await getDb();
+  await db
+    .update(settings)
+    .set({ coverFocus: parsed ? focusOf(parsed.data) : null, updatedAt: new Date() })
+    .where(eq(settings.id, 1));
+  refresh();
+  return { ok: true };
 }
 
 /**

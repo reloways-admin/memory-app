@@ -228,6 +228,14 @@ const en = {
     emptyBody: "Start with one photo and a few words about it. The date is read from the photo itself when it holds one.",
     addFirst: "Add the first memory",
     undated: "Without a date",
+    coverMove: {
+      move: "Move the photo",
+      help: "Drag the photo to where you want it.",
+      save: "Save",
+      cancel: "Cancel",
+      reset: "As at first",
+      failed: "Not saved. Try again.",
+    },
   },
   time: {
     answered: (names: string) => `Answered by ${names}`,
@@ -2118,6 +2126,14 @@ const de: Messages = {
     emptyBody: "Fang mit einem Foto und ein paar Worten an. Das Datum wird aus dem Foto gelesen, wenn es darin steht.",
     addFirst: "Die erste Erinnerung hinzufügen",
     undated: "Ohne Datum",
+    coverMove: {
+      move: "Foto verschieben",
+      help: "Zieh das Foto dorthin, wo du es haben willst.",
+      save: "Speichern",
+      cancel: "Abbrechen",
+      reset: "Wie am Anfang",
+      failed: "Nicht gespeichert. Bitte noch einmal.",
+    },
   },
   time: {
     answered: (names) => `Geantwortet: ${names}`,
@@ -4009,6 +4025,14 @@ const he: Messages = {
     emptyBody: "אפשר להתחיל בתמונה אחת ובכמה מילים עליה. התאריך נקרא מהתמונה עצמה, כשהוא שמור בה.",
     addFirst: "להוסיף את הזיכרון הראשון",
     undated: "בלי תאריך",
+    coverMove: {
+      move: "להזיז את התמונה",
+      help: "גוררים את התמונה למקום שרוצים.",
+      save: "לשמור",
+      cancel: "ביטול",
+      reset: "כמו בהתחלה",
+      failed: "לא נשמר. אפשר לנסות שוב.",
+    },
   },
   time: {
     answered: (names: string) => `הגיבו: ${names}`,

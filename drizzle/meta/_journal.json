@@ -484,6 +484,13 @@
       "when": 1796828029827,
       "tag": "0068_show_movement",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796831220613,
+      "tag": "0069_cover_focus",
+      "breakpoints": true
     }
   ]
 }
