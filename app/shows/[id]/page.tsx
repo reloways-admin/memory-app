@@ -46,6 +46,7 @@ export default async function ShowPage({ params }: PageProps<"/shows/[id]">) {
           showWords: found.show.showWords,
           showDates: found.show.showDates,
           motion: found.show.motion,
+          movement: found.show.movement,
           opening: found.show.opening,
           openingPhoto: found.show.openingPhoto,
           first: found.show.firstId,
@@ -56,6 +57,8 @@ export default async function ShowPage({ params }: PageProps<"/shows/[id]">) {
         candidates={candidates.map((card) => ({
           id: card.id,
           kind: card.kind === "story" ? "story" : "photo",
+          // A Live photo or a kept video: it can move for a few seconds (lib/show-movement.ts).
+          moves: card.kind === "photo" && card.clipPath ? "live" : card.kind === "video" && card.videoPath ? "video" : null,
           thumb: mediaUrl(card.thumbPath),
           title: card.title,
           text: card.text,

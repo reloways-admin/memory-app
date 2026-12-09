@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { StreamTargetChunk } from "mediabunny";
+import type { StreamTargetChunk, WrappedCanvas } from "mediabunny";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { fileName } from "@/lib/poster";
+import { MOVE, movingFor, type Move } from "@/lib/show-movement";
 import { frameAt, frameCount, motionAt, openingOf, photoBox, readsRtl, VIDEO, videoParts, wrapLines, type TimedPart } from "@/lib/show-video";
 import { ownTitle } from "@/lib/show-title";
 import type { PlayerSlide } from "./ShowPlayer";
@@ -193,6 +194,20 @@ function drawCaption(context: CanvasRenderingContext2D, fonts: Fonts, slide: Pla
   }
 }
 
+/** A slide's moving piece as the film reads it (lib/show-movement.ts). */
+type Mover = {
+  kind: Move["kind"];
+  input: { dispose(): void };
+  frames: AsyncGenerator<WrappedCanvas, void, unknown>;
+  /** Where the piece starts in the clip, and how many seconds it plays. */
+  from: number;
+  length: number;
+  /** The frame shown now, and the one read ahead of it. */
+  frame: HTMLCanvasElement | OffscreenCanvas | null;
+  next: WrappedCanvas | null;
+  done: boolean;
+};
+
 /**
  * Makes the video frame by frame on `canvas` and packs it as MP4: into the file `handle` when there
  * is one, else in memory (returned as a link to download). Frames are drawn again only when something
@@ -218,12 +233,16 @@ async function renderVideo(job: {
   let opening: ImageBitmap | null = null;
   const bitmaps = new Map<number, Promise<ImageBitmap | null>>();
   const ready = new Map<number, ImageBitmap | null>();
+  // Moving slides (lib/show-movement.ts): each one's piece is read frame by frame as the film reaches it.
+  const movers = new Map<number, Promise<Mover | null>>();
+  const moved = new Map<number, Mover | null>();
   let output: { cancel(): Promise<void> } | null = null;
   try {
     lock = "wakeLock" in navigator ? await navigator.wakeLock.request("screen").catch(() => null) : null;
     await document.fonts.ready;
     opening = await openingPhoto(texts.photo);
-    const { Output, Mp4OutputFormat, StreamTarget, BufferTarget, CanvasSource, Quality } = await import("mediabunny");
+    const { Output, Mp4OutputFormat, StreamTarget, BufferTarget, CanvasSource, Quality, Input, UrlSource, CanvasSink, ALL_FORMATS } =
+      await import("mediabunny");
     let size = 0;
     let memory: InstanceType<typeof BufferTarget> | null = null;
     let target: InstanceType<typeof StreamTarget> | InstanceType<typeof BufferTarget>;
@@ -265,6 +284,82 @@ async function renderVideo(job: {
       }
       return promise;
     };
+    // A slide's moving piece, opened when the film comes near it; null when it cannot be read here
+    // (the slide then stands still, as in the player).
+    const startMove = async (move: Move): Promise<Mover | null> => {
+      let input: InstanceType<typeof Input> | null = null;
+      try {
+        input = new Input({ source: new UrlSource(new URL(move.src, window.location.href)), formats: ALL_FORMATS });
+        const track = await input.getPrimaryVideoTrack();
+        if (!track || !(await track.canDecode())) throw new Error("no video");
+        const first = await track.getFirstTimestamp();
+        const end = await track.computeDuration();
+        const length = movingFor(move, job.seconds, end - first);
+        if (length <= 0) throw new Error("too short");
+        const scale = Math.min(1, W / track.displayWidth, H / track.displayHeight);
+        const sink = new CanvasSink(track, {
+          width: Math.max(2, Math.round(track.displayWidth * scale)),
+          height: Math.max(2, Math.round(track.displayHeight * scale)),
+          fit: "contain",
+        });
+        const from = first + move.from;
+        return { kind: move.kind, input, frames: sink.canvases(from, from + length), from, length, frame: null, next: null, done: false };
+      } catch {
+        input?.dispose();
+        return null;
+      }
+    };
+    const openMover = (index: number) => {
+      let promise = movers.get(index);
+      if (!promise) {
+        const move = slides[index].move;
+        promise = move ? startMove(move) : Promise.resolve(null);
+        movers.set(index, promise);
+      }
+      return promise;
+    };
+    // The frame of the piece at this moment of its slide; the last one stays once the piece ends.
+    const advance = async (mover: Mover, local: number) => {
+      const until = mover.from + Math.min(local, mover.length);
+      try {
+        while (!mover.done) {
+          if (!mover.next) {
+            const step = await mover.frames.next();
+            if (step.done) {
+              mover.done = true;
+              mover.input.dispose();
+              break;
+            }
+            mover.next = step.value;
+          }
+          if (mover.frame && mover.next.timestamp > until) break;
+          mover.frame = mover.next.canvas;
+          mover.next = null;
+        }
+      } catch {
+        mover.done = true;
+        mover.input.dispose();
+      }
+    };
+    const letGo = (index: number) => {
+      const mover = moved.get(index);
+      // Opened ahead and never reached: let go as it arrives.
+      if (!moved.has(index)) void movers.get(index)?.then((late) => late?.input.dispose());
+      if (mover && !mover.done) {
+        mover.done = true;
+        void mover.frames.return(undefined).catch(() => undefined);
+        mover.input.dispose();
+      }
+      moved.delete(index);
+      movers.delete(index);
+    };
+    // Still moving (or a Live photo settling back) at this moment of its slide.
+    const movingAt = (k: number | null, time: number) => {
+      const index = k === null ? null : photoAt(parts[k]);
+      const mover = index === null ? null : moved.get(index);
+      return !!mover && time - parts[k!].start < mover.length + MOVE.settle + 1 / VIDEO.fps;
+    };
+
     const drawPart = (part: TimedPart, time: number, alpha: number) => {
       context.globalAlpha = alpha;
       context.fillStyle = BACKGROUND;
@@ -276,9 +371,24 @@ async function renderVideo(job: {
         if (slide.kind === "story") drawStory(context, fonts, slide);
         else {
           const bitmap = ready.get(part.index);
-          if (bitmap) {
-            const box = photoBox(bitmap, { width: W, height: H }, look.motion ? motionAt(part, time) : null, part.index);
+          const mover = moved.get(part.index);
+          const local = time - part.start;
+          // A slide that moves stands still afterwards, without the slow zoom (as in the player).
+          const zoom = look.motion && !slide.move ? motionAt(part, time) : null;
+          // A Live photo's clip over its photo, then settling back into it; a video stays on its last frame.
+          const settle = mover ? Math.min(1, Math.max(0, (local - mover.length) / MOVE.settle)) : 1;
+          if (bitmap && !(mover?.frame && mover.kind === "video")) {
+            const box = photoBox(bitmap, { width: W, height: H }, zoom, part.index);
             context.drawImage(bitmap, box.x, box.y, box.w, box.h);
+          }
+          if (mover?.frame && (mover.kind === "video" || settle < 1)) {
+            const frame = mover.frame;
+            const box = photoBox(frame, { width: W, height: H }, null, part.index);
+            context.fillStyle = BACKGROUND;
+            context.globalAlpha = alpha * (mover.kind === "video" ? 1 : 1 - settle);
+            if (mover.kind === "video" || !bitmap) context.fillRect(0, 0, W, H);
+            context.drawImage(frame, box.x, box.y, box.w, box.h);
+            context.globalAlpha = alpha;
           }
           if (look.showWords || look.showDates) drawCaption(context, fonts, slide, look);
         }
@@ -311,14 +421,26 @@ async function renderVideo(job: {
             bitmaps.delete(index);
           }
         }
+        for (const index of [...movers.keys()]) if (index < now - 1) letGo(index);
+        // The next moving piece is opened a little ahead, so its first frame is there when it comes.
+        for (let k = at.current; k <= at.current + 1 && k < parts.length; k++) {
+          const index = photoAt(parts[k]);
+          if (index !== null && slides[index].move) void openMover(index);
+        }
         job.progress(Math.min(slides.length, Math.max(1, at.current)), n / frames, left(n));
       } else if (n % (VIDEO.fps * 5) === 0) job.progress(Math.min(slides.length, Math.max(1, at.current)), n / frames, left(n));
       for (const k of [at.previous, at.current]) {
         const index = k === null ? null : photoAt(parts[k]);
         if (index !== null && !ready.has(index)) ready.set(index, await load(index));
+        if (index !== null && slides[index].move) {
+          if (!moved.has(index)) moved.set(index, await openMover(index));
+          const mover = moved.get(index);
+          if (mover) await advance(mover, time - parts[k!].start);
+        }
       }
       // A frame is drawn again only when something in it moves; otherwise the same picture is kept.
-      const still = at.previous === null && drawn === at.current && !(look.motion && photoAt(current) !== null);
+      const zooms = look.motion && photoAt(current) !== null && !slides[photoAt(current)!].move;
+      const still = at.previous === null && drawn === at.current && !zooms && !movingAt(at.current, time);
       if (!still) {
         if (at.previous !== null) {
           drawPart(parts[at.previous], time, 1);
@@ -342,6 +464,14 @@ async function renderVideo(job: {
     throw error;
   } finally {
     for (const bitmap of ready.values()) bitmap?.close();
+    for (const mover of moved.values()) {
+      if (mover && !mover.done) {
+        void mover.frames.return(undefined).catch(() => undefined);
+        mover.input.dispose();
+      }
+    }
+    // Pieces still opening when the film stopped are let go as they arrive.
+    for (const [index, promise] of movers) if (!moved.has(index)) void promise.then((mover) => mover?.input.dispose());
     opening?.close();
     void lock?.release().catch(() => undefined);
   }

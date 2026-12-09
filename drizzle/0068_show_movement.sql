@@ -1,0 +1,1 @@
+ALTER TABLE "slideshows" ADD COLUMN "movement" boolean DEFAULT true NOT NULL;

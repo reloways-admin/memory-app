@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, exists, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import type { Viewer } from "@/lib/auth";
 import { members, memories, slideshowItems, slideshowPeople, slideshows } from "@/lib/db/schema";
@@ -108,9 +108,12 @@ export async function getShow(db: Db, id: string) {
   return { show, slides };
 }
 
-/** What can go into a slideshow: photos and stories (videos play on their own sites). */
+/**
+ * What can go into a slideshow: photos, stories, and videos kept here (they move for a few seconds,
+ * lib/show-movement.ts). Videos only linked from another site play there, not in a slideshow.
+ */
 export function slideCandidates(db: Db) {
-  return loadCards(db, inArray(memories.kind, ["photo", "story"]));
+  return loadCards(db, or(inArray(memories.kind, ["photo", "story"]), and(eq(memories.kind, "video"), isNotNull(memories.videoPath))));
 }
 
 export async function showCount(db: Db, viewer: { id: string }): Promise<number> {

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
+import { MOVE, movingFor, type Move } from "@/lib/show-movement";
 import { openingOf, VIDEO } from "@/lib/show-video";
 import { ownTitle } from "@/lib/show-title";
 
@@ -11,6 +12,8 @@ export type PlayerSlide = {
   id: string;
   kind: "photo" | "story";
   src: string | null;
+  /** Its moving seconds, when movement is on: a Live photo's clip or a piece of a kept video. */
+  move?: Move | null;
   title: string | null;
   words: string;
   date: string | null;
@@ -153,17 +156,21 @@ export function ShowPlayer({
         return (
           <div key={slide.id} className={`absolute inset-0 transition-opacity duration-1000 ${active ? "opacity-100" : "opacity-0"}`} aria-hidden={!active}>
             {slide.kind === "photo" && slide.src && near ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={slide.src}
-                alt=""
-                className="absolute inset-0 h-full w-full object-contain"
-                style={
-                  motion && active
-                    ? { animation: `kenburns-${n % 4} ${seconds + 1.5}s ease-out both` }
-                    : undefined
-                }
-              />
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={slide.src}
+                  alt=""
+                  className="absolute inset-0 h-full w-full object-contain"
+                  style={
+                    // A slide that moves stands still afterwards, without the slow zoom.
+                    motion && active && !slide.move
+                      ? { animation: `kenburns-${n % 4} ${seconds + 1.5}s ease-out both` }
+                      : undefined
+                  }
+                />
+                {slide.move && <Moving move={slide.move} active={active} playing={playing} seconds={seconds} />}
+              </>
             ) : slide.kind === "story" ? (
               <div className="absolute inset-0 flex items-center justify-center px-8">
                 <div className="max-w-3xl text-center">
@@ -221,5 +228,80 @@ export function ShowPlayer({
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * A slide's moving seconds over its still picture (lib/show-movement.ts): when the slide comes they
+ * play once, without sound, then stop. A Live photo settles back into its photo; a video stays on
+ * its last frame. Paused with the slideshow; anything that cannot play leaves the still picture.
+ */
+function Moving({ move, active, playing, seconds }: { move: Move; active: boolean; playing: boolean; seconds: number }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  // Its piece played to its end this time its slide is on; each time the slide comes, it plays anew.
+  const [stopped, setStopped] = useState(false);
+  const [wasActive, setWasActive] = useState(active);
+  if (active !== wasActive) {
+    setWasActive(active);
+    setStopped(false);
+  }
+  const [broken, setBroken] = useState(false);
+  const moving = active && !stopped;
+
+  // Its slide comes: from the start of its piece. It goes: paused there, for the next time.
+  useEffect(() => {
+    const video = ref.current;
+    if (!video) return;
+    if (!active) {
+      video.pause();
+      return;
+    }
+    try {
+      video.currentTime = move.from;
+    } catch {
+      // Not loaded yet: it starts from the address's own start (#t=…).
+    }
+  }, [active, move.from]);
+
+  // Plays while its slide is on and the slideshow runs; stops at the end of its piece.
+  useEffect(() => {
+    const video = ref.current;
+    if (!video) return;
+    if (!moving || !playing) {
+      video.pause();
+      return;
+    }
+    void video.play().catch(() => setBroken(true));
+    const check = () => {
+      const until = move.from + movingFor(move, seconds, Number.isFinite(video.duration) ? video.duration : null);
+      if (video.currentTime >= until || video.ended) {
+        video.pause();
+        setStopped(true);
+      }
+    };
+    video.addEventListener("timeupdate", check);
+    video.addEventListener("ended", check);
+    return () => {
+      video.removeEventListener("timeupdate", check);
+      video.removeEventListener("ended", check);
+    };
+  }, [moving, playing, move, seconds]);
+
+  if (broken) return null;
+  // A video's frame shows from the start (its piece's first frame over its own still); a Live
+  // photo's clip only while it moves, so its photo shows before and after.
+  const shown = move.kind === "video" ? true : moving;
+  return (
+    <video
+      ref={ref}
+      src={`${move.src}#t=${move.from}`}
+      muted
+      playsInline
+      preload="auto"
+      onError={() => setBroken(true)}
+      aria-hidden="true"
+      className="absolute inset-0 h-full w-full object-contain transition-opacity ease-out"
+      style={{ opacity: shown ? 1 : 0, transitionDuration: `${MOVE.settle * 1000}ms` }}
+    />
   );
 }

@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.76",
+      "date": "2026-12-09",
+      "notes": {
+        "he": [
+          "במצגות יש עכשיו תנועה: תמונת Live זזה פעם אחת ונעצרת על התמונה, ומסרטון שהועלה רץ קטע קצר ונעצר. בלי קול. ב«איך היא רצה» בוחרים «תנועה»: «אוטומטית» או «רק תמונות». סרטונים שהועלו אפשר עכשיו להוסיף למצגת, והסרטון להורדה זז באותו אופן."
+        ],
+        "de": [
+          "Präsentationen bewegen sich jetzt: Ein Live-Foto bewegt sich einmal und hält beim Foto an, aus einem Video läuft ein kurzes Stück. Ohne Ton. Unter „Wie sie läuft“: „Bewegung“ „Automatisch“ oder „Nur Fotos“. Hochgeladene Videos können jetzt hinein, und das Video zum Herunterladen bewegt sich mit."
+        ],
+        "en": [
+          "Slideshows now move: a Live photo moves once and settles on the photo, and an uploaded video plays a short piece and stops. No sound. Under \"How it plays\" choose \"Movement\": \"Automatic\" or \"Photos only\". Uploaded videos can now go into a slideshow, and the video to download moves the same way."
+        ]
+      }
+    },
+    {
       "version": "0.6.75",
       "date": "2026-12-09",
       "notes": {

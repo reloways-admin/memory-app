@@ -17,6 +17,8 @@ import { ExpandIcon, PinIcon, PlayIcon, QuoteIcon } from "../Icons";
 export type Candidate = {
   id: string;
   kind: "photo" | "story";
+  /** A Live photo or a kept video: it can move for a few seconds (lib/show-movement.ts). */
+  moves?: "live" | "video" | null;
   thumb: string | null;
   title: string | null;
   text: string;
@@ -39,6 +41,8 @@ type Work = {
   showWords: boolean;
   showDates: boolean;
   motion: boolean;
+  /** Live photos and kept videos move for a few seconds; false: photos only. */
+  movement: boolean;
   opening: string;
   openingPhoto: boolean;
   first: string | null;
@@ -84,6 +88,7 @@ const fingerprint = (work: Work) =>
     work.showWords,
     work.showDates,
     work.motion,
+    work.movement,
     work.opening.trim(),
     work.openingPhoto,
     work.first,
@@ -107,10 +112,32 @@ function readWork(text: string | null): Work | null {
       value.slides.every((slide) => typeof slide?.memoryId === "string" && typeof slide.caption === "string") &&
       typeof value.seeing?.visibility === "string" &&
       Array.isArray(value.seeing.chosen);
-    return whole ? { ...value, title: ownTitle(value.title) ?? "", seconds: Math.min(60, Math.max(3, Math.round(value.seconds))) } : null;
+    return whole
+      ? {
+          ...value,
+          title: ownTitle(value.title) ?? "",
+          seconds: Math.min(60, Math.max(3, Math.round(value.seconds))),
+          // A copy kept before movement came: movement on, as a new slideshow has it.
+          movement: typeof value.movement === "boolean" ? value.movement : true,
+        }
+      : null;
   } catch {
     return null;
   }
+}
+
+/** A small mark on a photo that moves: "LIVE" for a Live photo, a play sign for a kept video. */
+function MovesMark({ kind, label, small = false }: { kind: "live" | "video"; label: string; small?: boolean }) {
+  return (
+    <span
+      title={label}
+      className={`absolute bottom-1 start-1 inline-flex items-center gap-0.5 rounded-full bg-black/65 font-semibold uppercase tracking-wide text-white ${small ? "px-1 text-[8px] leading-[13px]" : "px-1.5 text-[9px] leading-[16px]"}`}
+    >
+      {kind === "video" ? <PlayIcon size={small ? 7 : 8} /> : null}
+      {kind === "live" ? "Live" : null}
+      <span className="sr-only">{label}</span>
+    </span>
+  );
 }
 
 /**
@@ -141,6 +168,7 @@ export function ShowEditor({
     showWords: boolean;
     showDates: boolean;
     motion: boolean;
+    movement: boolean;
     opening: string | null;
     openingPhoto: boolean;
     first: string | null;
@@ -170,6 +198,7 @@ export function ShowEditor({
         showWords: show.showWords,
         showDates: show.showDates,
         motion: show.motion,
+        movement: show.movement,
         opening: show.opening ?? "",
         openingPhoto: show.openingPhoto,
         first: show.first,
@@ -370,6 +399,7 @@ export function ShowEditor({
         showWords: snapshot.showWords,
         showDates: snapshot.showDates,
         motion: snapshot.motion,
+        movement: snapshot.movement,
         opening: snapshot.opening,
         openingPhoto: snapshot.openingPhoto,
         first: snapshot.first,
@@ -427,7 +457,7 @@ export function ShowEditor({
           className="w-full border-b border-line bg-transparent pb-2 text-3xl font-semibold tracking-tight outline-none transition-colors hover:border-ink/40 focus:border-ink md:text-4xl"
         />
         {/* Two cards side by side, as tall as each other: what the opening card holds, and how it plays and who sees it. */}
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <section aria-label={t.shows.panel.opening} className="flex flex-col gap-3 rounded-[20px] bg-card p-4 ring-1 ring-line">
             <h2 className="text-sm font-semibold">{t.shows.panel.opening}</h2>
             <label className="block">
@@ -482,6 +512,25 @@ export function ShowEditor({
               {toggle(t.shows.showWords, "showWords")}
               {toggle(t.shows.showDates, "showDates")}
               {toggle(t.shows.motion, "motion")}
+            </div>
+            {/* Movement: Live photos and kept videos move once and stop (lib/show-movement.ts), or photos only. */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
+              <span className="text-soft">{t.shows.movement.label}</span>
+              <div role="radiogroup" aria-label={t.shows.movement.label} className="inline-flex rounded-full bg-paper p-1 ring-1 ring-line">
+                {([true, false] as const).map((on) => (
+                  <button
+                    key={String(on)}
+                    type="button"
+                    role="radio"
+                    aria-checked={work.movement === on}
+                    onClick={() => set("movement", on)}
+                    className={`rounded-full px-3 py-1 text-sm font-medium ${work.movement === on ? "bg-ink text-paper" : "text-soft hover:text-ink"}`}
+                  >
+                    {on ? t.shows.movement.auto : t.shows.movement.still}
+                  </button>
+                ))}
+              </div>
+              <span className="basis-full text-xs leading-snug text-soft">{work.movement ? t.shows.movement.help : t.shows.movement.stillHelp}</span>
             </div>
             {access && (
               <div className="mt-auto border-t border-line pt-3">
@@ -877,6 +926,7 @@ export function ShowEditor({
                         {at}
                       </span>
                     )}
+                    {candidate.moves && <MovesMark kind={candidate.moves} label={candidate.moves === "live" ? t.shows.movement.live : t.shows.movement.video} />}
                   </button>
                   <button
                     type="button"
@@ -1040,6 +1090,9 @@ export function ShowEditor({
                         <span className={`film-in absolute end-1 top-1 grid place-items-center rounded-full bg-glow text-black/80 h-4 w-4 ${big ? "md:h-5 md:w-5" : ""}`} aria-hidden="true">
                           <PinIcon size={big ? 12 : 10} />
                         </span>
+                      )}
+                      {work.movement && card.moves && (
+                        <MovesMark kind={card.moves} label={card.moves === "live" ? t.shows.movement.live : t.shows.movement.video} small />
                       )}
                     </button>
                     <p className="mt-1 text-[10px] tabular-nums text-white/60">{clock(part.start)}</p>

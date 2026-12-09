@@ -1041,6 +1041,11 @@ export const slideshows = pgTable("slideshows", {
   /** A slow zoom on each photo. */
   motion: boolean("motion").notNull().default(true),
   /**
+   * Movement (lib/show-movement.ts): a Live photo's few seconds play once and stop on the photo,
+   * a kept video plays a short piece and stops; false: photos only, every slide still.
+   */
+  movement: boolean("movement").notNull().default(true),
+  /**
    * Who sees it: "private" (only its maker, while it is being prepared), "chosen" (its maker and the
    * members in slideshow_people, who may also change it), or "all". A new one starts private.
    */

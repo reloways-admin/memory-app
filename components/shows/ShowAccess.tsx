@@ -28,12 +28,13 @@ export function ShowAccess({
   return (
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
-        <label className="flex items-center gap-2">
+        <label className="flex min-w-0 max-w-full items-center gap-2">
           <span className="whitespace-nowrap text-soft">{a.title}</span>
+          {/* Held to the card's width: a long choice (in German) shortens in the box, never widens the card. */}
           <select
             value={value.visibility}
             onChange={(event) => onChange({ ...value, visibility: event.target.value as Visibility })}
-            className="field py-1.5 text-sm"
+            className="field min-w-0 max-w-full truncate py-1.5 text-sm"
             style={{ width: "auto" }}
           >
             {(["private", "chosen", "all"] as Visibility[]).map((key) => (

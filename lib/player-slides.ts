@@ -4,16 +4,23 @@ import type { Db } from "@/lib/db/client";
 import { formatDate, type Lang } from "@/lib/dates";
 import { getMemory } from "@/lib/memories";
 import { mediaUrl } from "@/lib/page";
+import { moveOf } from "@/lib/show-movement";
 import type { Slide } from "@/lib/slideshows";
 
-/** The slides as the player and the video show them: the shown copy of each photo, its words, date and people. */
-export function playerSlides(slides: Slide[], lang: Lang): PlayerSlide[] {
+/**
+ * The slides as the player and the video show them: the shown copy of each photo (a video's own
+ * frame), its words, date and people, and with movement on, its moving seconds (lib/show-movement.ts).
+ */
+export function playerSlides(slides: Slide[], lang: Lang, movement = false): PlayerSlide[] {
   return slides.map(({ card, caption }) => ({
     id: card.id,
     kind: card.kind === "story" ? "story" : "photo",
     src: mediaUrl(card.fullPath),
+    move: movement
+      ? moveOf({ kind: card.kind, clip: mediaUrl(card.clipPath), video: mediaUrl(card.videoPath), duration: card.duration })
+      : null,
     title: card.title,
-    words: caption ?? [card.kind === "photo" ? card.title : null, card.text].filter(Boolean).join(" · "),
+    words: caption ?? [card.kind === "photo" || card.kind === "video" ? card.title : null, card.text].filter(Boolean).join(" · "),
     date: formatDate(card, lang),
     people: card.people.map((person) => person.name).join(", "),
   }));
