@@ -1341,6 +1341,7 @@ const en = {
       filling: "Choosing photos…",
       filled: (n: number) => (n === 1 ? "Added one photo." : `Added ${n} photos.`),
       full: "The slideshow is already this long.",
+      fillWith: "Fill with the AI",
     },
     access: {
       title: "Who sees it",
@@ -1371,7 +1372,7 @@ const en = {
     showDates: "Show the dates",
     motion: "Slow zoom",
     chosen: "In the slideshow",
-    chosenEmpty: "No slides yet. Choose photos below.",
+    chosenEmpty: "No slides yet. Choose them under “Add photos”.",
     captionPlaceholder: "The memory's own words",
     captionHelp: "Words for this slideshow only. Empty: the memory's own words.",
     moveUp: "Move up",
@@ -1394,6 +1395,14 @@ const en = {
     end: "With love",
     byTime: "By time",
     shuffle: "Shuffle",
+    addHelp: "Tap a photo to add it at the end; tap it again to take it out.",
+    meter: {
+      label: "Length",
+      target: "Aim for",
+      toGo: (n: number, target: string) => (n === 1 ? `1 more slide to reach ${target}` : `${n} more slides to reach ${target}`),
+      reached: (target: string) => `${target}: reached`,
+      over: (target: string, need: number) => `Longer than ${target}. For ${target}: ${need} slides.`,
+    },
     length: (seconds: number) => {
       const minutes = Math.max(1, Math.round(seconds / 60));
       const hours = Math.floor(minutes / 60);
@@ -3171,6 +3180,7 @@ const de: Messages = {
       filling: "Fotos werden gewählt…",
       filled: (n) => (n === 1 ? "Ein Foto hinzugefügt." : `${n} Fotos hinzugefügt.`),
       full: "Die Präsentation ist schon so lang.",
+      fillWith: "Mit der KI füllen",
     },
     access: {
       title: "Wer sie sieht",
@@ -3201,7 +3211,7 @@ const de: Messages = {
     showDates: "Datum zeigen",
     motion: "Langsamer Zoom",
     chosen: "In der Präsentation",
-    chosenEmpty: "Noch keine Bilder. Wähle unten Fotos aus.",
+    chosenEmpty: "Noch keine Bilder. Wähle sie unter „Fotos hinzufügen“ aus.",
     captionPlaceholder: "Die Worte der Erinnerung",
     captionHelp: "Worte nur für diese Präsentation. Leer: die Worte der Erinnerung.",
     moveUp: "Nach oben",
@@ -3224,6 +3234,14 @@ const de: Messages = {
     end: "In Liebe",
     byTime: "Nach der Zeit",
     shuffle: "Mischen",
+    addHelp: "Ein Foto antippen, um es hinten anzufügen; noch einmal, um es herauszunehmen.",
+    meter: {
+      label: "Länge",
+      target: "Ziel",
+      toGo: (n, target) => (n === 1 ? `Noch ein Bild bis ${target}` : `Noch ${n} Bilder bis ${target}`),
+      reached: (target) => `${target} erreicht`,
+      over: (target, need) => `Länger als ${target}. Für ${target}: ${need} Bilder.`,
+    },
     length: (seconds) => {
       const minutes = Math.max(1, Math.round(seconds / 60));
       const hours = Math.floor(minutes / 60);
@@ -5007,6 +5025,7 @@ const he: Messages = {
       filling: "בוחר תמונות…",
       filled: (n: number) => (n === 1 ? "נוספה תמונה אחת." : `נוספו ${n} תמונות.`),
       full: "המצגת כבר באורך הזה.",
+      fillWith: "למלא עם ה־AI",
     },
     access: {
       title: "מי רואה אותה",
@@ -5037,7 +5056,7 @@ const he: Messages = {
     showDates: "להציג תאריכים",
     motion: "זום איטי",
     chosen: "במצגת",
-    chosenEmpty: "עוד אין שקופיות. בוחרים תמונות למטה.",
+    chosenEmpty: "עוד אין שקופיות. בוחרים תמונות ב«להוסיף תמונות».",
     captionPlaceholder: "המילים של הזיכרון",
     captionHelp: "מילים למצגת הזו בלבד. ריק: המילים של הזיכרון עצמו.",
     moveUp: "למעלה",
@@ -5060,6 +5079,18 @@ const he: Messages = {
     end: "באהבה",
     byTime: "לפי הזמן",
     shuffle: "לערבב",
+    addHelp: "לוחצים על תמונה כדי להוסיף אותה בסוף, ושוב כדי להוציא אותה.",
+    meter: {
+      label: "אורך",
+      target: "אורך רצוי",
+      toGo: (n: number, target: string) => (n === 1 ? `עוד שקופית אחת עד ${target}` : `עוד ${n} שקופיות עד ${target}`),
+      reached: (target: string) => `המצגת באורך ${target}`,
+      over: (target: string, need: number) => {
+        // "מ־30 דקות", "משעה": a maqaf only before a number.
+        const of = /^\d/.test(target) ? `־${target}` : target;
+        return `ארוכה מ${of}. ל${of} צריך ${need} שקופיות.`;
+      },
+    },
     length: (seconds: number) => {
       const minutes = Math.max(1, Math.round(seconds / 60));
       const hours = Math.floor(minutes / 60);

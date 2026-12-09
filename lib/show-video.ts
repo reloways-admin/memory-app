@@ -133,3 +133,12 @@ export function readsRtl(text: string): boolean {
 export function fillCount(minutes: number, seconds: number, have: number, max = 500): number {
   return Math.max(0, Math.min(max - have, Math.ceil((minutes * 60) / seconds) - have));
 }
+
+/** A length as a clock: "9:05", "1:02:09". */
+export function clock(seconds: number): string {
+  const all = Math.max(0, Math.round(seconds));
+  const h = Math.floor(all / 3600);
+  const m = Math.floor((all % 3600) / 60);
+  const s = String(all % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}

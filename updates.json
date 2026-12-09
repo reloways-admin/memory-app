@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.71",
+      "date": "2026-12-09",
+      "notes": {
+        "he": [
+          "בעורך המצגת יש מונה אורך: כמה זמן המצגת והסרטון יימשכו, ובחירה של 30 דקות, שעה או שעה וחצי עם פס, למשל «עוד 31 שקופיות עד שעה». «למלא עם ה־AI» נמצא שם.",
+          "העורך מסודר בפחות חלקים: השקופיות («במצגת») והתמונות («להוסיף תמונות») זו לצד זו, ובטלפון מתג ביניהן. לחיצה על תמונה מוסיפה אותה ולחיצה נוספת מוציאה. «מי רואה אותה» נשמר עם «לשמור»."
+        ],
+        "de": [
+          "Im Präsentations-Editor gibt es einen Längenzähler: wie lange Präsentation und Video dauern, mit einem Ziel von 30 Min., 1 Std. oder 1 Std. 30 Min. und einem Balken, z. B. „Noch 31 Bilder bis 1 Std.“. „Mit der KI füllen“ ist dort.",
+          "Der Editor hat weniger Teile: die Bilder („In der Präsentation“) und die Fotos („Fotos hinzufügen“) nebeneinander, auf dem Handy mit Umschalter. Ein Tipp auf ein Foto fügt es hinzu, noch einer nimmt es heraus. „Wer sie sieht“ wird mit „Speichern“ gespeichert."
+        ],
+        "en": [
+          "The slideshow editor has a length counter: how long the slideshow and the video will run, with an aim of 30 min, 1 h or 1 h 30 min and a bar, e.g. \"9 more slides to reach 1 h\". \"Fill with the AI\" is there.",
+          "The editor has fewer parts: the slides (\"In the slideshow\") and the photos (\"Add photos\") side by side, with a switch on a phone. A tap on a photo adds it, another takes it out. \"Who sees it\" is saved with \"Save\"."
+        ]
+      }
+    },
+    {
       "version": "0.6.70",
       "date": "2026-12-09",
       "notes": {

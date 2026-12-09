@@ -30,7 +30,7 @@ export default async function ShowPage({ params }: PageProps<"/shows/[id]">) {
   ]);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
+    <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
       <nav className="mb-6 text-sm text-soft">
         <Link href="/shows" className="inline-flex items-center gap-1 hover:text-ink">
           <ChevronIcon dir="back" size={16} />

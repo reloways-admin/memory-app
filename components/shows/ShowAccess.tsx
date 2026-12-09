@@ -1,102 +1,71 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { setShowAccess } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 
-type Visibility = "private" | "chosen" | "all";
+export type Visibility = "private" | "chosen" | "all";
+export type AccessValue = { visibility: Visibility; chosen: string[] };
 
 /**
  * Who sees a slideshow, for its maker only: nobody else while it is being prepared, the members
- * they choose (who may also work on it), or everyone. Saved with its own button.
+ * they choose (who may also work on it), or everyone. One line among the editor's settings, saved
+ * with the slideshow's own «לשמור» (components/shows/ShowEditor.tsx, setShowAccess).
  */
 export function ShowAccess({
   lang,
-  showId,
-  initial,
+  value,
+  members,
+  onChange,
 }: {
   lang: Lang;
-  showId: string;
-  initial: { visibility: Visibility; chosen: string[]; members: { id: string; name: string }[] };
+  value: AccessValue;
+  members: { id: string; name: string }[];
+  onChange: (value: AccessValue) => void;
 }) {
   const a = MESSAGES[lang].shows.access;
-  const [visibility, setVisibility] = useState<Visibility>(initial.visibility);
-  const [chosen, setChosen] = useState<Set<string>>(new Set(initial.chosen));
-  const [saved, setSaved] = useState(false);
-  const [pending, start] = useTransition();
-  const help = visibility === "private" ? a.privateHelp : visibility === "chosen" ? a.chosenHelp : a.allHelp;
+  const help = value.visibility === "private" ? a.privateHelp : value.visibility === "chosen" ? a.chosenHelp : a.allHelp;
 
   return (
-    <section className="rounded-[24px] bg-card p-5 ring-1 ring-line">
-      <h2 className="text-lg font-semibold tracking-tight">{a.title}</h2>
-      <div role="radiogroup" aria-label={a.title} className="mt-3 flex flex-wrap gap-2">
-        {(["private", "chosen", "all"] as Visibility[]).map((key) => (
-          <button
-            key={key}
-            type="button"
-            role="radio"
-            aria-checked={visibility === key}
-            onClick={() => {
-              setVisibility(key);
-              setSaved(false);
-            }}
-            className={`rounded-full px-4 py-2 text-sm font-medium ring-1 transition-colors ${
-              visibility === key ? "bg-ink text-paper ring-ink" : "bg-card text-ink ring-line hover:ring-ink/40"
-            }`}
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
+        <label className="flex items-center gap-2">
+          <span className="whitespace-nowrap text-soft">{a.title}</span>
+          <select
+            value={value.visibility}
+            onChange={(event) => onChange({ ...value, visibility: event.target.value as Visibility })}
+            className="field py-1.5 text-sm"
+            style={{ width: "auto" }}
           >
-            {a[key]}
-          </button>
+            {(["private", "chosen", "all"] as Visibility[]).map((key) => (
+              <option key={key} value={key}>
+                {a[key]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <span className="text-xs text-faint">{help}</span>
+      </div>
+      {value.visibility === "chosen" &&
+        (members.length === 0 ? (
+          <p className="text-sm text-soft">{a.none}</p>
+        ) : (
+          <div role="group" aria-label={a.choose} className="flex flex-wrap gap-1.5">
+            {members.map((member) => {
+              const on = value.chosen.includes(member.id);
+              return (
+                <button
+                  key={member.id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => onChange({ ...value, chosen: on ? value.chosen.filter((id) => id !== member.id) : [...value.chosen, member.id] })}
+                  className={`rounded-full px-3 py-1.5 text-sm ${on ? "bg-ink text-paper" : "bg-raised text-ink ring-1 ring-line hover:ring-ink/40"}`}
+                >
+                  <bdi>{member.name}</bdi>
+                </button>
+              );
+            })}
+          </div>
         ))}
-      </div>
-      <p className="mt-2 text-sm text-soft">{help}</p>
-      {visibility === "chosen" && (
-        <div className="mt-4">
-          <p className="mb-2 text-sm font-medium">{a.choose}</p>
-          {initial.members.length === 0 ? (
-            <p className="text-sm text-soft">{a.none}</p>
-          ) : (
-            <div className="flex flex-wrap gap-1.5">
-              {initial.members.map((member) => {
-                const on = chosen.has(member.id);
-                return (
-                  <button
-                    key={member.id}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => {
-                      const next = new Set(chosen);
-                      if (on) next.delete(member.id);
-                      else next.add(member.id);
-                      setChosen(next);
-                      setSaved(false);
-                    }}
-                    className={`rounded-full px-3 py-1.5 text-sm ${on ? "bg-ink text-paper" : "bg-raised text-ink ring-1 ring-line hover:ring-ink/40"}`}
-                  >
-                    <bdi>{member.name}</bdi>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-      <div className="mt-4 flex items-center gap-3">
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() =>
-            start(async () => {
-              const result = await setShowAccess({ id: showId, visibility, memberIds: [...chosen] });
-              setSaved(result.ok);
-            })
-          }
-          className="btn-primary rounded-full px-5 py-2 text-sm font-medium disabled:opacity-50"
-        >
-          {a.save}
-        </button>
-        {saved && <span className="text-sm text-soft">{a.saved}</span>}
-      </div>
-    </section>
+    </div>
   );
 }

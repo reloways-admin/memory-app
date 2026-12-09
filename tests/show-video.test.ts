@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fillCount, frameAt, frameCount, motionAt, photoBox, readsRtl, VIDEO, videoParts, wrapLines } from "@/lib/show-video";
+import { clock, fillCount, frameAt, frameCount, motionAt, photoBox, readsRtl, VIDEO, videoParts, wrapLines } from "@/lib/show-video";
 import { photoScore, spreadOverYears } from "@/lib/show-fill";
 
 const frame = { width: VIDEO.width, height: VIDEO.height };
@@ -117,5 +117,14 @@ describe("spreadOverYears", () => {
   it("prefers photos with people and words", () => {
     expect(photoScore({ people: [1, 2], title: null, text: "a party", aiNote: "two people" })).toBe(6);
     expect(photoScore({ people: [], title: null, text: " ", aiNote: null })).toBe(0);
+  });
+});
+
+describe("clock", () => {
+  it("shows minutes and seconds, and hours when there are any", () => {
+    expect(clock(0)).toBe("0:00");
+    expect(clock(545)).toBe("9:05");
+    expect(clock(3729)).toBe("1:02:09");
+    expect(clock(59.6)).toBe("1:00");
   });
 });
