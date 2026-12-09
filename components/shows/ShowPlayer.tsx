@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
-import { VIDEO } from "@/lib/show-video";
+import { openingOf, VIDEO } from "@/lib/show-video";
+import { ownTitle } from "@/lib/show-title";
 
 export type PlayerSlide = {
   id: string;
@@ -17,8 +18,9 @@ export type PlayerSlide = {
 };
 
 /**
- * A slideshow, full screen: a title card (with its own words and the place's main photo, when the
- * slideshow has them), the slides one after another with a soft fade (and a
+ * A slideshow, full screen: an opening card with only what was written for it (lib/show-video.ts,
+ * openingOf: its own title and words with the name and years, the main photo beside them; the main
+ * photo alone when nothing was written; none at all without either), the slides one after another with a soft fade (and a
  * slow zoom if chosen), and a closing card. Controls appear when the mouse moves or the screen
  * is touched: back, pause, next, full screen, close. Keys: space, arrows, F, Esc.
  */
@@ -51,15 +53,18 @@ export function ShowPlayer({
   const t = MESSAGES[lang];
   const router = useRouter();
   const root = useRef<HTMLDivElement>(null);
-  // -1: the title card; slides.length: the closing card.
-  const [index, setIndex] = useState(-1);
+  const own = ownTitle(title);
+  const kind = openingOf({ title: own, words: opening.words, photo: !!opening.photo });
+  // -1: the opening card (when there is one); slides.length: the closing card.
+  const start = kind === "none" ? 0 : -1;
+  const [index, setIndex] = useState(start);
   const [playing, setPlaying] = useState(true);
   const [controls, setControls] = useState(true);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const last = slides.length;
   const rtl = MESSAGES[lang].dir === "rtl";
 
-  const go = useCallback((step: number) => setIndex((value) => Math.max(-1, Math.min(last, value + step))), [last]);
+  const go = useCallback((step: number) => setIndex((value) => Math.max(start, Math.min(last, value + step))), [last, start]);
 
   useEffect(() => {
     if (!playing || index >= last) return;
@@ -110,7 +115,14 @@ export function ShowPlayer({
       onTouchStart={wake}
       className="fixed inset-0 z-50 select-none overflow-hidden bg-[#0b0b0c] text-white"
     >
-      {/* The title card: the main photo whole beside it (never cut), its own words under the title. */}
+      {/* The opening card: the main photo whole (never cut), beside what was written or on its own. */}
+      {kind === "photo" && opening.photo && (
+        <div className={`absolute inset-0 flex items-center justify-center p-8 transition-opacity duration-1000 md:p-14 ${index === -1 ? "opacity-100" : "opacity-0"}`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={opening.photo} alt="" className="max-h-full max-w-full object-contain" />
+        </div>
+      )}
+      {kind === "card" && (
       <div className={`absolute inset-0 flex items-center justify-center overflow-y-auto px-8 py-16 transition-opacity duration-1000 ${index === -1 ? "opacity-100" : "opacity-0"}`}>
         <div className={opening.photo ? "grid w-full max-w-6xl items-center gap-8 md:grid-cols-2 md:gap-14" : "contents"}>
           {opening.photo && (
@@ -119,7 +131,11 @@ export function ShowPlayer({
           )}
           <div className={`flex flex-col items-center text-center ${opening.photo ? "md:items-start md:text-start" : ""}`}>
             <p className="text-sm font-medium tracking-[0.2em] text-white/60 uppercase" dir="auto">{name}</p>
-            <h1 className={`font-display mt-4 text-5xl leading-none ${opening.photo ? "md:text-7xl" : "md:text-8xl"}`} dir="auto">{title}</h1>
+            {own && (
+              <h1 className={`font-display mt-4 text-5xl leading-none ${opening.photo ? "md:text-7xl" : "md:text-8xl"}`} dir="auto">
+                {own}
+              </h1>
+            )}
             {span && <p className="mt-6 text-lg tabular-nums text-white/70">{span}</p>}
             {opening.words && (
               <p className="words mt-8 max-w-2xl whitespace-pre-line text-xl leading-relaxed text-white/85 md:text-2xl" dir="auto">
@@ -129,6 +145,7 @@ export function ShowPlayer({
           </div>
         </div>
       </div>
+      )}
 
       {slides.map((slide, n) => {
         const near = Math.abs(n - index) <= 1;

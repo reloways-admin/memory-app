@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.74",
+      "date": "2026-12-09",
+      "notes": {
+        "he": [
+          "כרטיס הפתיחה של מצגת מראה רק מה שכתבת: כותרת או «מילים בהתחלה». בלי כיתוב, הפתיחה היא התמונה הראשית לבד, ובלעדיה המצגת מתחילה ישר בתמונה הראשונה. השם «מצגת» שניתן ביצירה כבר לא נכתב בפתיחה, ושדה הכותרת בעורך ריק עד שכותבים בו."
+        ],
+        "de": [
+          "Die erste Karte einer Präsentation zeigt nur, was du geschrieben hast: einen Titel oder „Worte am Anfang“. Ohne Text ist es das Hauptfoto allein, ohne Foto beginnt sie mit dem ersten Bild. Der Name beim Anlegen („Eine Präsentation“) steht dort nicht mehr; das Titelfeld bleibt leer."
+        ],
+        "en": [
+          "A slideshow's opening card shows only what you wrote: a title or \"Words at the start\". With nothing written it is the main photo alone, and without one it starts with the first photo. \"A slideshow\", the name it gets when made, is no longer written there; the title field stays empty until you write."
+        ]
+      }
+    },
+    {
       "version": "0.6.73",
       "date": "2026-12-09",
       "notes": {

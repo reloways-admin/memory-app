@@ -5,7 +5,8 @@ import type { StreamTargetChunk } from "mediabunny";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { fileName } from "@/lib/poster";
-import { frameAt, frameCount, motionAt, photoBox, readsRtl, VIDEO, videoParts, wrapLines, type TimedPart } from "@/lib/show-video";
+import { frameAt, frameCount, motionAt, openingOf, photoBox, readsRtl, VIDEO, videoParts, wrapLines, type TimedPart } from "@/lib/show-video";
+import { ownTitle } from "@/lib/show-title";
 import type { PlayerSlide } from "./ShowPlayer";
 
 const BACKGROUND = "#0b0b0c";
@@ -15,7 +16,8 @@ const H = VIDEO.height;
 type Fonts = { body: string; display: string };
 type Texts = {
   name: string;
-  title: string;
+  /** The slideshow's own title (null: none was written, lib/show-title.ts). */
+  title: string | null;
   span: string | null;
   end: string;
   /** The opening card's own words, and the place's main photo beside them (lib/player-slides.ts). */
@@ -52,6 +54,16 @@ function lines(context: CanvasRenderingContext2D, text: string, width: number, m
  * words. With the main photo it stands whole in one half (never cut) and the words in the other.
  */
 function drawTitle(context: CanvasRenderingContext2D, fonts: Fonts, texts: Texts, photo: ImageBitmap | null) {
+  // Nothing written for it: the main photo alone, whole.
+  if (!texts.title && !texts.words) {
+    if (photo) {
+      const scale = Math.min((W - 200) / photo.width, (H - 160) / photo.height);
+      const w = photo.width * scale;
+      const h = photo.height * scale;
+      context.drawImage(photo, (W - w) / 2, (H - h) / 2, w, h);
+    }
+    return;
+  }
   const side = photo !== null;
   // The column the words stand in: the whole frame, or the half beside the photo.
   const column = side ? { left: texts.rtl ? 140 : W / 2 + 60, width: W / 2 - 200 } : { left: 180, width: W - 360 };
@@ -63,8 +75,8 @@ function drawTitle(context: CanvasRenderingContext2D, fonts: Fonts, texts: Texts
     context.drawImage(photo, area.x + (area.w - w) / 2, area.y + (area.h - h) / 2, w, h);
   }
   const big = side ? 96 : 128;
-  textStyle(context, big, 400, fonts.display, "#fff", readsRtl(texts.title));
-  const title = lines(context, texts.title, column.width, side ? 3 : 2);
+  textStyle(context, big, 400, fonts.display, "#fff", readsRtl(texts.title ?? ""));
+  const title = texts.title ? lines(context, texts.title, column.width, side ? 3 : 2) : [];
   textStyle(context, 38, 400, fonts.body, "#fff", readsRtl(texts.words ?? ""));
   const words = texts.words ? lines(context, texts.words, Math.min(column.width, 1300), side ? 7 : 5) : [];
   const step = big * 1.1;
@@ -77,7 +89,7 @@ function drawTitle(context: CanvasRenderingContext2D, fonts: Fonts, texts: Texts
   textStyle(context, 30, 500, fonts.body, "rgba(255,255,255,0.6)", readsRtl(texts.name));
   context.fillText(texts.name, x, y);
   y += 17 + 56 + step / 2;
-  textStyle(context, big, 400, fonts.display, "#fff", readsRtl(texts.title));
+  textStyle(context, big, 400, fonts.display, "#fff", readsRtl(texts.title ?? ""));
   for (const line of title) {
     context.fillText(line, x, y);
     y += step;
@@ -200,7 +212,8 @@ async function renderVideo(job: {
   progress: (part: number, share: number, left: number | null) => void;
 }): Promise<{ size: number; url: string | null; name: string }> {
   const { canvas, context, handle, slides, texts, look, fonts } = job;
-  const { parts, total } = videoParts(slides.length, job.seconds, !!texts.words);
+  const open = openingOf({ title: texts.title, words: texts.words, photo: !!texts.photo }) !== "none";
+  const { parts, total } = videoParts(slides.length, job.seconds, !!texts.words, open);
   let lock: WakeLockSentinel | null = null;
   let opening: ImageBitmap | null = null;
   const bitmaps = new Map<number, Promise<ImageBitmap | null>>();
@@ -371,9 +384,13 @@ export function ShowVideo({
   const stop = useRef(false);
   const [support, setSupport] = useState<Support>("checking");
   const [phase, setPhase] = useState<Phase>({ kind: "ready" });
-  const { total } = videoParts(slides.length, seconds, !!opening.words);
+  const own = ownTitle(title);
+  const kind = openingOf({ title: own, words: opening.words, photo: !!opening.photo });
+  const { total } = videoParts(slides.length, seconds, !!opening.words, kind !== "none");
   const rtl = t.dir === "rtl";
-  const texts: Texts = { name, title, span, end: t.shows.end, words: opening.words, photo: opening.photo, rtl };
+  const texts: Texts = { name, title: own, span, end: t.shows.end, words: opening.words, photo: opening.photo, rtl };
+  // The first look: the opening card, or the first photo when there is no opening card.
+  const firstLook = kind === "none" ? (slides.find((slide) => slide.kind === "photo" && slide.src)?.src ?? null) : opening.photo;
 
   const fonts = (): Fonts => ({
     body: getComputedStyle(document.body).fontFamily || "sans-serif",
@@ -396,10 +413,10 @@ export function ShowVideo({
     };
   }, []);
 
-  // The title card as a first look at the video.
+  // The opening card as a first look at the video (the first photo when it has none).
   useEffect(() => {
     let live = true;
-    void Promise.all([document.fonts.ready, openingPhoto(opening.photo)]).then(([, photo]) => {
+    void Promise.all([document.fonts.ready, openingPhoto(firstLook)]).then(([, photo]) => {
       const context = canvas.current?.getContext("2d");
       if (!live || !context) {
         photo?.close();
@@ -407,13 +424,18 @@ export function ShowVideo({
       }
       context.fillStyle = BACKGROUND;
       context.fillRect(0, 0, W, H);
-      drawTitle(context, fonts(), { name, title, span, end: "", words: opening.words, photo: opening.photo, rtl }, photo);
+      if (kind === "none") {
+        if (photo) {
+          const box = photoBox(photo, { width: W, height: H }, null, 0);
+          context.drawImage(photo, box.x, box.y, box.w, box.h);
+        }
+      } else drawTitle(context, fonts(), { name, title: own, span, end: "", words: opening.words, photo: opening.photo, rtl }, photo);
       photo?.close();
     });
     return () => {
       live = false;
     };
-  }, [name, title, span, opening.words, opening.photo, rtl]);
+  }, [name, own, span, opening.words, opening.photo, rtl, kind, firstLook]);
 
   // Leaving the page while it is being made would lose it: the browser asks first.
   useEffect(() => {

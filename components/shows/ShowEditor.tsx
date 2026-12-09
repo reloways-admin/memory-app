@@ -8,7 +8,8 @@ import { ShowAccess, type AccessValue } from "./ShowAccess";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { shuffled } from "@/lib/poster";
-import { clock, fillCount, videoParts } from "@/lib/show-video";
+import { clock, fillCount, openingOf, videoParts } from "@/lib/show-video";
+import { ownTitle } from "@/lib/show-title";
 import { useDraft, useKept } from "@/lib/use-draft";
 import { SidePeek } from "../SidePeek";
 import { ExpandIcon, PinIcon, PlayIcon, QuoteIcon } from "../Icons";
@@ -106,7 +107,7 @@ function readWork(text: string | null): Work | null {
       value.slides.every((slide) => typeof slide?.memoryId === "string" && typeof slide.caption === "string") &&
       typeof value.seeing?.visibility === "string" &&
       Array.isArray(value.seeing.chosen);
-    return whole ? { ...value, seconds: Math.min(60, Math.max(3, Math.round(value.seconds))) } : null;
+    return whole ? { ...value, title: ownTitle(value.title) ?? "", seconds: Math.min(60, Math.max(3, Math.round(value.seconds))) } : null;
   } catch {
     return null;
   }
@@ -163,7 +164,8 @@ export function ShowEditor({
   const saved = useMemo<Work>(
     () =>
       placed({
-        title: show.title,
+        // Its own title only: the name it got when made is not written anywhere (lib/show-title.ts).
+        title: ownTitle(show.title) ?? "",
         seconds: show.seconds,
         showWords: show.showWords,
         showDates: show.showDates,
@@ -274,7 +276,9 @@ export function ShowEditor({
   // slides in the list, and the ones played (the first again at the end when it closes the show).
   const count = slides.length;
   const frames = count + (repeat ? 1 : 0);
-  const timed = videoParts(frames, seconds, !!work.opening.trim());
+  // The opening card holds only what was written for it, or the main photo alone, or is left out.
+  const opener = openingOf({ title: title.trim() || null, words: work.opening.trim() || null, photo: work.openingPhoto && !!cover?.thumb });
+  const timed = videoParts(frames, seconds, !!work.opening.trim(), opener !== "none");
   const total = frames ? timed.total : 0;
   const need = Math.ceil((target * 60) / seconds);
   const targetLabel = t.shows.length(target * 60);
@@ -343,7 +347,7 @@ export function ShowEditor({
     start(async () => {
       const result = await saveShow({
         id: show.id,
-        title: snapshot.title.trim() || show.title,
+        title: snapshot.title.trim() || t.shows.newTitle,
         seconds: snapshot.seconds,
         showWords: snapshot.showWords,
         showDates: snapshot.showDates,
@@ -401,6 +405,7 @@ export function ShowEditor({
           maxLength={120}
           dir="auto"
           aria-label={t.shows.titleLabel}
+          placeholder={t.shows.titlePlaceholder}
           className="w-full border-b border-line bg-transparent pb-2 text-3xl font-semibold tracking-tight outline-none transition-colors hover:border-ink/40 focus:border-ink md:text-4xl"
         />
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
@@ -522,18 +527,21 @@ export function ShowEditor({
                   {timed.parts.map((part) => {
                     if (part.kind !== "slide") {
                       const opening = part.kind === "title";
-                      // The opening card as it will look: with the main photo beside the title when it is on.
+                      // The opening card as it will look: the main photo beside what was written, or alone.
                       const withPhoto = opening && work.openingPhoto && !!cover?.thumb;
+                      const written = opening ? title.trim() || work.opening.trim() : t.shows.film.end;
                       return (
-                        <li key={withPhoto ? "title-photo" : part.kind} className={`${withPhoto ? "w-[140px]" : "w-[92px]"} shrink-0`}>
-                          <div className={`flex h-[60px] items-center gap-1.5 overflow-hidden rounded-[4px] bg-white/10 p-1.5 text-white ${withPhoto ? "film-in" : ""}`}>
+                        <li key={opening ? `title-${opener}-${withPhoto}` : part.kind} className={`${withPhoto && written ? "w-[140px]" : "w-[92px]"} shrink-0`}>
+                          <div className={`flex h-[60px] items-center gap-1.5 overflow-hidden rounded-[4px] bg-white/10 text-white ${written ? "p-1.5" : ""} ${withPhoto ? "film-in" : ""}`}>
                             {withPhoto && (
                               // eslint-disable-next-line @next/next/no-img-element
-                              <img src={cover?.thumb ?? ""} alt="" className="h-full w-[54px] shrink-0 rounded-[3px] object-cover" />
+                              <img src={cover?.thumb ?? ""} alt="" className={written ? "h-full w-[54px] shrink-0 rounded-[3px] object-cover" : "h-full w-full object-contain"} />
                             )}
-                            <p dir="auto" className="line-clamp-3 min-w-0 flex-1 text-center text-[9px] font-semibold leading-tight">
-                              {opening ? title : t.shows.film.end}
-                            </p>
+                            {written && (
+                              <p dir="auto" className="line-clamp-3 min-w-0 flex-1 text-center text-[9px] font-semibold leading-tight">
+                                {written}
+                              </p>
+                            )}
                           </div>
                           <p className="mt-1 truncate text-[10px] tabular-nums text-white/60">
                             {opening ? t.shows.film.opening : t.shows.film.end} · {clock(part.start)}

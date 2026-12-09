@@ -5,6 +5,7 @@ import { lifeSpan } from "@/lib/dates";
 import { nameFor } from "@/lib/names";
 import { pageContext } from "@/lib/page";
 import { playerSlides, showOpening, withClosing } from "@/lib/player-slides";
+import { ownTitle } from "@/lib/show-title";
 import { getShow, showAccess } from "@/lib/slideshows";
 
 export async function generateMetadata({ params }: PageProps<"/shows/[id]/video">) {
@@ -29,7 +30,7 @@ export default async function VideoPage({ params }: PageProps<"/shows/[id]/video
     <div className="mx-auto max-w-4xl px-4 py-8 md:px-8">
       <header className="mb-8">
         <p className="mb-2 text-sm font-medium text-soft">{t.shows.videoPage.title}</p>
-        <TitleRow title={found.show.title} className="font-display text-4xl md:text-5xl" back={{ href: access.edit ? `/shows/${id}` : "/shows", label: t.common.back }} />
+        <TitleRow title={ownTitle(found.show.title) ?? t.shows.newTitle} className="font-display text-4xl md:text-5xl" back={{ href: access.edit ? `/shows/${id}` : "/shows", label: t.common.back }} />
         <p className="mt-3 max-w-2xl text-soft">{t.shows.videoPage.intro}</p>
       </header>
       <ShowVideo

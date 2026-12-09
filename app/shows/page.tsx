@@ -4,6 +4,7 @@ import { mediaUrl, pageContext } from "@/lib/page";
 import { MakeShowButton } from "@/components/shows/MakeShowButton";
 import { PlayIcon } from "@/components/Icons";
 import { TitleRow } from "@/components/BackButton";
+import { ownTitle } from "@/lib/show-title";
 
 /** The slideshows this member may see (a private one only its maker), with a way to start a new one. */
 export default async function ShowsPage() {
@@ -39,7 +40,7 @@ export default async function ShowsPage() {
                 <div className="flex items-start justify-between gap-3 p-4">
                   <div className="min-w-0">
                     <p className="truncate text-lg font-semibold tracking-tight" dir="auto">
-                      {show.title}
+                      {ownTitle(show.title) ?? t.shows.newTitle}
                     </p>
                     <p className="text-xs text-faint">
                       {t.shows.slides(show.count)}

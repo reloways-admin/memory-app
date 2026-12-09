@@ -24,10 +24,24 @@ export const VIDEO = {
 export type Part = { kind: "title" } | { kind: "slide"; index: number } | { kind: "end" };
 export type TimedPart = Part & { start: number; length: number };
 
-/** The parts in order, each with its start and length in seconds, and the length of the whole video. */
-export function videoParts(slides: number, seconds: number, words = false): { parts: TimedPart[]; total: number } {
+/**
+ * What the opening card holds. Only what was written for it: a title card when the slideshow has a
+ * title or words of its own (with the name and the years, and the main photo beside them when
+ * chosen); the main photo alone when nothing was written; no opening card when there is neither.
+ */
+export type Opening = "card" | "photo" | "none";
+export function openingOf(opening: { title: string | null; words: string | null; photo: boolean }): Opening {
+  if (opening.title || opening.words) return "card";
+  return opening.photo ? "photo" : "none";
+}
+
+/**
+ * The parts in order, each with its start and length in seconds, and the length of the whole video.
+ * Without an opening card (`open` false) it starts with the first slide.
+ */
+export function videoParts(slides: number, seconds: number, words = false, open = true): { parts: TimedPart[]; total: number } {
   const list: TimedPart[] = [
-    { kind: "title", start: 0, length: words ? VIDEO.opening : VIDEO.title },
+    ...(open ? [{ kind: "title" as const, start: 0, length: words ? VIDEO.opening : VIDEO.title }] : []),
     ...Array.from({ length: slides }, (_, index) => ({ kind: "slide" as const, index, start: 0, length: seconds })),
     { kind: "end", start: 0, length: VIDEO.end },
   ];

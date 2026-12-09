@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { clock, fillCount, frameAt, frameCount, motionAt, photoBox, readsRtl, VIDEO, videoParts, wrapLines } from "@/lib/show-video";
+import { clock, fillCount, frameAt, frameCount, motionAt, openingOf, photoBox, readsRtl, VIDEO, videoParts, wrapLines } from "@/lib/show-video";
+import { ownTitle } from "@/lib/show-title";
 import { photoScore, spreadOverYears } from "@/lib/show-fill";
 
 const frame = { width: VIDEO.width, height: VIDEO.height };
@@ -16,6 +17,13 @@ describe("videoParts", () => {
   it("makes an hour of 90 slides at 40 seconds", () => {
     const { total } = videoParts(90, 40);
     expect(total).toBe(3600 + VIDEO.title + VIDEO.end);
+  });
+
+  it("starts with the first slide when there is no opening card", () => {
+    const { parts, total } = videoParts(2, 10, false, false);
+    expect(parts.map((part) => part.kind)).toEqual(["slide", "slide", "end"]);
+    expect(parts[0].start).toBe(0);
+    expect(total).toBe(20 + VIDEO.end);
   });
 
   it("gives the title card time to read when it has words of its own", () => {
@@ -133,5 +141,25 @@ describe("clock", () => {
     expect(clock(545)).toBe("9:05");
     expect(clock(3729)).toBe("1:02:09");
     expect(clock(59.6)).toBe("1:00");
+  });
+});
+
+describe("openingOf", () => {
+  it("writes only what was written, and shows the main photo alone when nothing was", () => {
+    expect(openingOf({ title: "Ruth", words: null, photo: true })).toBe("card");
+    expect(openingOf({ title: null, words: "For Ruth", photo: false })).toBe("card");
+    expect(openingOf({ title: null, words: null, photo: true })).toBe("photo");
+    expect(openingOf({ title: null, words: null, photo: false })).toBe("none");
+  });
+});
+
+describe("ownTitle", () => {
+  it("keeps a title of its own and drops the name a slideshow gets when made", () => {
+    expect(ownTitle("Ruth – ein Leben")).toBe("Ruth – ein Leben");
+    expect(ownTitle("מצגת")).toBeNull();
+    expect(ownTitle("Eine Präsentation")).toBeNull();
+    expect(ownTitle(" A slideshow ")).toBeNull();
+    expect(ownTitle("—")).toBeNull();
+    expect(ownTitle("1987")).toBe("1987");
   });
 });
