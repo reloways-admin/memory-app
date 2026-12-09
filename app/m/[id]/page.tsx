@@ -23,7 +23,7 @@ import { mediaUrl, pageContext } from "@/lib/page";
 import { parseVideoUrl } from "@/lib/video";
 import { fakeAi, aiEnabled } from "@/lib/ai";
 import { HeartButton } from "@/components/HeartButton";
-import { Translatable } from "@/components/Translate";
+import { type Part, Translatable, TranslatedPart, TranslatedTags, TranslateRow, TranslateScope } from "@/components/Translate";
 import { Comments } from "@/components/Comments";
 import { MemoryActions } from "@/components/MemoryActions";
 import { nameFor } from "@/lib/names";
@@ -33,10 +33,10 @@ import { viewerFace } from "@/lib/member-face";
 import { googleMapsUrl } from "@/lib/maps";
 import { spotLabel } from "@/lib/geo-shape";
 import { keptTranslations } from "@/lib/translate-run";
-import { tagsFrom, threadRefs } from "@/lib/translate";
+import { tagsText, threadRefs } from "@/lib/translate";
 import type { TextRef } from "@/lib/translate";
 import { UpClose, type UpClosePeer } from "@/components/UpClose";
-import { ChatMoment, Expandable, ShareButton, UpCloseVideo, WhenWasThis } from "@/components/UpCloseParts";
+import { ChatMoment, DownloadButton, Expandable, ShareButton, UpCloseVideo, WhenWasThis } from "@/components/UpCloseParts";
 import { placeInDay, windowAround } from "@/lib/up-close";
 import { OnlyForNote, WhoSees } from "@/components/OnlyFor";
 import { inSelection, onlyCalm, seesCalm, VIEW_COOKIE, whereNow } from "@/lib/calm";
@@ -71,8 +71,10 @@ function shortWhen(row: Pick<AroundRow, "year" | "month" | "day" | "precision" |
  * A memory "Up close" (components/UpClose.tsx): the closest distance of the timeline, with
  * everything about it. The timeline opens it in place; a link opens it straight here.
  */
-export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
+export default async function MemoryPage({ params, searchParams }: PageProps<"/m/[id]">) {
   const { id } = await params;
+  // Beside the timeline on a computer, in its panel (components/SidePeek.tsx): its narrow form.
+  const peek = (await searchParams).peek === "1";
   const { db, viewer, settings, lang, t, calm } = await contextOnce();
   const card = await memoryOnce(id);
   if (!card) notFound();
@@ -168,9 +170,6 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
     ...(card.kind === "chat" ? threadRefs(card.id, card.thread) : []),
   ];
   const kept = await keptTranslations(db, textRefs, lang, viewer.id);
-  // The keywords in the reader's language once a translation is kept; until then as written.
-  const keptTags = kept[`memory.tags:${card.id}`];
-  const tags = keptTags ? tagsFrom(keptTags) : card.tags;
   const date = formatDate(card, lang);
   const video = card.kind === "video" ? parseVideoUrl(card.videoUrl) : null;
   const full = mediaUrl(card.fullPath);
@@ -245,7 +244,6 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
     shareLink: t.upClose.shareLink,
     copied: t.upClose.copied,
   };
-  const hasWords = !!(card.title?.trim() || card.text.trim());
 
   const media = (
     <>
@@ -354,10 +352,138 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
   ) : card.hiddenAt ? (
     <HiddenNote memoryId={card.id} labels={{ hidden: t.memory.hidden, note: t.memory.hiddenNote, unhide: t.memory.unhide, error: t.common.error }} />
   ) : null;
+  // The memory's own words in the reader's language where a translation is kept (components/Translate.tsx):
+  // the title and its words on top, the keywords in the list, and one "Language" line to see them as written.
+  const ownWords: Part[] = [
+    ...(card.kind !== "story"
+      ? [
+          { kind: "memory.title" as const, id: card.id, text: card.title ?? "", as: "h1" as const, className: "text-[22px] font-semibold leading-snug tracking-tight" },
+          { kind: "memory.text" as const, id: card.id, text: card.text, className: "words mt-3 text-xl leading-relaxed" },
+        ]
+      : []),
+    { kind: "memory.tags" as const, id: card.id, text: tagsText(card.tags) },
+  ];
+  const when = [date, ageLabel].filter(Boolean).join(" · ");
+  // The details list: a label beside each line (in a grid, so the labels line up).
+  const row = "contents";
+  const label = "max-w-28 text-xs text-faint";
   const details = (
-    <>
+    <TranslateScope lang={lang} canTranslate={canTranslate} kept={kept} parts={ownWords}>
       {/* On a computer, beside the photo, at the top of its words (on a phone it is above the photo). */}
       {hiddenNote && visual && <div className="hidden lg:block">{hiddenNote}</div>}
+      {/* On top, only what and when: the title, its date with the age, then the words written with it. */}
+      {card.kind !== "story" && (
+        <div>
+          {card.title?.trim() ? (
+            <>
+              <TranslatedPart kind="memory.title" id={card.id} />
+              {when && <p className="mt-1 font-display text-lg">{when}</p>}
+            </>
+          ) : (
+            // No title: the date is the heading.
+            <h1 className="text-[22px] font-semibold leading-snug tracking-tight">{when || t.time.undated}</h1>
+          )}
+          <TranslatedPart kind="memory.text" id={card.id} />
+        </div>
+      )}
+      {card.kind === "story" && when && <p className="font-display text-lg">{when}</p>}
+
+      {canEdit && undated && <WhenWasThis lang={lang} memoryId={card.id} />}
+
+      <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-3 text-sm">
+        {((card.placeName && card.placeId) || card.spot) && (
+          <div className={row}>
+            <dt className={label}>{t.memory.place}</dt>
+            <dd className="space-y-1">
+              {card.placeName && card.placeId && (
+                <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {plain ? (
+                    <span className="inline-flex items-center gap-1.5 text-soft">
+                      <PlaceIcon size={16} />
+                      <bdi>{card.placeName}</bdi>
+                    </span>
+                  ) : (
+                    <Link href={`/places/${card.placeId}`} className="inline-flex items-center gap-1.5 text-soft hover:text-ink">
+                      <PlaceIcon size={16} />
+                      <bdi>{card.placeName}</bdi>
+                    </Link>
+                  )}
+                  <a
+                    href={card.spot?.url ?? googleMapsUrl({ lat: card.lat, lng: card.lng, name: card.placeOriginal ?? card.placeName })}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-faint underline-offset-2 hover:text-ink hover:underline"
+                  >
+                    {t.places.map}
+                  </a>
+                </span>
+              )}
+              {card.spot && (
+                <a href={card.spot.url} target="_blank" rel="noopener noreferrer" title={t.spot.open} className="flex items-start gap-1.5 text-sm text-soft underline decoration-line underline-offset-2 hover:text-ink">
+                  {!(card.placeName && card.placeId) && <PlaceIcon size={16} />}
+                  <bdi>{spotLabel(card.spot)}</bdi>
+                  <span aria-hidden="true">↗</span>
+                </a>
+              )}
+            </dd>
+          </div>
+        )}
+        {(card.people.length > 0 || faceCount > 0) && (
+          <div className={row}>
+            <dt className={label}>{card.kind === "photo" ? t.memory.peoplePhoto : t.memory.people}</dt>
+            <dd>
+              <span className="flex flex-wrap items-center gap-1.5">
+                {card.people.map((person) =>
+                  plain ? (
+                    <span key={person.id} className="rounded-full border border-line bg-card px-3 py-1">
+                      {person.name}
+                    </span>
+                  ) : (
+                    <Link key={person.id} href={`/people/${person.id}`} className="rounded-full border border-line bg-card px-3 py-1 hover:border-ink">
+                      {person.name}
+                    </Link>
+                  ),
+                )}
+                {faceCount > 0 && (
+                  <Link href={`/m/${card.id}/faces`} className="px-1.5 py-1 text-sm text-soft underline decoration-line underline-offset-2 hover:text-ink">
+                    {t.faces.fixLink}
+                  </Link>
+                )}
+                {/* Where "Who's in the photo" stands (lib/face-fix.ts). */}
+                {stamp && (
+                  <Link
+                    href={`/m/${card.id}/faces`}
+                    title={t.faces.stampHelp[stamp]}
+                    className={stamp === "look" ? "rounded-full bg-glow-soft px-2 py-0.5 text-xs font-medium text-ink" : "text-xs text-faint hover:text-ink"}
+                  >
+                    {t.faces.stamp[stamp]}
+                  </Link>
+                )}
+              </span>
+              {siteOff.length > 0 && <SiteTookOff lang={lang} memoryId={card.id} people={siteOff} />}
+            </dd>
+          </div>
+        )}
+        {card.tags.some((tag) => tag.trim()) && (
+          <div className={row}>
+            <dt className={label}>{t.edit.tags}</dt>
+            <dd>
+              <TranslatedTags id={card.id} tags={card.tags} className="flex flex-wrap gap-1.5 text-xs text-soft" chipClassName="rounded-full bg-line/60 px-2 py-0.5" />
+            </dd>
+          </div>
+        )}
+        {card.authorName && (
+          <div className={row}>
+            <dt className={label}>{t.memory.addedBy}</dt>
+            <dd className="flex items-center gap-2 text-soft">
+              <Avatar name={card.authorName} src={card.authorFace} size={22} />
+              <span>{card.authorName}</span>
+            </dd>
+          </div>
+        )}
+        {/* "Translated from German · Show original": for the title, the words and the keywords together. */}
+        <TranslateRow label={t.memory.language} className={row} labelClassName={label} />
+      </dl>
       {inMoments.length > 0 && !plain && (
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-soft">
           <span>{t.links.inChat}:</span>
@@ -368,125 +494,9 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
           ))}
         </p>
       )}
-      {card.kind !== "story" && (
-        <div>
-          {hasWords ? (
-            <Translatable
-              lang={lang}
-              canTranslate={canTranslate}
-              kept={kept}
-              parts={[
-                { kind: "memory.title", id: card.id, text: card.title ?? "", as: "h1", className: "mb-2 text-[22px] font-semibold leading-snug tracking-tight" },
-                { kind: "memory.text", id: card.id, text: card.text, className: "words text-xl leading-relaxed" },
-              ]}
-            />
-          ) : (
-            // No words at all: the date is the heading.
-            <h1 className="text-[22px] font-semibold leading-snug tracking-tight">{date ?? t.time.undated}</h1>
-          )}
-        </div>
-      )}
-
-      {canEdit && undated && <WhenWasThis lang={lang} memoryId={card.id} />}
-
-      <dl className="space-y-3 text-sm">
-        {date && (hasWords || card.kind === "story") && (
-          <div>
-            <dt className="sr-only">{t.edit.date}</dt>
-            <dd className="font-display text-lg">{[date, age !== null ? t.timeline.age(age) : null].filter(Boolean).join(" · ")}</dd>
-          </div>
-        )}
-        {card.placeName && card.placeId && (
-          <div>
-            <dt className="sr-only">{t.memory.place}</dt>
-            <dd className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              {plain ? (
-                <span className="inline-flex items-center gap-1.5 text-soft">
-                  <PlaceIcon size={16} />
-                  <bdi>{card.placeName}</bdi>
-                </span>
-              ) : (
-                <Link href={`/places/${card.placeId}`} className="inline-flex items-center gap-1.5 text-soft hover:text-ink">
-                  <PlaceIcon size={16} />
-                  <bdi>{card.placeName}</bdi>
-                </Link>
-              )}
-              <a
-                href={card.spot?.url ?? googleMapsUrl({ lat: card.lat, lng: card.lng, name: card.placeOriginal ?? card.placeName })}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-xs text-faint underline-offset-2 hover:text-ink hover:underline"
-              >
-                {t.places.map}
-              </a>
-            </dd>
-          </div>
-        )}
-        {card.spot && (
-          <div>
-            <dt className="sr-only">{t.spot.label}</dt>
-            <dd>
-              <a href={card.spot.url} target="_blank" rel="noopener noreferrer" title={t.spot.open} className="inline-flex items-start gap-1.5 text-sm text-soft underline decoration-line underline-offset-2 hover:text-ink">
-                {!(card.placeName && card.placeId) && <PlaceIcon size={16} />}
-                <bdi>{spotLabel(card.spot)}</bdi>
-                <span aria-hidden="true">↗</span>
-              </a>
-            </dd>
-          </div>
-        )}
-        {(card.people.length > 0 || faceCount > 0) && (
-          <div>
-            <dt className="mb-1.5 flex flex-wrap items-center gap-x-2 text-xs text-faint">
-              <span>{card.kind === "photo" ? t.memory.peoplePhoto : t.memory.people}</span>
-              {stamp && (
-                <Link
-                  href={`/m/${card.id}/faces`}
-                  title={t.faces.stampHelp[stamp]}
-                  className={stamp === "look" ? "rounded-full bg-glow-soft px-2 py-0.5 font-medium text-ink" : "text-soft hover:text-ink"}
-                >
-                  {t.faces.stamp[stamp]}
-                </Link>
-              )}
-            </dt>
-            <dd className="flex flex-wrap items-center gap-1.5">
-              {card.people.map((person) =>
-                plain ? (
-                  <span key={person.id} className="rounded-full border border-line bg-card px-3 py-1">
-                    {person.name}
-                  </span>
-                ) : (
-                  <Link key={person.id} href={`/people/${person.id}`} className="rounded-full border border-line bg-card px-3 py-1 hover:border-ink">
-                    {person.name}
-                  </Link>
-                ),
-              )}
-              {faceCount > 0 && (
-                <Link href={`/m/${card.id}/faces`} className="px-1.5 py-1 text-sm text-soft underline decoration-line underline-offset-2 hover:text-ink">
-                  {t.faces.fixLink}
-                </Link>
-              )}
-            </dd>
-            {siteOff.length > 0 && <SiteTookOff lang={lang} memoryId={card.id} people={siteOff} />}
-          </div>
-        )}
-        {tags.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 text-xs text-soft" lang={keptTags ? lang : undefined}>
-            {tags.map((tag) => (
-              <span key={tag} dir="auto" className="rounded-full bg-line/60 px-2 py-0.5">
-                {tag}
-              </span>
-            ))}
-          </div>
-        )}
-        {card.authorName && (
-          <p className="flex items-center gap-2 text-xs text-faint">
-            <Avatar name={card.authorName} src={card.authorFace} size={26} />
-            <span>{t.memory.by(card.authorName)}</span>
-          </p>
-        )}
-      </dl>
       {fillPlaces && <KnowMore lang={lang} memoryId={card.id} needDate={needDate} needPlace={needPlace} places={fillPlaces} born={settings.born ?? null} />}
 
+      {/* One row of buttons; what is used now and then waits in "⋯ More" (components/MemoryActions.tsx). */}
       <div className="flex flex-wrap items-center gap-2">
         <HeartButton memoryId={card.id} viewer={{ id: viewer.id, name: viewer.name }} hearts={hearts} labels={{ heart: t.memory.heart, remove: t.memory.removeHeart }} />
         {canEdit && (
@@ -496,35 +506,40 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
           </Link>
         )}
         <ShareButton lang={lang} title={card.title ?? undefined} />
+        {/* The photo (its high-quality copy when one was kept), a Live Photo's video, or a kept video, as files (components/UpCloseParts.tsx). */}
+        <DownloadButton
+          lang={lang}
+          photo={card.kind === "photo" && full ? { src: mediaUrl(card.bestPath) ?? full, name: downloadName(card) } : null}
+          clip={card.kind === "photo" && card.clipPath ? { src: mediaUrl(card.clipPath)!, name: downloadName({ ...card, fullPath: card.clipPath }) } : null}
+          video={card.kind === "video" && card.videoPath ? { src: mediaUrl(card.videoPath)!, name: downloadName({ ...card, fullPath: card.videoPath }) } : null}
+        />
+        <MemoryActions
+          memoryId={card.id}
+          lang={lang}
+          canEdit={canEdit}
+          canSetCover={isAdmin(viewer) && card.kind === "photo"}
+          isCover={settings.coverMemoryId === card.id}
+          photoSrc={card.kind === "photo" ? full : null}
+          isInvite={settings.invitePhotoFrom === card.id}
+          canDescribe={canEdit && card.kind === "photo" && aiOn}
+          hidden={!!card.hiddenAt}
+          labels={{
+            more: t.memory.more,
+            hide: t.memory.hide,
+            delete: t.common.delete,
+            confirmDelete: t.memory.confirmDelete,
+            setCover: t.memory.setCover,
+            isCover: t.memory.isCover,
+            setInvite: t.memory.setInvite(nameFor(settings, lang)),
+            isInvite: t.memory.isInvite(nameFor(settings, lang)),
+            error: t.common.error,
+            describe: t.memory.describe,
+            describing: t.memory.describing,
+            failed: t.add.aiFailed,
+            suggested: t.add.suggested,
+          }}
+        />
       </div>
-
-      <MemoryActions
-        memoryId={card.id}
-        lang={lang}
-        canEdit={canEdit}
-        canSetCover={isAdmin(viewer) && card.kind === "photo"}
-        isCover={settings.coverMemoryId === card.id}
-        photoSrc={card.kind === "photo" ? full : null}
-        isInvite={settings.invitePhotoFrom === card.id}
-        canDescribe={canEdit && card.kind === "photo" && aiOn}
-        aiNote={card.aiNote}
-        hidden={!!card.hiddenAt}
-        labels={{
-          hide: t.memory.hide,
-          delete: t.common.delete,
-          confirmDelete: t.memory.confirmDelete,
-          setCover: t.memory.setCover,
-          isCover: t.memory.isCover,
-          setInvite: t.memory.setInvite(nameFor(settings, lang)),
-          isInvite: t.memory.isInvite(nameFor(settings, lang)),
-          error: t.common.error,
-          describe: t.memory.describe,
-          describing: t.memory.describing,
-          aiNote: t.memory.aiNote,
-          failed: t.add.aiFailed,
-          suggested: t.add.suggested,
-        }}
-      />
 
       {canPlace && (settings.calmOn || pickable.length > 0) && (
         <WhoSees
@@ -536,6 +551,19 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
           admin={isAdmin(viewer)}
           writing={card.kind === "story"}
         />
+      )}
+
+      {/* What the AI saw in the photo: for admins only, closed (it never reaches anyone else's page). */}
+      {isAdmin(viewer) && card.aiNote && (
+        <details className="rounded-xl border border-dashed border-line bg-card/60 px-4 py-3 text-sm">
+          <summary className="cursor-pointer text-xs text-soft">
+            {t.memory.aiNote}
+            <span className="ms-2 rounded-full bg-glow-soft px-2 py-0.5 text-[11px] font-medium text-ink">{t.memory.adminOnly}</span>
+          </summary>
+          <p className="mt-2 text-soft" lang="en" dir="ltr">
+            {card.aiNote}
+          </p>
+        </details>
       )}
 
       <Comments
@@ -550,7 +578,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
         comments={notes.map((note) => ({ ...note, createdAt: note.createdAt.toISOString(), editedAt: note.editedAt ? note.editedAt.toISOString() : null }))}
         labels={{ title: t.memory.comments, placeholder: t.memory.writeComment, send: t.memory.send, remove: t.memory.deleteComment }}
       />
-    </>
+    </TranslateScope>
   );
 
   return (
@@ -582,6 +610,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
       details={details}
       notice={hiddenNote}
       zoomable={card.kind === "photo" && !!full}
+      peek={peek}
     />
   );
 }

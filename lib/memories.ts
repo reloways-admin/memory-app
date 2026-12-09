@@ -23,6 +23,8 @@ export type MemoryCard = {
   takenAt: Date | null;
   thumbPath: string | null;
   fullPath: string | null;
+  /** The photo in high quality, for downloading only (m/<id>/best.jpg); null for older photos. */
+  bestPath: string | null;
   /** A Live Photo's few moving seconds, when it came with them. */
   clipPath: string | null;
   /** A video kept here (its frame in fullPath and thumbPath), and its length in seconds. */
@@ -108,6 +110,7 @@ export async function loadCards(
       takenAt: memories.takenAt,
       thumbPath: memories.thumbPath,
       fullPath: memories.fullPath,
+      bestPath: memories.bestPath,
       clipPath: memories.clipPath,
       videoPath: memories.videoPath,
       duration: memories.duration,

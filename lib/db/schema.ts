@@ -234,6 +234,11 @@ export const memories = pgTable(
     thumbPath: text("thumb_path"),
     /** A Live Photo's few moving seconds (m/<id>/live.mov or .mp4), played on a long press. */
     clipPath: text("clip_path"),
+    /**
+     * The photo in high quality, for downloading only (m/<id>/best.jpg, up to 4032 px): kept from new
+     * uploads whose photo is bigger than the one shown (fullPath, up to 2048 px). Null for older photos.
+     */
+    bestPath: text("best_path"),
     /** A video kept here (m/<id>/video.mov or .mp4), its frame in fullPath and thumbPath; else videoUrl links one. */
     videoPath: text("video_path"),
     /** A kept video's or recording's length in seconds. */
@@ -365,6 +370,8 @@ export const inbox = pgTable(
     insideYear: integer("inside_year"),
     /** The few moving seconds an iPhone keeps with a Live Photo (m/<id>/live.mov), when brought in with it. */
     clipPath: text("clip_path"),
+    /** The photo in high quality, for downloading (m/<id>/best.jpg); it goes with it into memories.bestPath. */
+    bestPath: text("best_path"),
     /** The AI's 1–5 for how good the picture is to keep: the best of near-identical photos is suggested. */
     quality: integer("quality"),
     /** "photo", or "video": a video file brought in (m/<id>/video.mov), its frame as the photo. */

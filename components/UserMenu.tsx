@@ -7,7 +7,7 @@ import { setLanguage, signOut } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { LANGS, MESSAGES } from "@/lib/i18n/messages";
 import type { Theme } from "@/lib/theme";
-import { AlbumIcon, BellIcon, GlobeIcon, HeartIcon, InboxIcon, KeyIcon, MenuIcon, PlaceIcon, ShowsIcon, SignOutIcon, StackIcon, UserIcon, VoiceIcon } from "./Icons";
+import { AlbumIcon, BellIcon, GlobeIcon, HeartIcon, InboxIcon, KeyIcon, MenuIcon, PlaceIcon, PosterIcon, ShowsIcon, SignOutIcon, StackIcon, UserIcon, VoiceIcon } from "./Icons";
 import { ThemeMenuItem } from "./ThemeSwitch";
 import { chooseView } from "@/app/calm-actions";
 import { useNavLine } from "./NavProgress";
@@ -57,6 +57,7 @@ export function UserMenu({
     review: string;
     places: string;
     shows: string;
+    poster: string;
     voice: string;
     signOut: string;
     pending: string;
@@ -151,6 +152,11 @@ export function UserMenu({
           </Link>
           </>
           )}
+          {/* The printed page is for everyone (app/poster); in the selection there is no «עוד» above, so it is here on a computer too. */}
+          <Link href="/poster" onClick={() => setOpen(false)} className={calm ? item : `${item} min-[1120px]:hidden`}>
+            <PosterIcon size={19} className={icon} />
+            {labels.poster}
+          </Link>
           {admin && !calm && (
             <Link href="/activity" onClick={() => setOpen(false)} className={item}>
               <BellIcon size={19} className={icon} />

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import type { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { decadesBetween, shareOf } from "@/lib/up-close";
+import { peekHref, peekMessage, type PeekMessage } from "@/lib/side-peek";
 import { ChevronIcon, ExpandIcon, InfoIcon, QuoteIcon } from "./Icons";
 
 /** Next's "full" prefetch (the whole page, not only its frame), as `<Link prefetch>` does. */
@@ -24,6 +25,11 @@ const FULL_PREFETCH = "full" as PrefetchKind;
  * strip under it. A tap on the photo (or "Details") shows everything about it; another tap, the
  * picture alone again. Moving to the memories beside it keeps the choice (sessionStorage
  * "memory:info"); a memory opened from the timeline starts with the picture alone.
+ *
+ * Beside the timeline on a computer (`peek`, components/SidePeek.tsx) it is in a narrow panel: the
+ * picture, the film strip and everything about it in one column, without the pill, the ruler or the
+ * distances. It stays in the panel (`?peek=1`) while moving through time; out, Esc, and links that lead
+ * out of the memory are sent to the page (lib/side-peek.ts).
  */
 
 export type UpClosePeer = { id: string; kind: string; full: string | null; ratio: number; title: string | null; text: string; label: string | null };
@@ -79,6 +85,7 @@ export function UpClose({
   details,
   notice,
   zoomable = false,
+  peek = false,
 }: {
   id: string;
   rtl: boolean;
@@ -105,6 +112,8 @@ export function UpClose({
   notice?: ReactNode;
   /** A photo, which opens full size to zoom (a video plays in place). */
   zoomable?: boolean;
+  /** In the panel beside the timeline (see above). */
+  peek?: boolean;
 }) {
   const router = useRouter();
   const slideRef = useRef<HTMLDivElement>(null);
@@ -117,7 +126,9 @@ export function UpClose({
   const [sticky, setSticky] = useState(false);
   const [hideBar, setHideBar] = useState(false);
   // On a phone: false, the picture alone as in a gallery; true, everything about it (see above).
-  const [info, setInfo] = useState(false);
+  const [info, setInfo] = useState(peek);
+  /** Its address: in the panel, the panel's form of the page. */
+  const hrefOf = useCallback((target: string) => (peek ? peekHref(target) : `/m/${target}`), [peek]);
   const swiped = useRef(false);
   const pressedAt = useRef(0);
   const columnRef = useRef<HTMLDivElement>(null);
@@ -131,6 +142,8 @@ export function UpClose({
 
   // Opened from the timeline: the picture alone. Moved here from the one beside it: as it was there.
   useLayoutEffect(() => {
+    // In the panel everything about it shows, always.
+    if (peek) return;
     try {
       if (window.sessionStorage.getItem(OPENING_KEY)) window.sessionStorage.removeItem(INFO_KEY);
       else if (window.sessionStorage.getItem(INFO_KEY)) {
@@ -141,7 +154,7 @@ export function UpClose({
     } catch {
       // Without session storage every memory opens with the picture alone.
     }
-  }, [id, toPhoto]);
+  }, [id, toPhoto, peek]);
 
   const gallery = visual && !info;
   const showInfo = useCallback((on: boolean) => {
@@ -158,17 +171,22 @@ export function UpClose({
 
   // The picture alone fills a phone's screen: the page behind it doesn't scroll.
   useEffect(() => {
-    if (!visual || info || !narrow()) return;
+    if (peek || !visual || info || !narrow()) return;
     const root = document.documentElement;
     const before = root.style.overflow;
     root.style.overflow = "hidden";
     return () => {
       root.style.overflow = before;
     };
-  }, [visual, info]);
+  }, [visual, info, peek]);
 
   // Shown: end the transition that led here, and remember where we are for the way back.
   useEffect(() => {
+    // In the panel: the page is told which memory is on show (to mark it on the timeline); the way back is the page's.
+    if (peek) {
+      window.parent.postMessage({ type: "peek-at", id } satisfies PeekMessage, window.location.origin);
+      return;
+    }
     const done = window.__upCloseShown;
     window.__upCloseShown = undefined;
     if (done) {
@@ -195,14 +213,14 @@ export function UpClose({
       // Without session storage, out goes to the timeline's start.
     }
     remember(id);
-  }, [id]);
+  }, [id, peek]);
 
   // The memories on each side are fetched ahead in full (words, date, people, comments), so moving to
   // one shows it at once instead of waiting for its page. Kept a few minutes; a change made here clears it.
   useEffect(() => {
-    if (prev) router.prefetch(`/m/${prev.id}`, { kind: FULL_PREFETCH });
-    if (next) router.prefetch(`/m/${next.id}`, { kind: FULL_PREFETCH });
-  }, [router, prev, next]);
+    if (prev) router.prefetch(hrefOf(prev.id), { kind: FULL_PREFETCH });
+    if (next) router.prefetch(hrefOf(next.id), { kind: FULL_PREFETCH });
+  }, [router, prev, next, hrefOf]);
 
   // The film strip shows this one in its middle.
   useLayoutEffect(() => {
@@ -254,6 +272,8 @@ export function UpClose({
   /** One distance out (or further), to the timeline at this memory. */
   const out = useCallback(
     (level: number) => {
+      // In the panel: out closes the panel; the timeline is already there beside it.
+      if (peek) return void window.parent.postMessage({ type: "peek-close" } satisfies PeekMessage, window.location.origin);
       if (leaving.current) return;
       leaving.current = true;
       document.cookie = `${ZOOM_COOKIE}=${level}; path=/; max-age=31536000; samesite=lax`;
@@ -278,7 +298,7 @@ export function UpClose({
           }),
       );
     },
-    [id, router],
+    [id, router, peek],
   );
 
   const shift = (px: number, ms = 0) => {
@@ -296,16 +316,16 @@ export function UpClose({
     (target: string, slide: 0 | 1 | -1, ms = 280) => {
       if (moving.current || leaving.current) return;
       moving.current = true;
-      remember(target);
+      if (!peek) remember(target);
       document.documentElement.dataset.vt = "1";
       const width = slideRef.current?.offsetWidth ?? 0;
-      const move = () => router.replace(`/m/${target}`);
+      const move = () => router.replace(hrefOf(target));
       if (!slide || !width || reducedMotion()) return void move();
       shift(physical(slide) * (width + GAP), ms);
       window.setTimeout(move, ms);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [router, rtl],
+    [router, rtl, peek, hrefOf],
   );
   const go = useCallback(
     (dir: 1 | -1, ms?: number) => {
@@ -330,6 +350,48 @@ export function UpClose({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [go, out, rtl]);
+
+  // In the panel beside the timeline: ← → pressed on the page move here too.
+  const goKey = useRef<(key: string) => void>(() => {});
+  useEffect(() => {
+    goKey.current = (key) => (key === "ArrowRight" ? go(rtl ? -1 : 1) : key === "ArrowLeft" ? go(rtl ? 1 : -1) : undefined);
+  });
+  // In the panel: another memory stays in the panel; a link that leads out of the memory (a person, a
+  // place, editing) opens on the page, and the panel closes; a link to another site, in a new tab.
+  useEffect(() => {
+    if (!peek) return;
+    const origin = window.location.origin;
+    const tell = (message: PeekMessage) => window.parent.postMessage(message, origin);
+    const onClick = (event: MouseEvent) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = (event.target as Element | null)?.closest?.("a[href]");
+      if (!(link instanceof HTMLAnchorElement) || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
+      const url = new URL(link.href, window.location.href);
+      // Before the link's own handling (a step on this page inside the panel).
+      event.preventDefault();
+      event.stopPropagation();
+      if (url.origin !== origin) return void window.open(url.href, "_blank", "noopener");
+      const memory = /^\/m\/([^/]+)$/.exec(url.pathname);
+      if (memory) router.replace(peekHref(decodeURIComponent(memory[1])));
+      else tell({ type: "peek-go", href: url.pathname + url.search + url.hash });
+    };
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== origin || event.source !== window.parent) return;
+      const message = peekMessage(event.data);
+      if (message?.type === "peek-open") router.replace(peekHref(message.id));
+      else if (message?.type === "peek-key") goKey.current(message.key);
+    };
+    window.addEventListener("click", onClick, true);
+    window.addEventListener("message", onMessage);
+    return () => {
+      window.removeEventListener("click", onClick, true);
+      window.removeEventListener("message", onMessage);
+      // Taken somewhere other than a memory (after deleting this one, say): the page goes there instead.
+      window.setTimeout(() => {
+        if (!/^\/m\/[^/]+$/.test(window.location.pathname)) tell({ type: "peek-go", href: window.location.pathname + window.location.search });
+      }, 0);
+    };
+  }, [peek, router]);
 
   // A sideways swipe moves through time, following the finger; up and down scrolls the page.
   const swipeStart = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -385,7 +447,7 @@ export function UpClose({
       e.stopPropagation();
       return;
     }
-    if (!visual || e.detail === 0 || !narrow()) return;
+    if (!visual || e.detail === 0 || !narrow() || peek) return;
     const target = e.target as HTMLElement;
     // Only a tap on the picture itself: the arrows on its sides move, a video's own taps, LIVE and a
     // long press (it plays LIVE) stay theirs.
@@ -473,6 +535,48 @@ export function UpClose({
     ) : position ? (
       <p className="mt-3 text-xs tabular-nums text-soft">{position}</p>
     ) : null;
+
+  // In the panel beside the timeline: one column, the date above it (see above).
+  if (peek)
+    return (
+      <div className="px-4 pb-16 pt-4">
+        {/* The site's bars belong to the page around the panel. */}
+        <style>{"[data-chrome]{display:none!important}[data-shell]{padding-bottom:0!important}"}</style>
+        <p className="mb-3 text-[13px] font-semibold text-soft">{here}</p>
+        {notice && <div className="mb-4">{notice}</div>}
+        {visual ? (
+          <>
+            <div className="relative h-[min(58dvh,560px)] overflow-hidden rounded-[18px] bg-print" {...swipe}>
+              <div ref={slideRef} className="relative h-full w-full">
+                {prev && <Peek peer={prev} side={rtl ? 1 : -1} />}
+                {next && <Peek peer={next} side={rtl ? -1 : 1} />}
+                <div className="flex h-full w-full items-center justify-center">{media}</div>
+              </div>
+              {arrow(-1, "absolute start-3 top-1/2 -translate-y-1/2", 40)}
+              {arrow(1, "absolute end-3 top-1/2 -translate-y-1/2", 40)}
+            </div>
+            {film}
+            <div className="mt-7 space-y-7">{details}</div>
+          </>
+        ) : (
+          <>
+            <div className="overflow-x-clip" {...swipe}>
+              <div ref={slideRef} className="relative">
+                {prev && <Peek peer={prev} side={rtl ? 1 : -1} />}
+                {next && <Peek peer={next} side={rtl ? -1 : 1} />}
+                {media}
+              </div>
+            </div>
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <DayButton dir={-1} peer={prev} label={labels.earlier} disabled={writing} onClick={() => go(-1)} />
+              <DayButton dir={1} peer={next} label={labels.later} disabled={writing} onClick={() => go(1)} />
+            </div>
+            {position && <p className="mt-3 text-xs tabular-nums text-soft">{position}</p>}
+            <div className="mt-8 space-y-7">{details}</div>
+          </>
+        )}
+      </div>
+    );
 
   return (
     // On a computer the page keeps room on both sides for the arrows (sides, below), also on a narrow window.

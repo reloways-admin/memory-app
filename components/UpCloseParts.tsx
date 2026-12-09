@@ -47,6 +47,131 @@ export function ShareButton({ lang, title }: { lang: Lang; title?: string }) {
   );
 }
 
+/** A file to download: where it is, and the name it gets ("1979-06-14 Am Meer.jpg"). */
+export type DownloadFile = { src: string; name: string };
+
+const typeOf = (name: string) => (/\.mov$/i.test(name) ? "video/quicktime" : /\.mp4$/i.test(name) ? "video/mp4" : "image/jpeg");
+
+/**
+ * "Download" beside "Share": the photo or the video, as kept here, with its date and title as its name
+ * (lib/download-name.ts). A Live Photo has two files: a short menu offers the photo and its video,
+ * and on a phone both can be saved to its photos at once (through the share sheet; they arrive as a
+ * photo and a video, not joined into one Live Photo again).
+ */
+export function DownloadButton({ lang, photo, clip, video }: { lang: Lang; photo: DownloadFile | null; clip: DownloadFile | null; video: DownloadFile | null }) {
+  const t = MESSAGES[lang];
+  const files = [
+    photo && { ...photo, label: t.upClose.downloadPhoto },
+    clip && { ...clip, label: t.upClose.downloadLive },
+    video && { ...video, label: t.upClose.downloadVideo },
+  ].filter((file): file is DownloadFile & { label: string } => !!file);
+  const [open, setOpen] = useState(false);
+  const [both, setBoth] = useState<File[] | null>(null);
+  // The menu opens under the button, toward the side with room (on a phone the button may sit at either edge).
+  const [flip, setFlip] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const key = files.map((file) => file.src).join("|");
+  useLayoutEffect(() => {
+    if (!open) return;
+    const rect = menuRef.current?.getBoundingClientRect();
+    if (rect && (rect.left < 8 || rect.right > window.innerWidth - 8)) setFlip((was) => !was);
+  }, [open]);
+
+  // Saving both on a phone needs the files before the tap: a phone shares only right after one.
+  useEffect(() => {
+    if (!open || both || typeof navigator.canShare !== "function") return;
+    const wanted = key.split("|").filter(Boolean);
+    if (wanted.length < 2) return;
+    let gone = false;
+    Promise.all(
+      files.map((file) =>
+        fetch(file.src)
+          .then((response) => (response.ok ? response.blob() : Promise.reject(new Error("fetch"))))
+          .then((blob) => new File([blob], file.name, { type: blob.type || typeOf(file.name) })),
+      ),
+    )
+      .then((made) => {
+        if (!gone && navigator.canShare({ files: made })) setBoth(made);
+      })
+      .catch(() => {});
+    return () => {
+      gone = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, both, key]);
+
+  // A tap outside the menu, or Esc, closes it.
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: PointerEvent) => {
+      if (!box.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopImmediatePropagation();
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
+
+  if (files.length === 0) return null;
+  const pill = "inline-flex items-center gap-1.5 rounded-full border border-line px-3.5 py-2 text-sm text-soft hover:text-ink";
+  const icon = (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14" />
+    </svg>
+  );
+  if (files.length === 1)
+    return (
+      <a href={files[0].src} download={files[0].name} className={pill}>
+        {icon}
+        {t.memory.download}
+      </a>
+    );
+
+  const saveBoth = async () => {
+    if (!both) return;
+    setOpen(false);
+    try {
+      await navigator.share({ files: both });
+    } catch {
+      // Closed without choosing.
+    }
+  };
+  return (
+    <div ref={box} className="relative">
+      <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((was) => !was)} className={pill}>
+        {icon}
+        {t.memory.download}
+      </button>
+      {open && (
+        <div ref={menuRef} role="menu" className={`absolute ${flip ? "start-0" : "end-0"} top-full z-30 mt-2 min-w-56 overflow-hidden rounded-[16px] bg-card py-1.5 shadow-[var(--shadow-lift)] ring-1 ring-line`}>
+          {files.map((file) => (
+            <a key={file.src} role="menuitem" href={file.src} download={file.name} onClick={() => setOpen(false)} className="flex items-center gap-3 px-4 py-2.5 text-[15px] hover:bg-raised">
+              {icon}
+              {file.label}
+            </a>
+          ))}
+          {both && (
+            <button type="button" role="menuitem" onClick={saveBoth} className="flex w-full items-center gap-3 px-4 py-2.5 text-start text-[15px] hover:bg-raised">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 15V4M8 7.5l4-3.5 4 3.5M6 11v8.5h12V11" />
+              </svg>
+              {t.upClose.saveBoth}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function subscribeStorage(onChange: () => void) {
   window.addEventListener("storage", onChange);
   return () => window.removeEventListener("storage", onChange);

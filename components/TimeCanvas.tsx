@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { ANCHOR_KEY, OPENING_KEY } from "@/components/UpClose";
+import { SidePeek } from "@/components/SidePeek";
+import { PEEK_MEDIA } from "@/lib/side-peek";
 import { flushSync } from "react-dom";
 import { nameEvent } from "@/app/actions";
 import { formatDate, formatDayRange, monthName, type Lang } from "@/lib/dates";
@@ -617,18 +619,28 @@ export function TimeCanvas({
     };
   }, [level, rows]);
 
+  /** On a computer, the memory beside the timeline (components/SidePeek.tsx), and the one on show in it. */
+  // `n`: each tap is asked anew, also for the memory first opened after moving away from it in the panel.
+  const [peek, setPeek] = useState<{ id: string; n: number } | null>(null);
+  const [peekAt, setPeekAt] = useState<string | null>(null);
+
   /**
    * Open a memory "Up close" (app/m/[id], components/UpClose.tsx): the closest distance, in place, the
-   * tapped photo growing into it. A demo copy (which has no page) opens over the canvas instead.
+   * tapped photo growing into it. On a computer it opens beside the timeline instead, unless asked for
+   * as a full page (`full`). A demo copy (which has no page) opens over the canvas.
    */
   const openItem = useCallback(
-    (id: string, from: HTMLElement | null) => {
+    (id: string, from: HTMLElement | null, full = false) => {
       const index = indexOf.get(id);
       if (index === undefined) return;
       const item = ordered[index];
       // A note written to them opens where the wall shows it (lib/time.ts: noteItems), not as a memory.
       if (item.href) {
         window.location.assign(item.href);
+        return;
+      }
+      if (!item.sim && !full && window.matchMedia(PEEK_MEDIA).matches) {
+        setPeek((was) => ({ id: item.memoryId, n: (was?.n ?? 0) + 1 }));
         return;
       }
       if (!item.sim) {
@@ -680,6 +692,38 @@ export function TimeCanvas({
     },
     [indexOf, ordered, router],
   );
+
+  /** From the panel: the memory on show there, as a full page (its tile growing into it, as before). */
+  const peekFull = useCallback(
+    (memoryId: string) => {
+      const item = ordered.find((entry) => entry.memoryId === memoryId);
+      if (!item) {
+        setPeek(null);
+        router.push(`/m/${memoryId}`);
+        return;
+      }
+      openItem(item.id, document.querySelector<HTMLElement>(`[data-tid="${CSS.escape(item.id)}"]`), true);
+    },
+    [ordered, openItem, router],
+  );
+  const closePeek = useCallback(() => {
+    setPeek(null);
+    setPeekAt(null);
+  }, []);
+
+  // The memory on show beside the timeline is marked on it, and brought into view when out of sight.
+  useEffect(() => {
+    if (!peek || !peekAt) return;
+    const item = ordered.find((entry) => entry.memoryId === peekAt);
+    const tile = item ? document.querySelector<HTMLElement>(`[data-tid="${CSS.escape(item.id)}"]`) : null;
+    if (!tile) return;
+    tile.dataset.peekOn = "";
+    const rect = tile.getBoundingClientRect();
+    if (rect.bottom < 70 || rect.top > window.innerHeight) tile.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+    return () => {
+      delete tile.dataset.peekOn;
+    };
+  }, [peek, peekAt, ordered]);
 
   /** Closer: one distance in; from Moments, the memory in the middle of the screen opens Up close. */
   const closer = useCallback(() => {
@@ -928,6 +972,7 @@ export function TimeCanvas({
       {/* Where you are. */}
       <div
         aria-hidden={!where?.pill}
+        data-peek-center
         className={`glass pointer-events-none fixed left-1/2 top-[66px] z-20 -translate-x-1/2 rounded-full px-3.5 py-1.5 text-[13px] font-semibold shadow-[var(--shadow)] ring-1 ring-line/70 transition-opacity duration-200 ${
           showTools && where?.pill ? "opacity-100" : "opacity-0"
         }`}
@@ -1033,6 +1078,7 @@ export function TimeCanvas({
 
       {/* The distances. */}
       <div
+        data-peek-center
         className={`hide-on-scroll safe-bottom fixed left-1/2 z-30 -translate-x-1/2 transition-[opacity,transform] duration-300 min-[1120px]:bottom-6 ${menu ? "bottom-[92px]" : "bottom-3"} ${
           showTools ? "opacity-100" : "pointer-events-none translate-y-3 opacity-0"
         }`}
@@ -1089,6 +1135,16 @@ export function TimeCanvas({
           viewer={viewer}
           onClose={close}
           onMove={move}
+        />
+      )}
+      {peek && (
+        <SidePeek
+          id={peek.id}
+          ask={peek.n}
+          labels={{ title: t.upClose.side, close: t.common.close, full: t.upClose.fullPage, opening: t.common.opening }}
+          onClose={closePeek}
+          onFull={peekFull}
+          onAt={setPeekAt}
         />
       )}
     </section>

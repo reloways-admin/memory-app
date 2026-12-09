@@ -160,6 +160,15 @@ export const ShowsIcon = (p: Props) => (
   </Svg>
 );
 
+/** A printed sheet with small photos on it (app/poster). */
+export const PosterIcon = (p: Props) => (
+  <Svg {...p}>
+    <rect x="5" y="3" width="14" height="18" rx="2" />
+    <path d="M8.5 7h3v3h-3zM12.5 7h3v3h-3zM8.5 11h3v3h-3zM12.5 11h3v3h-3z" />
+    <path d="M9 17.5h6" />
+  </Svg>
+);
+
 export const KeyIcon = (p: Props) => (
   <Svg {...p}>
     <circle cx="8" cy="15" r="4" />

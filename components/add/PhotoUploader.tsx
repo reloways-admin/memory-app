@@ -14,7 +14,7 @@ import { DateField, type DateState } from "../DateField";
 import { AskIcon, CameraIcon } from "../Icons";
 import { PeoplePicker, type Option } from "../PeoplePicker";
 import { NO_PLACE, PlaceField, type PlaceValue } from "../PlaceField";
-import { blobToBase64, preparePhoto, uploadFile, type PreparedPhoto } from "./photo-files";
+import { bigAsker, blobToBase64, preparePhoto, uploadFile, type PreparedPhoto } from "./photo-files";
 import { PhotoWho } from "./PhotoWho";
 
 type Item = {
@@ -123,6 +123,8 @@ export function PhotoUploader({
   // Going up in the background, as soon as each photo is ready: then saving is quick, and the
   // site can look for faces at once. Kept apart from the page's state, which the work outlives.
   const photos = useRef(new Map<string, PreparedPhoto>());
+  // The high-quality copies already up (m/<id>/best.jpg), by photo, with their size.
+  const bests = useRef(new Map<string, { path: string; bytes: number }>());
   const sends = useRef(new Map<string, Promise<Slot>>());
   const removed = useRef(new Set<string>());
   const pool = useRef<Slot[]>([]);
@@ -162,6 +164,18 @@ export function PhotoUploader({
       const how = await mode.current;
       await uploadFile(slot.full, photo.full, how);
       await uploadFile(slot.thumb, photo.thumb, how);
+      // The photo in high quality, for downloading (components/add/photo-files.ts); without it the photo is still whole.
+      if (photo.best) {
+        const path = `m/${slot.id}/best.jpg`;
+        try {
+          await uploadFile(path, photo.best, how);
+          bests.current.set(key, { path, bytes: photo.best.size });
+          // Up now, so let go of it: a phone holds only so many big pictures in memory.
+          photo.best = null;
+        } catch {
+          bests.current.delete(key);
+        }
+      }
       if (removed.current.has(key)) return slot;
       update(key, { upload: { id: slot.id, state: "sent" } });
       if (looking.current) {
@@ -308,10 +322,13 @@ export function PhotoUploader({
       };
     });
     setItems((list) => [...list, ...fresh]);
+    // An unusually big high-quality copy is kept only if the person says so, asked once for these photos.
+    const keepBig = bigAsker(t.add.bestBig);
     // One at a time: a phone holds only so many full-size photos in memory.
     for (let i = 0; i < fresh.length; i++) {
       try {
         const photo = await preparePhoto(images[i]);
+        keepBig(photo);
         const camera = photo.takenAt ? parseDate(photo.takenAt.slice(0, 10)) : null;
         // From now on the small copy is shown: hundreds of full-size originals would fill a phone's memory.
         const small = URL.createObjectURL(photo.thumb);
@@ -395,6 +412,7 @@ export function PhotoUploader({
         const entries = await eachAtMost(group, SIDE_BY_SIDE, async (item) => {
           const slot = await send(item.key);
           const photo = item.photo!;
+          const best = bests.current.get(item.key);
           const phash = await fingerprint(photo.thumb);
           const own = item.date.precision !== "none" && item.date.value ? item.date : null;
           const fallback = sharedDate.precision !== "none" && sharedDate.value ? sharedDate : null;
@@ -405,9 +423,10 @@ export function PhotoUploader({
             id: slot.id,
             fullPath: slot.full,
             thumbPath: slot.thumb,
+            bestPath: best?.path ?? null,
             width: photo.width,
             height: photo.height,
-            bytes: photo.full.size + photo.thumb.size,
+            bytes: photo.full.size + photo.thumb.size + (best?.bytes ?? 0),
             takenAt: item.fromCamera ? photo.takenAt : null,
             lat: photo.lat,
             lng: photo.lng,

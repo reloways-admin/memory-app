@@ -10,7 +10,8 @@ const MAX_BYTES = 25 * 1024 * 1024;
 /**
  * Online: gives the browser a short-lived permission to put one photo straight into the
  * private Blob store (so photos never pass through a server function). Only members, only
- * our own paths (m/<id>/full.jpg), only images, a Live Photo's short clip (m/<id>/live.mov),
+ * our own paths (m/<id>/full.jpg, and its high-quality copy for downloading m/<id>/best.jpg),
+ * only images, a Live Photo's short clip (m/<id>/live.mov),
  * a video (m/<id>/video.mov, up to VIDEO_MAX_BYTES, sent in parts) and a recording
  * (m/<id>/audio.m4a and the like, lib/audio.ts).
  */

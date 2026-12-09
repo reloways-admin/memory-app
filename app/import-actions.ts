@@ -12,7 +12,7 @@ import { inbox, memories, memoryPeople, people, places } from "@/lib/db/schema";
 import { parseDate, type Lang } from "@/lib/dates";
 import { isLang } from "@/lib/i18n/messages";
 import { getSettings } from "@/lib/memories";
-import { deleteMedia, isClipPath, isSafeMediaPath, isVideoPath, readMedia, VIDEO_MAX_BYTES } from "@/lib/storage";
+import { deleteMedia, isBestPath, isClipPath, isSafeMediaPath, isVideoPath, readMedia, VIDEO_MAX_BYTES } from "@/lib/storage";
 import { AiError, aiEnabled, sortImportedPhotos, suggestPlaces } from "@/lib/ai";
 import { byTime, clueLine, findPlace, knownLine, type KnownPlace, type PlaceClue, type PlaceNames } from "@/lib/import/places";
 import { namesLater } from "@/lib/translate-run";
@@ -55,6 +55,8 @@ const incoming = z.object({
   thumbPath: z.string().max(200),
   /** A Live Photo's clip, brought in with its photo (m/<id>/live.mov). */
   clipPath: z.string().max(200).nullable().optional(),
+  /** The photo in high quality, for downloading (m/<id>/best.jpg), when one was kept. */
+  bestPath: z.string().max(200).nullable().optional(),
   /** A video of its own (m/<id>/video.mov): its frame is the photo above. */
   kind: z.enum(["photo", "video"]).optional(),
   videoPath: z.string().max(200).nullable().optional(),
@@ -83,6 +85,7 @@ export async function addToInbox(items: unknown): Promise<{ ok: boolean }> {
     if (!isSafeMediaPath(item.fullPath) || !isSafeMediaPath(item.thumbPath)) return { ok: false };
     if (item.fullPath !== `m/${item.id}/full.jpg` || item.thumbPath !== `m/${item.id}/thumb.jpg`) return { ok: false };
     if (item.clipPath && !isClipPath(item.clipPath, item.id)) return { ok: false };
+    if (item.bestPath && !isBestPath(item.bestPath, item.id)) return { ok: false };
     if ((item.kind === "video") !== !!item.videoPath) return { ok: false };
     if (item.videoPath && !isVideoPath(item.videoPath, item.id)) return { ok: false };
   }
@@ -95,6 +98,7 @@ export async function addToInbox(items: unknown): Promise<{ ok: boolean }> {
       return {
         ...item,
         clipPath: item.clipPath ?? null,
+        bestPath: item.bestPath ?? null,
         kind: item.kind ?? "photo",
         videoPath: item.videoPath ?? null,
         duration: item.duration ?? null,
@@ -580,6 +584,7 @@ export async function publishInbox(ids: unknown, changes: unknown = {}): Promise
       lng: row.reprint ? null : row.lng,
       fullPath: row.fullPath,
       thumbPath: row.thumbPath,
+      bestPath: row.bestPath,
       clipPath: row.clipPath,
       width: row.width,
       height: row.height,
@@ -634,11 +639,11 @@ export async function discardInbox(ids: unknown): Promise<{ ok: true; count: num
   if (!parsed.success) return { ok: false };
   const db = await getDb();
   const rows = await db
-    .select({ id: inbox.id, fullPath: inbox.fullPath, thumbPath: inbox.thumbPath, clipPath: inbox.clipPath, videoPath: inbox.videoPath })
+    .select({ id: inbox.id, fullPath: inbox.fullPath, thumbPath: inbox.thumbPath, bestPath: inbox.bestPath, clipPath: inbox.clipPath, videoPath: inbox.videoPath })
     .from(inbox)
     .where(and(eq(inbox.ownerId, viewer.id), inArray(inbox.id, parsed.data)));
   if (rows.length === 0) return { ok: true, count: 0 };
-  await deleteMedia(rows.flatMap((row) => [row.fullPath, row.thumbPath, row.clipPath, row.videoPath]));
+  await deleteMedia(rows.flatMap((row) => [row.fullPath, row.thumbPath, row.bestPath, row.clipPath, row.videoPath]));
   await db.delete(inbox).where(inArray(inbox.id, rows.map((row) => row.id)));
   revalidatePath("/inbox");
   return { ok: true, count: rows.length };

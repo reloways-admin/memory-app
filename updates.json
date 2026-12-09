@@ -2,6 +2,30 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.68",
+      "date": "2026-12-09",
+      "notes": {
+        "he": [
+          "דף חדש «להדפסה»: כל הזיכרונות בדף אחד בגודל A5, כרשת לפי הזמן או כפסיפס, תמונה אחת שבנויה מכל התמונות. מורידים כ-PDF או JPG. כל אחד מדפיס ממה שהוא רואה.",
+          "במחשב, זיכרון מציר הזמן נפתח בפאנל בצד, בלי לעזוב את הציר. בעמוד של תמונה או סרטון יש כפתור «להוריד».",
+          "תמונות חדשות נשמרות גם בעותק באיכות גבוהה להורדה. אם הקובץ גדול במיוחד, שואלים קודם.",
+          "עמוד הזיכרון שקט יותר: שורת פעולות אחת עם «עוד», ורשימת פרטים מסודרת. «מה ה־AI רואה בתמונה» מופיע רק למנהלים."
+        ],
+        "de": [
+          "Neue Seite „Drucken“: alle Erinnerungen auf einer A5-Seite, als Raster nach der Zeit oder als Mosaik, ein Bild aus allen Fotos. Als PDF oder JPG herunterladen. Jede Person druckt, was sie sieht.",
+          "Am Computer öffnet sich eine Erinnerung aus der Zeitleiste in einem Seitenfeld, ohne die Zeitleiste zu verlassen. Fotos und Videos haben einen Knopf „Herunterladen“.",
+          "Neue Fotos werden zusätzlich in hoher Qualität zum Herunterladen gespeichert. Ist eine Datei sehr groß, wird vorher gefragt.",
+          "Die Seite einer Erinnerung ist ruhiger: eine Zeile mit Aktionen und „Mehr“, darunter eine geordnete Liste der Angaben. „Was die KI im Foto sieht“ sehen nur Admins."
+        ],
+        "en": [
+          "New \"Print\" page: all the memories on one A5 page, as a grid in time or as a mosaic, one photo made of all the photos. Download it as a PDF or JPG. Everyone prints what they see.",
+          "On a computer, a memory from the timeline opens in a side panel, so you stay on the timeline. Photos and videos have a \"Download\" button.",
+          "New photos are also kept in high quality for downloading. If a file is very large, you are asked first.",
+          "A memory's page is calmer: one row of actions with \"More\", and a tidy list of details. \"What the AI sees in the photo\" is shown to admins only."
+        ]
+      }
+    },
+    {
       "version": "0.6.67",
       "date": "2026-12-09",
       "notes": {

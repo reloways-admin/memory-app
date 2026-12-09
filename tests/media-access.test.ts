@@ -23,8 +23,8 @@ beforeAll(async () => {
     { id: "lena0001", name: "Lena", role: "member", fullView: true },
   ]);
   await db.insert(memories).values([
-    { id: "inside01", kind: "photo", text: "", calm: "in", authorId: "ruth0001", ...photo("inside01") },
-    { id: "personal", kind: "photo", text: "", calm: "personal", authorId: "ruth0001", ...photo("personal") },
+    { id: "inside01", kind: "photo", text: "", calm: "in", authorId: "ruth0001", ...photo("inside01"), bestPath: "m/inside01/best.jpg" },
+    { id: "personal", kind: "photo", text: "", calm: "personal", authorId: "ruth0001", ...photo("personal"), bestPath: "m/personal/best.jpg" },
     { id: "hidden01", kind: "photo", text: "", calm: "in", authorId: "ruth0001", hiddenAt: new Date(), ...photo("hidden01") },
     { id: "keptanna", kind: "photo", text: "", authorId: "ruth0001", hiddenAt: new Date(), onlyFor: ["anna0001"], ...photo("keptanna") },
     { id: "annaown1", kind: "photo", text: "", calm: "personal", authorId: "anna0001", ...photo("annaown1") },
@@ -43,7 +43,7 @@ beforeAll(async () => {
     },
   ]);
   await db.insert(settings).values({ id: 1, name: "Karl", calmOn: true, coverMemoryId: "coverpic", invitePhoto: "m/invitepic1/invite.jpg" });
-  await db.insert(inbox).values({ id: "waiting1", ownerId: "lena0001", source: "files", fullPath: "m/waiting1/full.jpg", thumbPath: "m/waiting1/thumb.jpg", width: 10, height: 10, bytes: 10 });
+  await db.insert(inbox).values({ id: "waiting1", ownerId: "lena0001", source: "files", fullPath: "m/waiting1/full.jpg", thumbPath: "m/waiting1/thumb.jpg", bestPath: "m/waiting1/best.jpg", width: 10, height: 10, bytes: 10 });
   // A photo hidden from the family, shown inside a chat moment of the selection; a chat moment waiting in Lena's "To review".
   await db.insert(memories).values([
     { id: "hidinchat", kind: "photo", text: "", authorId: "ruth0001", hiddenAt: new Date(), ...photo("hidinchat") },
@@ -92,6 +92,16 @@ describe("who may open a stored file (/media)", () => {
     expect(await mayOpen(db, lena, "m/keptanna/full.jpg")).toBe(false);
     expect(await mayOpen(db, anna, "m/old00001/invite.jpg")).toBe(false);
     expect(await mayOpen(db, anna, "m/nobody01/face.jpg")).toBe(false);
+  });
+
+  it("a photo's high-quality copy for downloading opens exactly as the photo does, and only when one was kept", async () => {
+    expect(await mayOpen(db, anna, "m/inside01/best.jpg")).toBe(true);
+    expect(await mayOpen(db, anna, "m/personal/best.jpg")).toBe(false);
+    expect(await mayOpen(db, lena, "m/personal/best.jpg")).toBe(true);
+    expect(await mayOpen(db, lena, "m/waiting1/best.jpg")).toBe(true);
+    expect(await mayOpen(db, anna, "m/waiting1/best.jpg")).toBe(false);
+    // An older photo has no copy: the address leads nowhere.
+    expect(await mayOpen(db, anna, "m/coverpic/best.jpg")).toBe(false);
   });
 
   it("a photo hidden from the family stays hidden inside a chat moment; what waits in To review opens only for its bringer", async () => {

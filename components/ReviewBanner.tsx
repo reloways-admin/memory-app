@@ -12,7 +12,7 @@ export function ReviewBanner({ count, text, note, cta }: { count: number; text: 
   const pathname = usePathname();
   if (count === 0 || pathname.startsWith("/inbox") || pathname.startsWith("/import")) return null;
   return (
-    <div className="border-b border-glow/30 bg-glow-soft" role="status">
+    <div data-chrome className="border-b border-glow/30 bg-glow-soft" role="status">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 md:px-8">
         <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-glow opacity-60 motion-reduce:hidden" />

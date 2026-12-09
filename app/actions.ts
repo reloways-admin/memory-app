@@ -56,7 +56,7 @@ import { dateValue, parseDate, type Lang } from "@/lib/dates";
 import { hashToken, newId, newToken } from "@/lib/ids";
 import { isLang, LANGS } from "@/lib/i18n/messages";
 import { DEFAULT_LANG, LANG_COOKIE } from "@/lib/i18n";
-import { deleteMedia, isAudioPath, isSafeMediaPath, readMedia, saveMedia, storageMode } from "@/lib/storage";
+import { deleteMedia, isAudioPath, isBestPath, isSafeMediaPath, readMedia, saveMedia, storageMode } from "@/lib/storage";
 import { AUDIO_EXTS, audioPathFor, cleanPeaks, type AudioExt } from "@/lib/audio";
 import { threadFiles } from "@/lib/thread";
 import { dayOf, fetchAlbum, isGoogleAlbumUrl, isGoogleImageUrl, sized } from "@/lib/import/google-album";
@@ -223,9 +223,11 @@ const photoItem = dateInput.extend({
   id: z.string().regex(/^[a-z0-9]{8,20}$/),
   fullPath: z.string(),
   thumbPath: z.string(),
+  /** The photo in high quality, for downloading (m/<id>/best.jpg), when one was kept. */
+  bestPath: z.string().max(200).nullable().optional(),
   width: z.number().int().positive().max(20000),
   height: z.number().int().positive().max(20000),
-  bytes: z.number().int().nonnegative().max(50_000_000),
+  bytes: z.number().int().nonnegative().max(80_000_000),
   takenAt: z.string().max(30).optional().nullable(),
   lat: z.number().min(-90).max(90).optional().nullable(),
   lng: z.number().min(-180).max(180).optional().nullable(),
@@ -305,6 +307,7 @@ export async function createPhotoMemories(input: unknown): Promise<{ ok: true; c
   for (const item of items) {
     if (!isSafeMediaPath(item.fullPath) || !isSafeMediaPath(item.thumbPath)) return { ok: false };
     if (item.fullPath !== `m/${item.id}/full.jpg` || item.thumbPath !== `m/${item.id}/thumb.jpg`) return { ok: false };
+    if (item.bestPath && !isBestPath(item.bestPath, item.id)) return { ok: false };
   }
   const db = await getDb();
   // Saved already by this member on an earlier try whose answer never came (the photos go up once,
@@ -337,6 +340,7 @@ export async function createPhotoMemories(input: unknown): Promise<{ ok: true; c
       lng: item.lng ?? null,
       fullPath: item.fullPath,
       thumbPath: item.thumbPath,
+      bestPath: item.bestPath ?? null,
       width: item.width,
       height: item.height,
       bytes: item.bytes,
@@ -384,7 +388,7 @@ export async function dropUploads(ids: unknown): Promise<{ ok: boolean }> {
   const gone: string[] = [];
   for (const id of parsed.data) {
     if (!(await freshIds(db, [id]))) continue;
-    await deleteMedia([`m/${id}/full.jpg`, `m/${id}/thumb.jpg`]);
+    await deleteMedia([`m/${id}/full.jpg`, `m/${id}/thumb.jpg`, `m/${id}/best.jpg`]);
     gone.push(id);
   }
   await dropWaiting(db, gone, viewer.id);
@@ -554,7 +558,7 @@ export async function saveTranscript(id: string, text: unknown): Promise<{ ok: b
 
 async function editableMemory(db: Db, viewer: Viewer, id: string) {
   const rows = await db
-    .select({ id: memories.id, authorId: memories.authorId, fullPath: memories.fullPath, thumbPath: memories.thumbPath, clipPath: memories.clipPath, videoPath: memories.videoPath, audioPath: memories.audioPath, thread: memories.thread })
+    .select({ id: memories.id, authorId: memories.authorId, fullPath: memories.fullPath, thumbPath: memories.thumbPath, bestPath: memories.bestPath, clipPath: memories.clipPath, videoPath: memories.videoPath, audioPath: memories.audioPath, thread: memories.thread })
     .from(memories)
     .where(eq(memories.id, id))
     .limit(1);
@@ -763,7 +767,7 @@ export async function deleteMemory(id: string, stay = false): Promise<void> {
     await db.update(settings).set({ invitePhoto: null, invitePhotoFrom: null }).where(eq(settings.id, 1));
     await deleteMedia([invite.path]);
   }
-  await deleteMedia([row.fullPath, row.thumbPath, row.clipPath, row.videoPath, row.audioPath, ...threadFiles(row.thread)]);
+  await deleteMedia([row.fullPath, row.thumbPath, row.bestPath, row.clipPath, row.videoPath, row.audioPath, ...threadFiles(row.thread)]);
   refresh();
   if (stay === true) return;
   redirect("/");
@@ -1968,6 +1972,9 @@ export async function bringGoogleItems(input: unknown): Promise<{ ok: true; ids:
       const [full, thumb] = await Promise.all([download(sized(item.baseUrl, 2048)), download(sized(item.baseUrl, 640))]);
       await saveMedia(`m/${id}/full.jpg`, full);
       await saveMedia(`m/${id}/thumb.jpg`, thumb);
+      // The photo in high quality too, for downloading (components/add/photo-files.ts BEST_SIZE); without it the photo is still whole.
+      const best = Math.max(item.width, item.height) > 2048 ? await download(sized(item.baseUrl, 4032)).catch(() => null) : null;
+      if (best) await saveMedia(`m/${id}/best.jpg`, best);
       const date = parseDate(item.date, item.approx);
       const takenAt = cameraTime(item.clock);
       await db.insert(inbox).values({
@@ -1976,9 +1983,10 @@ export async function bringGoogleItems(input: unknown): Promise<{ ok: true; ids:
         source: "google",
         fullPath: `m/${id}/full.jpg`,
         thumbPath: `m/${id}/thumb.jpg`,
+        bestPath: best ? `m/${id}/best.jpg` : null,
         width: Math.round(item.width * scale),
         height: Math.round(item.height * scale),
-        bytes: full.byteLength + thumb.byteLength,
+        bytes: full.byteLength + thumb.byteLength + (best?.byteLength ?? 0),
         takenAt,
         date: date.precision === "none" ? null : (item.date ?? null),
         approx: date.approx,

@@ -8,7 +8,7 @@ import { fileFingerprint, fingerprints, isPhotoFile, type PickedFile } from "@/l
 import { exportPath, isTelegramExtra, readTelegramExport, type ChatPhoto } from "@/lib/import/telegram";
 import { chatPhotosFromHtml, htmlPagesInOrder, readTelegramHtml } from "@/lib/import/telegram-html";
 import { clipTarget, isClipFile, pairClips, VIDEO_MAX_BYTES, videoTarget } from "@/lib/import/live-pairs";
-import { preparePhoto, prepareVideo, uploadFile, type PreparedVideo } from "@/components/add/photo-files";
+import { bigAsker, preparePhoto, prepareVideo, uploadFile, type PreparedVideo } from "@/components/add/photo-files";
 
 export type PhotoStats = { found: number; duplicates: number; unreadable: number; heic: number; fromChat: number; clips: number; videos: number; uploaded: number; toUpload: number };
 export const EMPTY_STATS: PhotoStats = { found: 0, duplicates: 0, unreadable: 0, heic: 0, fromChat: 0, clips: 0, videos: 0, uploaded: 0, toUpload: 0 };
@@ -22,9 +22,16 @@ const CHUNK = 6;
  */
 export async function bringPhotos(
   picked: PickedFile[],
-  options: { chatPhotos?: ChatPhoto[]; source?: "files" | "folder" | "telegram" | "whatsapp"; onStats: (stats: PhotoStats, phase: "reading" | "uploading") => void },
+  options: {
+    chatPhotos?: ChatPhoto[];
+    source?: "files" | "folder" | "telegram" | "whatsapp";
+    onStats: (stats: PhotoStats, phase: "reading" | "uploading") => void;
+    /** Asked once when a photo's high-quality copy is unusually big (components/add/photo-files.ts); without it, kept. */
+    bigQuestion?: (mb: number) => string;
+  },
 ): Promise<PhotoStats> {
   const counts: PhotoStats = { ...EMPTY_STATS };
+  const keepBig = options.bigQuestion ? bigAsker(options.bigQuestion) : () => {};
   const show = () => options.onStats({ ...counts }, phase);
   let phase: "reading" | "uploading" = "reading";
 
@@ -86,6 +93,16 @@ export async function bringPhotos(
       const slot = slots[i];
       await uploadFile(slot.full, item.prepared.full, mode);
       await uploadFile(slot.thumb, item.prepared.thumb, mode);
+      // The photo in high quality, for downloading; without it the photo is still whole.
+      let bestPath: string | null = null;
+      if (item.prepared.best) {
+        try {
+          await uploadFile(`m/${slot.id}/best.jpg`, item.prepared.best, mode);
+          bestPath = `m/${slot.id}/best.jpg`;
+        } catch {
+          bestPath = null;
+        }
+      }
       // The clip as it came from the phone: a few seconds, too short to be worth making smaller here.
       // A video as it came: big ones go up in parts (components/add/photo-files.ts).
       let videoPath: string | null = null;
@@ -120,12 +137,13 @@ export async function bringPhotos(
         fullPath: slot.full,
         thumbPath: slot.thumb,
         clipPath,
+        bestPath,
         kind: videoPath ? ("video" as const) : ("photo" as const),
         videoPath,
         duration: item.video ? item.video.duration : null,
         width: item.prepared.width,
         height: item.prepared.height,
-        bytes: item.prepared.full.size + (clipPath && item.clip ? item.clip.size : 0) + (videoPath && item.video ? item.video.file.size : 0),
+        bytes: item.prepared.full.size + (bestPath && item.prepared.best ? item.prepared.best.size : 0) + (clipPath && item.clip ? item.clip.size : 0) + (videoPath && item.video ? item.video.file.size : 0),
         takenAt,
         date: takenAt ? takenAt.slice(0, 10) : (fromName?.day ?? null),
         dateSource,
@@ -148,6 +166,7 @@ export async function bringPhotos(
     let prepared;
     try {
       prepared = video ? await prepareVideo(item.file) : await preparePhoto(item.file);
+      keepBig(prepared);
     } catch {
       counts.unreadable++;
       // An iPhone's HEIC photo opens only in Safari (and on the iPhone itself): say so.

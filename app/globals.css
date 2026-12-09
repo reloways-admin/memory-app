@@ -346,3 +346,24 @@ select.field[dir="rtl"] {
     padding-inline-end: min(560px, 50vw);
   }
 }
+
+/* A memory beside the timeline on a computer (components/SidePeek.tsx): the panel at the start of the
+   reading direction, under the site's bar; the page steps aside so all of it stays in view, nothing darkens.
+   What stands in the middle of the screen (the year, the distances) moves to the middle of what is left. */
+:root { --peek-w: clamp(420px, 36vw, 620px); }
+.side-peek { width: var(--peek-w); animation: peek-in 280ms cubic-bezier(.2, .8, .2, 1) both; }
+:root[dir="rtl"] .side-peek { --peek-from: 100%; }
+@keyframes peek-in { from { transform: translateX(var(--peek-from, -100%)); } }
+main { transition: padding-inline-start 280ms cubic-bezier(.2, .8, .2, 1); }
+html[data-peek] main { padding-inline-start: var(--peek-w); }
+html[data-peek][dir="rtl"] [data-peek-center] { left: calc(50% - var(--peek-w) / 2); }
+html[data-peek][dir="ltr"] [data-peek-center] { left: calc(50% + var(--peek-w) / 2); }
+html[data-peek] [data-peek-start] { inset-inline-start: calc(var(--peek-w) + 1.5rem); }
+/* The memory on show, marked on the timeline. */
+[data-peek-on][data-media],
+[data-peek-on] [data-media],
+[data-peek-on]:not([data-media]):not(:has([data-media])) { outline: 3px solid var(--glow); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .side-peek { animation: none; }
+  main { transition: none; }
+}

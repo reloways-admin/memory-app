@@ -1,13 +1,22 @@
 /**
  * Getting a photo ready in the browser, before anything is sent: the camera's date and place
- * (EXIF), and two JPEG sizes. The original never leaves the device; only these two are stored.
+ * (EXIF), and JPEG sizes: the one shown (full, up to 2048 px), a small one, and for a photo bigger
+ * than the one shown, a high-quality copy for downloading (best, up to 4032 px, an iPhone photo's
+ * own size). The original file never leaves the device.
  */
 export const FULL_SIZE = 2048;
 export const THUMB_SIZE = 640;
+export const BEST_SIZE = 4032;
+/** A high-quality copy above this, even at a little less quality, is unusually big: the person is asked first. */
+export const BEST_BIG = 6 * 1024 * 1024;
 
 export type PreparedPhoto = {
   full: Blob;
   thumb: Blob;
+  /** The copy for downloading, or null when the photo is no bigger than the one shown. */
+  best: Blob | null;
+  /** The copy is unusually big (BEST_BIG): kept only if the person says so (keepBig). */
+  bestBig: boolean;
   width: number;
   height: number;
   /** The camera's clock as "YYYY-MM-DDTHH:MM:SS" (no time zone), or null. */
@@ -74,8 +83,11 @@ export function draw(bitmap: ImageBitmap, max: number): HTMLCanvasElement {
   return canvas;
 }
 
-/** Throws when the browser can't open the file (e.g. HEIC outside Safari). */
-export async function preparePhoto(file: File): Promise<PreparedPhoto> {
+/**
+ * Throws when the browser can't open the file (e.g. HEIC outside Safari). `best: false` skips the
+ * high-quality copy (a chat moment's photos, which are shown inside the moment only).
+ */
+export async function preparePhoto(file: File, options: { best?: boolean } = {}): Promise<PreparedPhoto> {
   const camera = await readCamera(file);
   // "from-image" turns the photo the way the camera held it.
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
@@ -83,10 +95,44 @@ export async function preparePhoto(file: File): Promise<PreparedPhoto> {
     const fullCanvas = draw(bitmap, FULL_SIZE);
     const full = await toJpeg(fullCanvas, 0.85);
     const thumb = await toJpeg(draw(bitmap, THUMB_SIZE), 0.8);
-    return { full, thumb, width: fullCanvas.width, height: fullCanvas.height, ...camera };
+    const { best, bestBig } = options.best === false ? { best: null, bestBig: false } : await bestCopy(bitmap);
+    return { full, thumb, best, bestBig, width: fullCanvas.width, height: fullCanvas.height, ...camera };
   } finally {
     bitmap.close();
   }
+}
+
+/** The high-quality copy: only for a photo bigger than the one shown; a little less quality if it comes out very big. */
+async function bestCopy(bitmap: ImageBitmap): Promise<{ best: Blob | null; bestBig: boolean }> {
+  if (Math.max(bitmap.width, bitmap.height) <= FULL_SIZE) return { best: null, bestBig: false };
+  try {
+    const canvas = draw(bitmap, BEST_SIZE);
+    try {
+      let best = await toJpeg(canvas, 0.9);
+      if (best.size > BEST_BIG) best = await toJpeg(canvas, 0.85);
+      return { best, bestBig: best.size > BEST_BIG };
+    } finally {
+      // A phone holds only so many big pictures in memory: this one is let go at once.
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  } catch {
+    // Too big for this browser to draw: the photo is kept as shown, without the copy.
+    return { best: null, bestBig: false };
+  }
+}
+
+/**
+ * Asks once per upload whether to keep unusually big copies (BEST_BIG); the answer holds for the
+ * rest of that upload. `question` gets the size in MB.
+ */
+export function bigAsker(question: (mb: number) => string): (photo: PreparedPhoto) => void {
+  let answer: boolean | null = null;
+  return (photo) => {
+    if (!photo.best || !photo.bestBig) return;
+    answer ??= window.confirm(question(Math.round((photo.best.size / 1024 / 1024) * 10) / 10));
+    if (!answer) photo.best = null;
+  };
 }
 
 export type PreparedVideo = PreparedPhoto & {
@@ -154,7 +200,8 @@ export async function prepareVideo(file: File): Promise<PreparedVideo> {
       const thumb = await toJpeg(draw(bitmap, THUMB_SIZE), 0.8);
       const { videoRecordedAt } = await import("@/lib/import/video-date");
       const when = await videoRecordedAt(async (start, length) => new Uint8Array(await file.slice(start, start + length).arrayBuffer()), file.size).catch(() => null);
-      return { full, thumb, width: fullCanvas.width, height: fullCanvas.height, takenAt: when ? cameraClock(when) : null, lat: null, lng: null, duration, first };
+      // A video is kept as it came: its frame needs no copy of its own.
+      return { full, thumb, best: null, bestBig: false, width: fullCanvas.width, height: fullCanvas.height, takenAt: when ? cameraClock(when) : null, lat: null, lng: null, duration, first };
     } finally {
       bitmap.close();
     }

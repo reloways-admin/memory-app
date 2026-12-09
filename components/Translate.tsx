@@ -1,12 +1,13 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { createContext, use, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { translateRefs } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { readerBlock } from "@/lib/bilingual";
 import { guessLang } from "@/lib/lang-guess";
+import { tagsFrom } from "@/lib/tag-list";
 import type { TextKind, TextRef } from "@/lib/translate";
 
 export type Part = { kind: TextKind; id: string; text: string; className?: string; as?: "p" | "h1" | "h2" | "h3" };
@@ -33,7 +34,10 @@ export function Translatable(props: { lang: Lang; parts: Part[]; canTranslate: b
   return <TranslatableIn key={props.lang} {...props} />;
 }
 
-function TranslatableIn({ lang, parts, canTranslate, kept }: { lang: Lang; parts: Part[]; canTranslate: boolean; kept?: Record<string, string> }) {
+type Props = { lang: Lang; parts: Part[]; canTranslate: boolean; kept?: Record<string, string> };
+
+/** The state behind a set of words shown in the reader's language: what each part shows, and the switch to the original. */
+function useTranslated({ lang, parts, canTranslate, kept }: Props) {
   const t = MESSAGES[lang];
   const filled = parts.filter((part) => part.text.trim());
   const keyOf = (part: Part) => `${part.kind}:${part.id}`;
@@ -78,58 +82,158 @@ function TranslatableIn({ lang, parts, canTranslate, kept }: { lang: Lang; parts
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showing]);
 
+  const changed = changes(texts);
+  const toggle = () => {
+    if (showing && changed) {
+      setShowing(false);
+      return;
+    }
+    if (!missing.length) {
+      setShowing(true);
+      return;
+    }
+    setFailed(false);
+    start(async () => {
+      const refs: TextRef[] = missing.map((part) => ({ kind: part.kind, id: part.id }));
+      const result = await translateRefs(refs, lang);
+      if (result.ok) {
+        setTexts((had) => ({ ...had, ...result.texts }));
+        setShowing(true);
+      } else setFailed(true);
+    });
+  };
+
+  /** What a part shows: the reader's own part of it, its translation, or the words as written. */
+  const view = (part: Part) => {
+    const own = whole ? null : ownOf(part);
+    const key = keyOf(part);
+    const translated = !own && showing && texts[key]?.trim() && texts[key].trim() !== part.text.trim() ? texts[key] : null;
+    return { text: own ?? translated ?? part.text, inLang: !!(translated || own) };
+  };
+
+  return {
+    t,
+    lang,
+    parts,
+    view,
+    owned: owned.length > 0,
+    whole,
+    flipWhole: () => setWhole((was) => !was),
+    // Something to switch: a translation that changes the words, or words in another language.
+    canSwitch: changed || (canTranslate && foreign),
+    from: showing && source && changed ? (t.translate.langNames[source] ?? source) : null,
+    busy: pending || making,
+    original: showing && changed,
+    failed,
+    toggle,
+  };
+}
+
+type Translated = ReturnType<typeof useTranslated>;
+
+/** "Translated from German · Show original" (or "Translate"), and the note when it failed. */
+function SwitchLine({ state, className }: { state: Translated; className: string }) {
+  const { t } = state;
+  return (
+    <span className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-faint ${className}`}>
+      {state.from && <span>{t.translate.from(state.from)}</span>}
+      <button type="button" disabled={state.busy} onClick={state.toggle} className="font-medium text-soft underline-offset-2 hover:text-ink hover:underline disabled:opacity-60">
+        {state.busy ? t.translate.working : state.original ? t.translate.original : t.translate.button}
+      </button>
+      {state.failed && <span>{t.translate.failed}</span>}
+    </span>
+  );
+}
+
+/** "Only my language" / "All languages", for words written in two languages. */
+function WholeButton({ state, className }: { state: Translated; className: string }) {
+  return (
+    <button type="button" onClick={state.flipWhole} className={`block text-xs font-medium text-soft underline-offset-2 hover:text-ink hover:underline ${className}`}>
+      {state.whole ? state.t.translate.ownOnly : state.t.translate.allLangs}
+    </button>
+  );
+}
+
+function TranslatableIn(props: Props) {
+  const state = useTranslated(props);
   return (
     <>
-      {parts.map((part) => {
-        const Tag = part.as ?? "p";
-        const key = `${part.kind}:${part.id}`;
-        const own = whole ? null : ownOf(part);
-        const translated = !own && showing && texts[key]?.trim() && texts[key].trim() !== part.text.trim() ? texts[key] : null;
+      {props.parts.map((part) => {
         if (!part.text.trim()) return null;
+        const Tag = part.as ?? "p";
+        const shown = state.view(part);
         return (
-          <Tag key={key} className={part.className} lang={translated || own ? lang : undefined} dir="auto">
-            {own ?? translated ?? part.text}
+          <Tag key={`${part.kind}:${part.id}`} className={part.className} lang={shown.inLang ? props.lang : undefined} dir="auto">
+            {shown.text}
           </Tag>
         );
       })}
-      {owned.length > 0 && (
-        <button type="button" onClick={() => setWhole(!whole)} className="mt-2 block text-xs font-medium text-soft underline-offset-2 hover:text-ink hover:underline">
-          {whole ? t.translate.ownOnly : t.translate.allLangs}
-        </button>
-      )}
-      {(changes(texts) || (canTranslate && foreign)) && (
-        <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-faint">
-          {showing && source && changes(texts) && <span>{t.translate.from(t.translate.langNames[source] ?? source)}</span>}
-          <button
-            type="button"
-            disabled={pending || making}
-            onClick={() => {
-              if (showing && changes(texts)) {
-                setShowing(false);
-                return;
-              }
-              if (!missing.length) {
-                setShowing(true);
-                return;
-              }
-              setFailed(false);
-              start(async () => {
-                const refs: TextRef[] = missing.map((part) => ({ kind: part.kind, id: part.id }));
-                const result = await translateRefs(refs, lang);
-                if (result.ok) {
-                  setTexts((had) => ({ ...had, ...result.texts }));
-                  setShowing(true);
-                } else setFailed(true);
-              });
-            }}
-            className="font-medium text-soft underline-offset-2 hover:text-ink hover:underline disabled:opacity-60"
-          >
-            {pending || making ? t.translate.working : showing && changes(texts) ? t.translate.original : t.translate.button}
-          </button>
-          {failed && <span>{t.translate.failed}</span>}
-        </span>
-      )}
+      {state.owned && <WholeButton state={state} className="mt-2" />}
+      {state.canSwitch && <SwitchLine state={state} className="mt-2" />}
     </>
+  );
+}
+
+const Scope = createContext<Translated | null>(null);
+
+/**
+ * The same, for words spread over a page (a memory's title, its words and its keywords): each shows
+ * where it stands (TranslatedPart, TranslatedTags), and one line elsewhere switches them all
+ * between the reader's language and the original (TranslateRow).
+ */
+export function TranslateScope(props: Props & { children: ReactNode }) {
+  return <ScopeIn key={props.lang} {...props} />;
+}
+
+function ScopeIn({ children, ...props }: Props & { children: ReactNode }) {
+  const state = useTranslated(props);
+  return <Scope.Provider value={state}>{children}</Scope.Provider>;
+}
+
+/** One part of the scope's words, as Translatable shows it. */
+export function TranslatedPart({ kind, id }: { kind: TextKind; id: string }) {
+  const state = use(Scope);
+  const part = state?.parts.find((one) => one.kind === kind && one.id === id);
+  if (!state || !part?.text.trim()) return null;
+  const Tag = part.as ?? "p";
+  const shown = state.view(part);
+  return (
+    <Tag className={part.className} lang={shown.inLang ? state.lang : undefined} dir="auto">
+      {shown.text}
+    </Tag>
+  );
+}
+
+/** A memory's keywords (the scope's "memory.tags" part), each a small chip. */
+export function TranslatedTags({ id, tags, className, chipClassName }: { id: string; tags: string[]; className: string; chipClassName: string }) {
+  const state = use(Scope);
+  const part = state?.parts.find((one) => one.kind === "memory.tags" && one.id === id);
+  const shown = state && part ? state.view(part) : null;
+  const list = shown?.inLang ? tagsFrom(shown.text) : tags.map((tag) => tag.trim()).filter(Boolean);
+  if (list.length === 0) return null;
+  return (
+    <span className={className} lang={shown?.inLang ? state?.lang : undefined}>
+      {list.map((tag) => (
+        <span key={tag} dir="auto" className={chipClassName}>
+          {tag}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** The scope's language line, as a row of a details list: "Language — translated from German · Show original". */
+export function TranslateRow({ label, className, labelClassName }: { label: string; className: string; labelClassName: string }) {
+  const state = use(Scope);
+  if (!state || !(state.canSwitch || state.owned)) return null;
+  return (
+    <div className={className}>
+      <dt className={labelClassName}>{label}</dt>
+      <dd className="space-y-1">
+        {state.canSwitch && <SwitchLine state={state} className="" />}
+        {state.owned && <WholeButton state={state} className="" />}
+      </dd>
+    </div>
   );
 }
 

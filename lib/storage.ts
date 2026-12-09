@@ -28,6 +28,11 @@ export function isClipPath(value: string, id: string): boolean {
   return isSafeMediaPath(value) && (value === `m/${id}/live.mov` || value === `m/${id}/live.mp4`);
 }
 
+/** A photo's high-quality copy for downloading, next to it: "m/<id>/best.jpg". */
+export function isBestPath(value: string, id: string): boolean {
+  return isSafeMediaPath(value) && value === `m/${id}/best.jpg`;
+}
+
 /** A video kept here: "m/<id>/video.mov" or "m/<id>/video.mp4". */
 export function isVideoPath(value: string, id: string): boolean {
   return isSafeMediaPath(value) && (value === `m/${id}/video.mov` || value === `m/${id}/video.mp4`);

@@ -554,7 +554,7 @@ async function bringVoices(chat: Chat, fresh: Voice[], who: string | null, their
 }
 
 /** The export's photos and videos into "To review", each with the time it was sent and the words sent with it. */
-async function bringChatPhotos(chat: Chat, onProgress: (done: number, all: number) => void): Promise<{ brought: number; failed: number }> {
+async function bringChatPhotos(chat: Chat, onProgress: (done: number, all: number) => void, bigQuestion?: (mb: number) => string): Promise<{ brought: number; failed: number }> {
   const chatPhotos = chatPhotosFromHtml(chat);
   const source = chat.app === "telegram" ? "telegram" : "whatsapp";
   const total = { uploaded: 0, toUpload: 0, unreadable: 0 };
@@ -563,6 +563,7 @@ async function bringChatPhotos(chat: Chat, onProgress: (done: number, all: numbe
     const stats = await bringPhotos(batch, {
       chatPhotos,
       source,
+      bigQuestion,
       onStats: (now) => onProgress(before.uploaded + now.uploaded, before.toUpload + now.toUpload),
     });
     total.uploaded += stats.uploaded;
@@ -729,7 +730,7 @@ async function saveMoment(chat: Chat, lines: ChatMessage[], who: string, moment:
       if (same?.kind === "memory" && same.full && same.thumb) {
         item.photo = { full: same.full, thumb: same.thumb, width: same.width ?? 1200, height: same.height ?? 900, memoryId: same.id };
       } else if (blob && message.media === "photo") {
-        const prepared = await preparePhoto(new File([blob], baseName(message.file!), { type: blob.type || "image/jpeg" }));
+        const prepared = await preparePhoto(new File([blob], baseName(message.file!), { type: blob.type || "image/jpeg" }), { best: false });
         photos++;
         const full = `m/${id}/p${photos}-full.jpg`;
         const thumb = `m/${id}/p${photos}-thumb.jpg`;
@@ -888,7 +889,7 @@ function BringAll({
       known = await findMatches(chat, photoMessages, (done) => set("find", { done }));
     });
     await step("photos", async () => {
-      const done = await bringChatPhotos(chat, (n, all) => set("photos", { done: n, all }));
+      const done = await bringChatPhotos(chat, (n, all) => set("photos", { done: n, all }), t.add.bestBig);
       out.photos = done.brought;
       out.failed += done.failed;
     });

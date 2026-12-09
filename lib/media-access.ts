@@ -76,6 +76,7 @@ export async function mayOpen(db: Db, viewer: Viewer, file: string): Promise<boo
         ...OWNER,
         full: memories.fullPath,
         thumb: memories.thumbPath,
+        best: memories.bestPath,
         clip: memories.clipPath,
         video: memories.videoPath,
         audio: memories.audioPath,
@@ -87,14 +88,14 @@ export async function mayOpen(db: Db, viewer: Viewer, file: string): Promise<boo
     getSettings(db),
   ]);
   const memory = own[0];
-  if (memory && ([memory.full, memory.thumb, memory.clip, memory.video, memory.audio].includes(file) || memory.holds)) return mayOpenOf(db, viewer, [memory], file, place);
+  if (memory && ([memory.full, memory.thumb, memory.best, memory.clip, memory.video, memory.audio].includes(file) || memory.holds)) return mayOpenOf(db, viewer, [memory], file, place);
 
   // Still waiting in "To review": only its bringer.
   const [photo, voice, moment] = await Promise.all([
     db
       .select({ id: inbox.id })
       .from(inbox)
-      .where(and(eq(inbox.id, folder), eq(inbox.ownerId, viewer.id), or(eq(inbox.fullPath, file), eq(inbox.thumbPath, file), eq(inbox.clipPath, file), eq(inbox.videoPath, file))))
+      .where(and(eq(inbox.id, folder), eq(inbox.ownerId, viewer.id), or(eq(inbox.fullPath, file), eq(inbox.thumbPath, file), eq(inbox.bestPath, file), eq(inbox.clipPath, file), eq(inbox.videoPath, file))))
       .limit(1),
     db.select({ id: voiceInbox.id }).from(voiceInbox).where(and(eq(voiceInbox.id, folder), eq(voiceInbox.ownerId, viewer.id), eq(voiceInbox.audioPath, file))).limit(1),
     db.select({ id: momentInbox.id }).from(momentInbox).where(and(eq(momentInbox.id, folder), eq(momentInbox.ownerId, viewer.id), threadHolds(momentInbox.thread, file))).limit(1),
@@ -105,7 +106,7 @@ export async function mayOpen(db: Db, viewer: Viewer, file: string): Promise<boo
   const others = await db
     .select(OWNER)
     .from(memories)
-    .where(or(eq(memories.fullPath, file), eq(memories.thumbPath, file), eq(memories.clipPath, file), eq(memories.videoPath, file), eq(memories.audioPath, file)))
+    .where(or(eq(memories.fullPath, file), eq(memories.thumbPath, file), eq(memories.bestPath, file), eq(memories.clipPath, file), eq(memories.videoPath, file), eq(memories.audioPath, file)))
     .limit(20);
   return mayOpenOf(db, viewer, others, file, place);
 }

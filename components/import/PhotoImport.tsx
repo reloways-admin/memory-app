@@ -45,6 +45,7 @@ export function PhotoImport({ lang, aiOn, geoOn, waiting }: { lang: Lang; aiOn: 
     setStage("working");
     setPhase("reading");
     await bringPhotos(picked, {
+      bigQuestion: t.add.bestBig,
       onStats: (counts, phase) => {
         setStats(counts);
         setPhase(phase);

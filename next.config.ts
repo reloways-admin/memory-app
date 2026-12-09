@@ -51,6 +51,12 @@ const nextConfig: NextConfig = {
           { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" },
         ],
       },
+      {
+        // A memory's page may show inside the site itself, beside the timeline (components/SidePeek.tsx);
+        // never inside another site. (A later rule wins over the one above for the same header.)
+        source: "/m/:id",
+        headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
+      },
     ];
   },
 };

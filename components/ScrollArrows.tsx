@@ -49,7 +49,7 @@ export function ScrollArrows({ labels }: { labels: { top: string; end: string } 
   const round =
     "glass grid h-11 w-11 place-items-center rounded-full text-ink shadow-[var(--shadow)] ring-1 ring-line/70 transition-opacity hover:ring-ink/30 disabled:pointer-events-none disabled:opacity-0";
   return (
-    <div className="fixed bottom-6 start-6 z-20 hidden flex-col gap-2 min-[1120px]:[@media(pointer:fine)]:flex">
+    <div data-peek-start className="fixed bottom-6 start-6 z-20 hidden flex-col gap-2 min-[1120px]:[@media(pointer:fine)]:flex">
       <button type="button" onClick={() => go("top")} disabled={!up} aria-label={labels.top} title={labels.top} className={round}>
         <Chevron d="m6 15 6-6 6 6" />
       </button>

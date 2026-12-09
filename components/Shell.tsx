@@ -59,9 +59,9 @@ export function Shell({
   children: React.ReactNode;
 }) {
   return (
-    <div className={`min-h-dvh min-[1120px]:pb-0 ${calm ? "" : "pb-28"}`}>
+    <div data-shell className={`min-h-dvh min-[1120px]:pb-0 ${calm ? "" : "pb-28"}`}>
       {demo && (
-        <p className="bg-glow-soft px-4 py-2 text-center text-xs font-medium text-ink">
+        <p data-chrome className="bg-glow-soft px-4 py-2 text-center text-xs font-medium text-ink">
           {t.demo.banner}
           {demoRole && (
             <>
@@ -80,7 +80,7 @@ export function Shell({
       <Suspense fallback={null}>
         <NavProgress label={t.common.opening} />
       </Suspense>
-      <header className="site-header glass sticky top-0 z-30 border-b border-line/60">
+      <header data-chrome className="site-header glass sticky top-0 z-30 border-b border-line/60">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 md:px-8">
           {/* Always to the top of the timeline, not back to the memory last opened (components/HomeLink.tsx). */}
           <HomeLink title={name} className="min-w-0 max-w-[60vw] truncate font-display text-lg min-[1120px]:max-w-[13rem] xl:max-w-[20rem]">
@@ -101,6 +101,7 @@ export function Shell({
                 { href: "/voice", label: t.nav.voice },
                 { href: "/places", label: t.nav.places },
                 { href: "/shows", label: t.nav.shows },
+                { href: "/poster", label: t.nav.poster },
               ]}
             />
           </nav>
@@ -157,6 +158,7 @@ export function Shell({
                 review: t.import.reviewTitle,
                 places: t.nav.places,
                 shows: t.nav.shows,
+                poster: t.nav.poster,
                 voice: t.nav.voice,
                 signOut: t.nav.signOut,
                 pending: pendingRequests > 0 ? t.requests.pending(pendingRequests) : "",
@@ -182,7 +184,7 @@ export function Shell({
 
       <ScrollBars />
       {!calm && (
-      <nav className="hide-on-scroll safe-bottom fixed inset-x-3 bottom-3 z-30 min-[1120px]:hidden" aria-label={t.nav.timeline}>
+      <nav data-chrome className="hide-on-scroll safe-bottom fixed inset-x-3 bottom-3 z-30 min-[1120px]:hidden" aria-label={t.nav.timeline}>
         <div className="glass mx-auto grid h-16 max-w-md grid-cols-5 items-center rounded-[22px] border border-line/70 px-1 text-[10.5px] shadow-[var(--shadow-lift)]">
           <NavLink href="/" exact tab icon={<TimelineIcon />}>
             {t.nav.timeline}
