@@ -366,18 +366,24 @@ select.field[dir="rtl"] {
 :root { --peek-w: clamp(420px, 36vw, 620px); }
 .side-peek { width: var(--peek-w); animation: peek-in 280ms cubic-bezier(.2, .8, .2, 1) both; }
 :root[dir="rtl"] .side-peek { --peek-from: 100%; }
+/* At the end instead (a slideshow's photos to choose from are there): the right in LTR, the left in RTL. */
+.side-peek[data-side="end"] { --peek-from: 100%; }
+:root[dir="rtl"] .side-peek[data-side="end"] { --peek-from: -100%; }
 @keyframes peek-in { from { transform: translateX(var(--peek-from, -100%)); } }
-main { transition: padding-inline-start 280ms cubic-bezier(.2, .8, .2, 1); }
+main { transition: padding-inline-start 280ms cubic-bezier(.2, .8, .2, 1), padding-inline-end 280ms cubic-bezier(.2, .8, .2, 1); }
 @media (min-width: 1120px) and (pointer: fine) {
-  html[data-peek] main { padding-inline-start: var(--peek-w); }
+  html[data-peek="open"] main { padding-inline-start: var(--peek-w); }
+  html[data-peek="end"] main { padding-inline-end: var(--peek-w); }
 }
 /* Narrower, or by touch (a slideshow's photo looked at large): the panel covers the whole screen. */
 @media (max-width: 1119.98px), not all and (pointer: fine) {
   .side-peek { width: 100%; top: 0; z-index: 60; padding-top: env(safe-area-inset-top); }
 }
-html[data-peek][dir="rtl"] [data-peek-center] { left: calc(50% - var(--peek-w) / 2); }
-html[data-peek][dir="ltr"] [data-peek-center] { left: calc(50% + var(--peek-w) / 2); }
-html[data-peek] [data-peek-start] { inset-inline-start: calc(var(--peek-w) + 1.5rem); }
+html[data-peek="open"][dir="rtl"] [data-peek-center],
+html[data-peek="end"][dir="ltr"] [data-peek-center] { left: calc(50% - var(--peek-w) / 2); }
+html[data-peek="open"][dir="ltr"] [data-peek-center],
+html[data-peek="end"][dir="rtl"] [data-peek-center] { left: calc(50% + var(--peek-w) / 2); }
+html[data-peek="open"] [data-peek-start] { inset-inline-start: calc(var(--peek-w) + 1.5rem); }
 /* The memory on show, marked on the timeline. */
 [data-peek-on][data-media],
 [data-peek-on] [data-media],

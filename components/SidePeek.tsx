@@ -7,7 +7,8 @@ import { ExpandIcon } from "./Icons";
 
 /**
  * A memory beside the timeline, on a computer: a panel at the start of the reading direction (the
- * right in Hebrew, the left in German and English), under the site's bar. Nothing darkens: the
+ * right in Hebrew, the left in German and English), or at its end (`side`, beside a slideshow's
+ * photos to choose from), under the site's bar. Nothing darkens: the
  * timeline steps aside (app/globals.css, html[data-peek]) and stays whole and in use beside it; a tap
  * on another memory shows that one here. The panel holds the memory's own page in its narrow form
  * (lib/side-peek.ts), so everything on it works as there: the arrows, hearts, comments. "Full page"
@@ -20,6 +21,7 @@ export function SidePeek({
   onClose,
   onFull,
   onAt,
+  side = "start",
 }: {
   /** The memory asked for (the last one tapped on the timeline). */
   id: string;
@@ -31,6 +33,8 @@ export function SidePeek({
   onFull: (id: string) => void;
   /** The memory on show now, to mark it on the timeline. */
   onAt: (id: string) => void;
+  /** Which edge it opens at: the start of the reading direction, or its end. */
+  side?: "start" | "end";
 }) {
   const router = useRouter();
   const frameRef = useRef<HTMLIFrameElement>(null);
@@ -50,11 +54,11 @@ export function SidePeek({
   // The timeline makes room while the panel is open.
   useEffect(() => {
     const root = document.documentElement;
-    root.dataset.peek = "open";
+    root.dataset.peek = side === "end" ? "end" : "open";
     return () => {
       delete root.dataset.peek;
     };
-  }, []);
+  }, [side]);
 
   // Another memory tapped on the timeline: the panel moves to it.
   useEffect(() => {
@@ -105,7 +109,8 @@ export function SidePeek({
   return (
     <aside
       aria-label={labels.title}
-      className="side-peek fixed bottom-0 start-0 top-[57px] z-40 flex flex-col border-e border-line bg-paper shadow-[var(--shadow-lift)]"
+      data-side={side}
+      className={`side-peek fixed bottom-0 top-[57px] z-40 flex flex-col border-line bg-paper shadow-[var(--shadow-lift)] ${side === "end" ? "end-0 border-s" : "start-0 border-e"}`}
     >
       <div className="flex h-12 shrink-0 items-center gap-1 border-b border-line/70 px-2">
         <button

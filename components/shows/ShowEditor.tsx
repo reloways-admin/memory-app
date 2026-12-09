@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition, type CSSProperties } from "react";
 import { deleteShow, fillShow, saveShow, setShowAccess, suggestShow } from "@/app/actions";
 import type { ShowIdeas } from "@/lib/ai";
 import { ShowAccess, type AccessValue } from "./ShowAccess";
@@ -200,7 +200,17 @@ export function ShowEditor({
   // The film under the length: open unless closed on this device.
   const [filmView, setFilmView] = useDraft("shows-film", "on");
   const film = filmView !== "off";
+  // Its frames small or large, as chosen on this device.
+  const [filmSize, setFilmSize] = useDraft("shows-film-size", "small");
+  const big = filmSize === "big";
+  // The frames: small on a phone (the dock leaves room for the lists); on a computer small or large.
+  const frame = big
+    ? { w: "w-[72px] md:w-[168px]", h: "h-[48px] md:h-[108px]", wide: "w-[120px] md:w-[260px]", thumb: "w-[44px] md:w-[100px]", text: "text-[8px] md:text-[12px]" }
+    : { w: "w-[72px] md:w-[92px]", h: "h-[48px] md:h-[60px]", wide: "w-[120px] md:w-[140px]", thumb: "w-[44px] md:w-[54px]", text: "text-[8px] md:text-[9px]" };
   const filmRef = useRef<HTMLDivElement>(null);
+  // The dock at the bottom (saving, playing, the film): its height, so the photos' box ends above it.
+  const dockRef = useRef<HTMLDivElement>(null);
+  const [dockHeight, setDockHeight] = useState(96);
   /** Bring the film's start or end into sight (after the change is drawn), to see what came in there. */
   const filmTo = (where: "start" | "end") => {
     if (!film) setFilmView("on");
@@ -279,6 +289,14 @@ export function ShowEditor({
   // The opening card holds only what was written for it, or the main photo alone, or is left out.
   const opener = openingOf({ title: title.trim() || null, words: work.opening.trim() || null, photo: work.openingPhoto && !!cover?.thumb });
   const timed = videoParts(frames, seconds, !!work.opening.trim(), opener !== "none");
+  useEffect(() => {
+    const dock = dockRef.current;
+    if (!dock) return;
+    const observer = new ResizeObserver(() => setDockHeight(dock.offsetHeight));
+    observer.observe(dock);
+    return () => observer.disconnect();
+  }, []);
+  const room = { "--dock": `${dockHeight}px` } as CSSProperties;
   const total = frames ? timed.total : 0;
   const need = Math.ceil((target * 60) / seconds);
   const targetLabel = t.shows.length(target * 60);
@@ -381,7 +399,7 @@ export function ShowEditor({
   const quiet = "rounded-full bg-card px-4 py-1.5 text-sm font-medium ring-1 ring-line hover:ring-ink/40";
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8" style={room}>
       {edits === null && kept && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[16px] bg-glow-soft px-4 py-3 text-sm ring-1 ring-glow/30" role="status">
           <p className="me-auto">{t.shows.kept}</p>
@@ -408,59 +426,70 @@ export function ShowEditor({
           placeholder={t.shows.titlePlaceholder}
           className="w-full border-b border-line bg-transparent pb-2 text-3xl font-semibold tracking-tight outline-none transition-colors hover:border-ink/40 focus:border-ink md:text-4xl"
         />
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
-          <label className="flex items-center gap-3">
-            <input
-              type="range"
-              min={3}
-              max={60}
-              value={seconds}
-              onChange={(event) => set("seconds", Number(event.target.value))}
-              className="accent-[var(--ink)]"
-            />
-            <span className="tabular-nums">{t.shows.seconds(seconds)}</span>
-          </label>
-          {toggle(t.shows.showWords, "showWords")}
-          {toggle(t.shows.showDates, "showDates")}
-          {toggle(t.shows.motion, "motion")}
-        </div>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
-          <label className="min-w-0 flex-1">
-            <span className="mb-1 block text-sm font-medium">{t.shows.opening.words}</span>
-            <textarea
-              value={work.opening}
-              onChange={(event) => set("opening", event.target.value)}
-              maxLength={600}
-              rows={2}
-              dir="auto"
-              placeholder={t.shows.opening.wordsHelp}
-              className="field resize-y text-sm leading-snug"
-            />
-          </label>
-          {cover?.thumb && (
-            <label className="flex cursor-pointer items-center gap-3 rounded-[14px] bg-card p-2 pe-3 text-sm ring-1 ring-line hover:ring-ink/40 sm:mt-6 sm:w-80 sm:shrink-0">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={cover.thumb} alt="" className="h-14 w-14 shrink-0 rounded-[10px] object-cover" />
-              <span className="min-w-0">
-                <span className="flex items-center gap-2 font-medium">
-                  <input
-                    type="checkbox"
-                    checked={work.openingPhoto}
-                    onChange={(event) => {
-                      set("openingPhoto", event.target.checked);
-                      // It comes into the film's first frame, in sight.
-                      if (event.target.checked) filmTo("start");
-                    }}
-                    className="h-4 w-4 shrink-0 accent-[var(--ink)]"
-                  />
-                  {t.shows.opening.photo}
-                </span>
-                <span className="mt-1 block text-xs leading-snug text-soft">{t.shows.opening.photoHelp}</span>
-              </span>
+        {/* Two cards side by side, as tall as each other: what the opening card holds, and how it plays and who sees it. */}
+        <div className="grid gap-3 lg:grid-cols-2">
+          <section aria-label={t.shows.panel.opening} className="flex flex-col gap-3 rounded-[20px] bg-card p-4 ring-1 ring-line">
+            <h2 className="text-sm font-semibold">{t.shows.panel.opening}</h2>
+            <label className="block">
+              <span className="mb-1 block text-sm text-soft">{t.shows.opening.words}</span>
+              <textarea
+                value={work.opening}
+                onChange={(event) => set("opening", event.target.value)}
+                maxLength={600}
+                rows={2}
+                dir="auto"
+                placeholder={t.shows.opening.wordsHelp}
+                className="field resize-y text-sm leading-snug"
+              />
             </label>
-          )}
+            {cover?.thumb && (
+              <label className="mt-auto flex cursor-pointer items-start gap-3 border-t border-line pt-3 text-sm">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={cover.thumb} alt="" className="h-14 w-14 shrink-0 rounded-[10px] object-cover" />
+                <span className="min-w-0">
+                  <span className="flex items-center gap-2 font-medium">
+                    <input
+                      type="checkbox"
+                      checked={work.openingPhoto}
+                      onChange={(event) => {
+                        set("openingPhoto", event.target.checked);
+                        // It comes into the film's first frame, in sight.
+                        if (event.target.checked) filmTo("start");
+                      }}
+                      className="h-4 w-4 shrink-0 accent-[var(--ink)]"
+                    />
+                    {t.shows.opening.photo}
+                  </span>
+                  <span className="mt-1 block text-xs leading-snug text-soft">{t.shows.opening.photoHelp}</span>
+                </span>
+              </label>
+            )}
+          </section>
+          <section aria-label={t.shows.panel.play} className="flex flex-col gap-3 rounded-[20px] bg-card p-4 ring-1 ring-line">
+            <h2 className="text-sm font-semibold">{t.shows.panel.play}</h2>
+            <label className="flex items-center gap-3 text-sm">
+              <input
+                type="range"
+                min={3}
+                max={60}
+                value={seconds}
+                onChange={(event) => set("seconds", Number(event.target.value))}
+                className="min-w-0 flex-1 accent-[var(--ink)] sm:max-w-56"
+              />
+              <span className="shrink-0 tabular-nums">{t.shows.seconds(seconds)}</span>
+            </label>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+              {toggle(t.shows.showWords, "showWords")}
+              {toggle(t.shows.showDates, "showDates")}
+              {toggle(t.shows.motion, "motion")}
+            </div>
+            {access && (
+              <div className="mt-auto border-t border-line pt-3">
+                <ShowAccess lang={lang} value={seeing} members={access.members} onChange={(value) => set("seeing", value)} />
+              </div>
+            )}
+          </section>
         </div>
-        {access && <ShowAccess lang={lang} value={seeing} members={access.members} onChange={(value) => set("seeing", value)} />}
       </header>
 
       <section aria-label={t.shows.meter.label} className="rounded-[24px] bg-card p-4 ring-1 ring-line sm:p-5">
@@ -507,103 +536,6 @@ export function ShowEditor({
           </p>
         )}
         {fillError && <p className="mt-2 text-sm text-red-600">{t.common.error}</p>}
-        {frames > 0 && (
-          <div className="mt-4 border-t border-line pt-3">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <p className="me-auto text-xs text-soft">{film && t.shows.film.help}</p>
-              <button
-                type="button"
-                onClick={() => setFilmView(film ? "off" : "on")}
-                aria-expanded={film}
-                className="text-sm font-medium underline underline-offset-4 hover:no-underline"
-              >
-                {film ? t.shows.film.hide : t.shows.film.show}
-              </button>
-            </div>
-            {film && (
-              // The slideshow as it runs: the opening card, each slide at the moment it comes, the closing card.
-              <div ref={filmRef} role="region" aria-label={t.shows.film.label} tabIndex={0} className="mt-2 overflow-x-auto overscroll-x-contain rounded-[14px] bg-[#17140f] [scrollbar-width:thin]">
-                <ol className="flex w-max gap-1.5 px-3 py-4" style={FILM_HOLES}>
-                  {timed.parts.map((part) => {
-                    if (part.kind !== "slide") {
-                      const opening = part.kind === "title";
-                      // The opening card as it will look: the main photo beside what was written, or alone.
-                      const withPhoto = opening && work.openingPhoto && !!cover?.thumb;
-                      const written = opening ? title.trim() || work.opening.trim() : t.shows.film.end;
-                      return (
-                        <li key={opening ? `title-${opener}-${withPhoto}` : part.kind} className={`${withPhoto && written ? "w-[140px]" : "w-[92px]"} shrink-0`}>
-                          <div className={`flex h-[60px] items-center gap-1.5 overflow-hidden rounded-[4px] bg-white/10 text-white ${written ? "p-1.5" : ""} ${withPhoto ? "film-in" : ""}`}>
-                            {withPhoto && (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img src={cover?.thumb ?? ""} alt="" className={written ? "h-full w-[54px] shrink-0 rounded-[3px] object-cover" : "h-full w-full object-contain"} />
-                            )}
-                            {written && (
-                              <p dir="auto" className="line-clamp-3 min-w-0 flex-1 text-center text-[9px] font-semibold leading-tight">
-                                {written}
-                              </p>
-                            )}
-                          </div>
-                          <p className="mt-1 truncate text-[10px] tabular-nums text-white/60">
-                            {opening ? t.shows.film.opening : t.shows.film.end} · {clock(part.start)}
-                          </p>
-                        </li>
-                      );
-                    }
-                    const again = part.index >= count;
-                    const slide = slides[again ? 0 : part.index];
-                    const card = slide && byId.get(slide.memoryId);
-                    if (!card) return null;
-                    const pinned = again || !!pinnedAs(card.id);
-                    const index = part.index;
-                    return (
-                      <li
-                        key={again ? `${card.id}:end` : card.id}
-                        draggable={!pinned}
-                        onDragStart={() => setDragging(index)}
-                        onDragOver={(event) => {
-                          if (pinned) return;
-                          event.preventDefault();
-                          if (dragging !== null && dragging !== index) {
-                            move(dragging, index);
-                            setDragging(index);
-                          }
-                        }}
-                        onDragEnd={() => setDragging(null)}
-                        className={`w-[92px] shrink-0 ${dragging === index ? "opacity-50" : ""}`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => look(card.id)}
-                          aria-label={`${t.shows.bigger} · ${index + 1}`}
-                          title={card.title || card.date || t.shows.bigger}
-                          className={`relative block h-[60px] w-full cursor-zoom-in overflow-hidden rounded-[4px] bg-white/10 ${again ? "film-in" : ""} ${peekAt === card.id ? "outline outline-2 outline-offset-2 outline-glow" : ""}`}
-                        >
-                          {card.thumb ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img src={card.thumb} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover" />
-                          ) : (
-                            <span className="flex h-full w-full items-center justify-center text-white/70">
-                              <QuoteIcon size={16} />
-                            </span>
-                          )}
-                          <span className="absolute start-1 top-1 rounded-full bg-black/65 px-1 text-[9px] font-semibold leading-[14px] tabular-nums text-white" aria-hidden="true">
-                            {index + 1}
-                          </span>
-                          {pinned && (
-                            <span className="film-in absolute end-1 top-1 grid h-4 w-4 place-items-center rounded-full bg-glow text-black/80" aria-hidden="true">
-                              <PinIcon size={10} />
-                            </span>
-                          )}
-                        </button>
-                        <p className="mt-1 text-[10px] tabular-nums text-white/60">{clock(part.start)}</p>
-                      </li>
-                    );
-                  })}
-                </ol>
-              </div>
-            )}
-          </div>
-        )}
       </section>
 
       {/* On a phone the switch stays under the site's bar while scrolling; on a computer each column's head does. */}
@@ -897,8 +829,8 @@ export function ShowEditor({
 
         {/* On a computer it stays beside the slides; its head stays and only the photos scroll, inside
             a box with room for the chosen ones' frames, so nothing sticks out at its edges. */}
-        <section className={`min-w-0 ${pane === "add" ? "lg:flex" : "hidden lg:flex"} lg:sticky lg:top-14 lg:max-h-[calc(100dvh-9.5rem)] lg:flex-col lg:pt-2`}>
-          <div className="mb-1 flex min-h-[2.625rem] flex-wrap items-center gap-2 pb-2">
+        <section className={`min-w-0 ${pane === "add" ? "lg:flex" : "hidden lg:flex"} lg:sticky lg:top-14 lg:max-h-[calc(100dvh_-_5rem_-_var(--dock))] lg:flex-col lg:pt-2`}>
+          <div className="mb-1 flex min-h-[2.625rem] shrink-0 flex-wrap items-center gap-2 pb-2">
             <h2 className="me-auto text-xl font-semibold tracking-tight">{t.shows.add}</h2>
             <select value={year} onChange={(event) => setYear(event.target.value)} className="field py-1.5 text-sm" style={{ width: "auto" }}>
               <option value="">{t.shows.filterYear}</option>
@@ -919,7 +851,7 @@ export function ShowEditor({
               </select>
             )}
           </div>
-          <p className="mb-2 text-xs text-faint">{t.shows.addHelp}</p>
+          <p className="mb-2 shrink-0 text-xs text-faint">{t.shows.addHelp}</p>
           <div className="lg:-mx-1.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:rounded-[14px] lg:px-1.5 lg:pb-2 lg:pt-1.5">
           <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-5">
             {shown.map((candidate) => {
@@ -964,8 +896,10 @@ export function ShowEditor({
         </section>
       </div>
 
-      {/* Always in sight: saving, playing, and the length toward the aim. */}
-      <div className="sticky bottom-24 z-20 flex flex-wrap items-center gap-x-3 gap-y-3 rounded-[20px] bg-paper/95 px-3 py-3 shadow-[var(--shadow-lift)] ring-1 ring-line backdrop-blur md:bottom-4 md:px-4">
+      {/* Always in sight, docked at the bottom as in a film editor: saving, playing, the length toward
+          the aim, and the film itself (each slide at the moment it comes), small or large frames. */}
+      <div ref={dockRef} className="sticky bottom-24 z-20 rounded-[20px] bg-paper/95 px-3 py-3 shadow-[var(--shadow-lift)] ring-1 ring-line backdrop-blur md:bottom-4 md:px-4">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
         <button type="button" disabled={pending} onClick={() => save()} className="btn-primary rounded-full px-6 py-2.5 font-medium disabled:opacity-50">
           {t.shows.save}
         </button>
@@ -998,18 +932,125 @@ export function ShowEditor({
             </span>
           ) : null}
         </span>
-        <div className="ms-auto flex min-w-0 basis-full items-center gap-3 sm:basis-auto">
-          <div className="min-w-0 flex-1 text-sm sm:text-end">
+        <div className="ms-auto flex min-w-0 items-center gap-3">
+          <div className="min-w-0 flex-1 text-end text-sm">
             <p className="truncate">
               <span className="font-semibold">{lengthText}</span>
-              <span className="text-soft"> · {t.shows.slides(frames)}</span>
+              <span className="hidden text-soft sm:inline"> · {t.shows.slides(frames)}</span>
             </p>
-            <p className="truncate text-xs text-soft">{status}</p>
+            <p className="hidden truncate text-xs text-soft sm:block">{status}</p>
           </div>
-          <div className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-raised sm:w-24" aria-hidden="true">
+          <div className="hidden h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-raised sm:block" aria-hidden="true">
             <div className="h-full rounded-full bg-glow transition-[width] duration-300" style={{ width: share }} />
           </div>
         </div>
+      </div>
+      {frames > 0 && (
+        <div className="mt-2.5 border-t border-line pt-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <p className="me-auto hidden min-w-0 truncate text-xs text-soft md:block">{film && t.shows.film.help}</p>
+            {film && (
+              <button
+                type="button"
+                onClick={() => setFilmSize(big ? "small" : "big")}
+                aria-pressed={big}
+                className="hidden text-xs font-medium underline underline-offset-4 hover:no-underline md:inline"
+              >
+                {big ? t.shows.film.smaller : t.shows.film.bigger}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setFilmView(film ? "off" : "on")}
+              aria-expanded={film}
+              className="ms-auto text-xs font-medium underline underline-offset-4 hover:no-underline md:ms-0"
+            >
+              {film ? t.shows.film.hide : t.shows.film.show}
+            </button>
+          </div>
+          {film && (
+          <div ref={filmRef} role="region" aria-label={t.shows.film.label} tabIndex={0} className="mt-2 overflow-x-auto overscroll-x-contain rounded-[14px] bg-[#17140f] [scrollbar-width:thin]">
+            <ol className="flex w-max gap-1.5 px-3 py-3 md:py-4" style={FILM_HOLES}>
+              {timed.parts.map((part) => {
+                if (part.kind !== "slide") {
+                  const opening = part.kind === "title";
+                  // The opening card as it will look: the main photo beside what was written, or alone.
+                  const withPhoto = opening && work.openingPhoto && !!cover?.thumb;
+                  const written = opening ? title.trim() || work.opening.trim() : t.shows.film.end;
+                  return (
+                    <li key={opening ? `title-${opener}-${withPhoto}` : part.kind} className={`${withPhoto && written ? frame.wide : frame.w} shrink-0`}>
+                      <div className={`flex ${frame.h} items-center gap-1.5 overflow-hidden rounded-[4px] bg-white/10 text-white ${written ? "p-1.5" : ""} ${withPhoto ? "film-in" : ""}`}>
+                        {withPhoto && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={cover?.thumb ?? ""} alt="" className={written ? `h-full ${frame.thumb} shrink-0 rounded-[3px] object-cover` : "h-full w-full object-contain"} />
+                        )}
+                        {written && (
+                          <p dir="auto" className={`line-clamp-3 min-w-0 flex-1 text-center ${frame.text} font-semibold leading-tight`}>
+                            {written}
+                          </p>
+                        )}
+                      </div>
+                      <p className="mt-1 truncate text-[10px] tabular-nums text-white/60">
+                        {opening ? t.shows.film.opening : t.shows.film.end} · {clock(part.start)}
+                      </p>
+                    </li>
+                  );
+                }
+                const again = part.index >= count;
+                const slide = slides[again ? 0 : part.index];
+                const card = slide && byId.get(slide.memoryId);
+                if (!card) return null;
+                const pinned = again || !!pinnedAs(card.id);
+                const index = part.index;
+                return (
+                  <li
+                    key={again ? `${card.id}:end` : card.id}
+                    draggable={!pinned}
+                    onDragStart={() => setDragging(index)}
+                    onDragOver={(event) => {
+                      if (pinned) return;
+                      event.preventDefault();
+                      if (dragging !== null && dragging !== index) {
+                        move(dragging, index);
+                        setDragging(index);
+                      }
+                    }}
+                    onDragEnd={() => setDragging(null)}
+                    className={`${frame.w} shrink-0 ${dragging === index ? "opacity-50" : ""}`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => look(card.id)}
+                      aria-label={`${t.shows.bigger} · ${index + 1}`}
+                      title={card.title || card.date || t.shows.bigger}
+                      className={`relative block ${frame.h} w-full cursor-zoom-in overflow-hidden rounded-[4px] bg-white/10 ${again ? "film-in" : ""} ${peekAt === card.id ? "outline outline-2 outline-offset-2 outline-glow" : ""}`}
+                    >
+                      {card.thumb ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={card.thumb} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover" />
+                      ) : (
+                        <span className="flex h-full w-full items-center justify-center text-white/70">
+                          <QuoteIcon size={16} />
+                        </span>
+                      )}
+                      <span className={`absolute start-1 top-1 rounded-full bg-black/65 font-semibold tabular-nums text-white px-1 text-[9px] leading-[14px] ${big ? "md:px-1.5 md:text-[11px] md:leading-[17px]" : ""}`} aria-hidden="true">
+                        {index + 1}
+                      </span>
+                      {pinned && (
+                        <span className={`film-in absolute end-1 top-1 grid place-items-center rounded-full bg-glow text-black/80 h-4 w-4 ${big ? "md:h-5 md:w-5" : ""}`} aria-hidden="true">
+                          <PinIcon size={big ? 12 : 10} />
+                        </span>
+                      )}
+                    </button>
+                    <p className="mt-1 text-[10px] tabular-nums text-white/60">{clock(part.start)}</p>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+          )}
+        </div>
+      )}
       </div>
 
       {canDelete && (
@@ -1040,6 +1081,8 @@ export function ShowEditor({
           // In a new tab, so the slideshow being made stays as it is.
           onFull={(id) => window.open(`/m/${encodeURIComponent(id)}`, "_blank", "noopener")}
           onAt={setPeekAt}
+          // Beside the photos to choose from: on the right in German and English, on the left in Hebrew.
+          side="end"
         />
       )}
     </div>

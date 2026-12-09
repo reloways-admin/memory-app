@@ -1365,6 +1365,7 @@ const en = {
     empty: "No slideshows yet.",
     new: "New slideshow",
     newTitle: "A slideshow",
+    panel: { opening: "The opening card", play: "How it plays" },
     titlePlaceholder: "A title (optional): it is written on the opening card",
     fromHere: "Make a slideshow",
     play: "Play",
@@ -1429,6 +1430,8 @@ const en = {
     film: {
       show: "See it like a film",
       hide: "Hide the film",
+      bigger: "Bigger frames",
+      smaller: "Smaller frames",
       label: "The slideshow as a film",
       opening: "Opening",
       end: "End",
@@ -3243,6 +3246,7 @@ const de: Messages = {
     empty: "Noch keine Präsentationen.",
     new: "Neue Präsentation",
     newTitle: "Eine Präsentation",
+    panel: { opening: "Die erste Karte", play: "Wie sie läuft" },
     titlePlaceholder: "Ein Titel (freiwillig): er steht auf der ersten Karte",
     fromHere: "Als Präsentation",
     play: "Abspielen",
@@ -3307,6 +3311,8 @@ const de: Messages = {
     film: {
       show: "Wie einen Film ansehen",
       hide: "Film ausblenden",
+      bigger: "Größere Bilder",
+      smaller: "Kleinere Bilder",
       label: "Die Präsentation als Film",
       opening: "Anfang",
       end: "Ende",
@@ -3317,7 +3323,8 @@ const de: Messages = {
       target: "Ziel",
       toGo: (n, target) => (n === 1 ? `Noch ein Bild bis ${target}` : `Noch ${n} Bilder bis ${target}`),
       reached: (target) => `${target} erreicht`,
-      over: (target, need) => `Länger als ${target}. Für ${target}: ${need} Bilder.`,
+      // "1 Std." already ends with a full stop.
+      over: (target, need) => `Länger als ${target}${target.endsWith(".") ? "" : "."} Für ${target}: ${need} Bilder.`,
     },
     length: (seconds) => {
       const minutes = Math.max(1, Math.round(seconds / 60));
@@ -5127,6 +5134,7 @@ const he: Messages = {
     empty: "עוד אין מצגות.",
     new: "מצגת חדשה",
     newTitle: "מצגת",
+    panel: { opening: "כרטיס הפתיחה", play: "איך היא רצה" },
     titlePlaceholder: "כותרת (לא חובה): היא נכתבת בכרטיס הפתיחה",
     fromHere: "להכין מצגת",
     play: "להציג",
@@ -5191,6 +5199,8 @@ const he: Messages = {
     film: {
       show: "לראות כמו בסרט",
       hide: "להסתיר את הסרט",
+      bigger: "פריימים גדולים",
+      smaller: "פריימים קטנים",
       label: "המצגת כמו בסרט",
       opening: "פתיחה",
       end: "סוף",

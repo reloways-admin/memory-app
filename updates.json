@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.75",
+      "date": "2026-12-09",
+      "notes": {
+        "he": [
+          "בעורך המצגת הסרט נמצא עכשיו למטה, יחד עם «לשמור» ו«להציג», ונשאר בתחתית המסך בזמן הגלילה. «פריימים גדולים» מגדיל אותו. למעלה יש שני כרטיסים: «כרטיס הפתיחה» ו«איך היא רצה». «לראות בגדול» נפתח בצד של התמונות שבוחרים מהן."
+        ],
+        "de": [
+          "Im Präsentations-Editor liegt der Film jetzt unten bei „Speichern“ und „Abspielen“ und bleibt beim Scrollen am unteren Rand. „Größere Bilder“ vergrößert ihn. Oben zwei Karten: „Die erste Karte“ und „Wie sie läuft“. „Groß ansehen“ öffnet sich neben den Fotos zum Auswählen."
+        ],
+        "en": [
+          "In the slideshow editor the film now sits at the bottom with \"Save\" and \"Play\" and stays there while you scroll. \"Bigger frames\" enlarges it. On top, two cards: \"The opening card\" and \"How it plays\". \"See it larger\" opens beside the photos you choose from."
+        ]
+      }
+    },
+    {
       "version": "0.6.74",
       "date": "2026-12-09",
       "notes": {
