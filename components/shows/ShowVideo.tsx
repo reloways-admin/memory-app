@@ -378,12 +378,12 @@ async function renderVideo(job: {
           // A Live photo's clip over its photo, then settling back into it; a video stays on its last frame.
           const settle = mover ? Math.min(1, Math.max(0, (local - mover.length) / MOVE.settle)) : 1;
           if (bitmap && !(mover?.frame && mover.kind === "video")) {
-            const box = photoBox(bitmap, { width: W, height: H }, zoom, part.index);
+            const box = photoBox(bitmap, { width: W, height: H }, zoom);
             context.drawImage(bitmap, box.x, box.y, box.w, box.h);
           }
           if (mover?.frame && (mover.kind === "video" || settle < 1)) {
             const frame = mover.frame;
-            const box = photoBox(frame, { width: W, height: H }, null, part.index);
+            const box = photoBox(frame, { width: W, height: H }, null);
             context.fillStyle = BACKGROUND;
             context.globalAlpha = alpha * (mover.kind === "video" ? 1 : 1 - settle);
             if (mover.kind === "video" || !bitmap) context.fillRect(0, 0, W, H);
@@ -480,9 +480,9 @@ async function renderVideo(job: {
 /**
  * A slideshow made into an MP4 file in the browser (WebCodecs, packed by mediabunny), from the
  * same slides the player shows: a title card, the slides with a soft fade between them and the
- * slow zoom if chosen, a closing card. Each photo whole, so no head is ever cut. In Chrome or Edge
- * on a computer it is written straight into a file the person picks, so even an hour fits; elsewhere
- * it is built in memory and downloaded at the end.
+ * slow zoom if chosen (each photo grows from its top edge, so no head at the top is cut), a
+ * closing card. In Chrome or Edge on a computer it is written straight into a file the person
+ * picks, so even an hour fits; elsewhere it is built in memory and downloaded at the end.
  */
 export function ShowVideo({
   lang,
@@ -556,7 +556,7 @@ export function ShowVideo({
       context.fillRect(0, 0, W, H);
       if (kind === "none") {
         if (photo) {
-          const box = photoBox(photo, { width: W, height: H }, null, 0);
+          const box = photoBox(photo, { width: W, height: H }, null);
           context.drawImage(photo, box.x, box.y, box.w, box.h);
         }
       } else drawTitle(context, fonts(), { name, title: own, span, end: "", words: opening.words, photo: opening.photo, rtl }, photo);

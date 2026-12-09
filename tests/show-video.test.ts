@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clock, fillCount, frameAt, frameCount, motionAt, openingOf, photoBox, readsRtl, VIDEO, videoParts, wrapLines } from "@/lib/show-video";
+import { clock, fillCount, frameAt, frameCount, GROW, growsIn, motionAt, openingOf, photoBox, readsRtl, VIDEO, videoParts, wrapLines } from "@/lib/show-video";
 import { ownTitle } from "@/lib/show-title";
 import { photoScore, spreadOverYears } from "@/lib/show-fill";
 
@@ -55,38 +55,49 @@ describe("photoBox", () => {
     { width: 2048, height: 1152 },
     { width: 2048, height: 900 },
   ];
-  it("always shows the whole photo, never outside the frame", () => {
+  it("shows the whole photo in the middle without the zoom", () => {
     for (const photo of shapes) {
-      for (const motion of [null, 0, 0.25, 0.5, 0.75, 1]) {
-        for (let n = 0; n < 4; n++) {
-          const box = photoBox(photo, frame, motion, n);
-          expect(box.x).toBeGreaterThanOrEqual(-1e-6);
-          expect(box.y).toBeGreaterThanOrEqual(-1e-6);
-          expect(box.x + box.w).toBeLessThanOrEqual(frame.width + 1e-6);
-          expect(box.y + box.h).toBeLessThanOrEqual(frame.height + 1e-6);
-          expect(box.w / box.h).toBeCloseTo(photo.width / photo.height, 6);
-        }
+      const box = photoBox(photo, frame, null);
+      expect(box.x).toBeGreaterThanOrEqual(-1e-6);
+      expect(box.y).toBeGreaterThanOrEqual(-1e-6);
+      expect(box.x + box.w).toBeLessThanOrEqual(frame.width + 1e-6);
+      expect(box.y + box.h).toBeLessThanOrEqual(frame.height + 1e-6);
+      expect(box.x).toBeCloseTo((frame.width - box.w) / 2, 6);
+      expect(box.y).toBeCloseTo((frame.height - box.h) / 2, 6);
+      expect(box.w / box.h).toBeCloseTo(photo.width / photo.height, 6);
+    }
+  });
+  it("grows a photo slowly from the frame's full height, top edge in place, never to a side", () => {
+    for (const photo of shapes.slice(0, 3)) {
+      let before = 0;
+      for (const motion of [0, 0.25, 0.5, 0.75, 1]) {
+        const box = photoBox(photo, frame, motion);
+        expect(box.y).toBe(0);
+        expect(box.h).toBeGreaterThanOrEqual(frame.height - 1e-6);
+        expect(box.h).toBeCloseTo(frame.height * (1 + GROW * motion), 6);
+        expect(box.x).toBeCloseTo((frame.width - box.w) / 2, 6);
+        expect(box.w / box.h).toBeCloseTo(photo.width / photo.height, 6);
+        expect(box.h).toBeGreaterThan(before);
+        before = box.h;
       }
     }
   });
-  it("fills the frame's height or width without the zoom", () => {
-    const box = photoBox({ width: 2048, height: 1536 }, frame, null, 0);
-    expect(box.h).toBeCloseTo(frame.height, 6);
-    expect(box.x).toBeCloseTo((frame.width - box.w) / 2, 6);
-  });
-  it("grows one photo and shrinks the next", () => {
-    const photo = { width: 2048, height: 1536 };
-    expect(photoBox(photo, frame, 1, 0).w).toBeGreaterThan(photoBox(photo, frame, 0, 0).w);
-    expect(photoBox(photo, frame, 1, 1).w).toBeLessThan(photoBox(photo, frame, 0, 1).w);
+  it("keeps a photo wider than the frame whole and still", () => {
+    const wide = { width: 2048, height: 900 };
+    expect(growsIn(wide, frame)).toBe(false);
+    for (const motion of [0, 0.5, 1]) expect(photoBox(wide, frame, motion)).toEqual(photoBox(wide, frame, null));
+    expect(growsIn({ width: 1536, height: 2048 }, frame)).toBe(true);
+    expect(growsIn({ width: 2048, height: 1152 }, frame)).toBe(true);
   });
 });
 
 describe("motionAt", () => {
-  it("goes from 0 to 1 over a part and the fade after it", () => {
+  it("goes from 0 to 1 at an even pace over a part and the fade after it", () => {
     const { parts } = videoParts(1, 30);
     expect(motionAt(parts[1], parts[1].start)).toBe(0);
     expect(motionAt(parts[1], parts[1].start + 31)).toBe(1);
-    expect(motionAt(parts[1], parts[1].start + 15)).toBeGreaterThan(0.5);
+    expect(motionAt(parts[1], parts[1].start + 15.5)).toBeCloseTo(0.5, 6);
+    expect(motionAt(parts[1], parts[1].start + 40)).toBe(1);
   });
 });
 

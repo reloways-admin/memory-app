@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.79",
+      "date": "2026-12-09",
+      "notes": {
+        "he": [
+          "«זום איטי» במצגות ובסרטון שמורידים: כל תמונה תופסת את כל הגובה וגדלה לאט ובקצב אחיד, בלי לגלוש לצדדים ובלי להקטין. הקצה העליון נשאר במקום, כך שראש למעלה לא נחתך. תמונה רחבה מהמסך נשארת שלמה ולא זזה."
+        ],
+        "de": [
+          "„Langsamer Zoom“ in Präsentationen und im Video: Jedes Foto füllt die ganze Höhe und wird langsam und gleichmäßig größer, ohne Gleiten zur Seite und ohne Schrumpfen. Der obere Rand bleibt stehen, so wird oben kein Kopf abgeschnitten. Fotos breiter als der Bildschirm bleiben ganz und still."
+        ],
+        "en": [
+          "“Slow zoom” in slideshows and the downloaded video: each photo fills the whole height and grows slowly and evenly, without gliding to a side and without shrinking. Its top edge stays in place, so no head at the top is cut. A photo wider than the screen stays whole and still."
+        ]
+      }
+    },
+    {
       "version": "0.6.78",
       "date": "2026-12-09",
       "notes": {

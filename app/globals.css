@@ -322,11 +322,13 @@ select.field[dir="rtl"] {
   user-select: none;
 }
 
-/* The slideshow's slow zoom: four directions, one per slide in turn. */
-@keyframes kenburns-0 { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.08) translate(-1.5%, -1%); } }
-@keyframes kenburns-1 { from { transform: scale(1.08) translate(1.5%, 1%); } to { transform: scale(1) translate(0, 0); } }
-@keyframes kenburns-2 { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.08) translate(1.5%, -1%); } }
-@keyframes kenburns-3 { from { transform: scale(1.08) translate(-1.5%, 1%); } to { transform: scale(1) translate(0, 0); } }
+/*
+ * The slideshow's slow zoom (components/shows/ShowPlayer.tsx): a photo grows slowly and evenly from its
+ * full height to --grow, from its top edge, as in the video (lib/show-video.ts, photoBox). Two
+ * names for the same growth, so a slide that comes again starts growing again.
+ */
+@keyframes slow-grow-0 { from { transform: scale(1); } to { transform: scale(var(--grow, 1.06)); } }
+@keyframes slow-grow-1 { from { transform: scale(1); } to { transform: scale(var(--grow, 1.06)); } }
 
 /*
  * Inner pages slide in like an iPhone's (components/RouteTransition.tsx): fast, from the side, no

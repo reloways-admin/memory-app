@@ -1,7 +1,8 @@
 /**
  * A slideshow as a video file (components/shows/ShowVideo.tsx): its parts in time and what each
  * frame shows. A title card, the slides, a closing card, as in the player (ShowPlayer.tsx); each
- * part fades in over the one before it. Photos are always shown whole, so no head is ever cut.
+ * part fades in over the one before it. Photos are shown whole; with the slow zoom a photo grows
+ * from its top edge, so no head at the top is ever cut (photoBox).
  */
 
 export const VIDEO = {
@@ -75,37 +76,40 @@ export function frameAt(parts: TimedPart[], time: number): { current: number; pr
   return { current: low, previous: null, fade: 1 };
 }
 
-/** How far a part's slow zoom has gone at a moment: 0 to 1 over its own length and the fade after it, slowing at the end. */
+/** How much a photo grows over its time with the slow zoom: from the frame's full height to 6% larger. */
+export const GROW = 0.06;
+
+/** How far a part's slow zoom has gone at a moment: 0 to 1 at an even pace over its own length and the fade after it. */
 export function motionAt(part: TimedPart, time: number): number {
-  const p = Math.min(1, Math.max(0, (time - part.start) / (part.length + VIDEO.fade)));
-  return 1 - (1 - p) * (1 - p);
+  return Math.min(1, Math.max(0, (time - part.start) / (part.length + VIDEO.fade)));
 }
 
 /**
- * Where a photo goes in the frame. Whole, never cut, on the dark background. With the slow zoom
- * (`motion`, 0 to 1; null without it) every other photo grows from 92% to its full size and the
- * others shrink back, drifting a little inside the free margin; it never leaves the frame.
+ * Whether a photo grows with the slow zoom: one no wider than the frame, so it fills the frame's
+ * height. A wider one stays whole and still, so nobody at its sides is cut.
+ */
+export function growsIn(photo: { width: number; height: number }, frame: { width: number; height: number }): boolean {
+  return photo.width * frame.height <= frame.width * photo.height;
+}
+
+/**
+ * Where a photo goes in the frame. Without the slow zoom (`motion` null) it is whole, as large as it
+ * fits, in the middle of the dark background. With it (`motion`, 0 to 1) a photo that fills the
+ * frame's height grows slowly and evenly from there, to GROW larger at the end, with its top edge in
+ * place and its middle in the middle: it never glides to a side, and a head at the top is never cut;
+ * a little of its bottom goes out of the frame. A photo wider than the frame stays whole and still.
  */
 export function photoBox(
   photo: { width: number; height: number },
   frame: { width: number; height: number },
   motion: number | null,
-  n: number,
 ): { x: number; y: number; w: number; h: number } {
   const fit = Math.min(frame.width / photo.width, frame.height / photo.height);
-  const scale = motion === null ? fit : fit * (n % 2 === 0 ? 0.92 + 0.08 * motion : 1 - 0.08 * motion);
+  const grows = motion !== null && growsIn(photo, frame);
+  const scale = grows ? fit * (1 + GROW * motion) : fit;
   const w = photo.width * scale;
   const h = photo.height * scale;
-  const freeX = (frame.width - w) / 2;
-  const freeY = (frame.height - h) / 2;
-  const [sideX, sideY] = [
-    [1, 1],
-    [-1, 1],
-    [1, -1],
-    [-1, -1],
-  ][n % 4];
-  const drift = motion === null ? 0 : (motion - 0.5) * 0.6;
-  return { x: freeX + sideX * freeX * drift, y: freeY + sideY * freeY * drift, w, h };
+  return { x: (frame.width - w) / 2, y: grows ? 0 : (frame.height - h) / 2, w, h };
 }
 
 /**

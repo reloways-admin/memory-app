@@ -1470,7 +1470,7 @@ const en = {
     video: "Download as a video",
     videoPage: {
       title: "As a video",
-      intro: "The slideshow as an MP4 file: to play at a gathering, on a TV or from a USB stick, or to send. Each photo whole, with a soft fade between them.",
+      intro: "The slideshow as an MP4 file: to play at a gathering, on a TV or from a USB stick, or to send. Each photo in the frame's full height, with a soft fade between them.",
       start: "Make the video",
       keepOpen: "It takes a few minutes. Keep this tab open until it is done.",
       making: (done: number, total: number) => `Slide ${done} of ${total}`,
@@ -3369,7 +3369,7 @@ const de: Messages = {
     video: "Als Video herunterladen",
     videoPage: {
       title: "Als Video",
-      intro: "Die Präsentation als MP4-Datei: zum Abspielen bei einem Treffen, auf einem Fernseher oder vom USB-Stick, oder zum Verschicken. Jedes Foto ganz, mit sanftem Übergang.",
+      intro: "Die Präsentation als MP4-Datei: zum Abspielen bei einem Treffen, auf einem Fernseher oder vom USB-Stick, oder zum Verschicken. Jedes Foto in voller Höhe, mit sanftem Übergang.",
       start: "Video erstellen",
       keepOpen: "Das dauert einige Minuten. Diesen Tab bis zum Ende offen lassen.",
       making: (done, total) => `Bild ${done} von ${total}`,
@@ -5279,7 +5279,7 @@ const he: Messages = {
     video: "להוריד כסרטון",
     videoPage: {
       title: "כסרטון",
-      intro: "המצגת כקובץ MP4: להציג באירוע, בטלוויזיה או מדיסק און קי, או לשלוח. כל תמונה שלמה, עם מעבר רך ביניהן.",
+      intro: "המצגת כקובץ MP4: להציג באירוע, בטלוויזיה או מדיסק און קי, או לשלוח. כל תמונה בגובה מלא, עם מעבר רך ביניהן.",
       start: "להכין את הסרטון",
       keepOpen: "ההכנה לוקחת כמה דקות. צריך להשאיר את הלשונית פתוחה עד הסוף.",
       making: (done: number, total: number) => `שקופית ${done} מתוך ${total}`,

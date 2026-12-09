@@ -1,11 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { MOVE, movingFor, type Move } from "@/lib/show-movement";
-import { openingOf, VIDEO } from "@/lib/show-video";
+import { GROW, growsIn, openingOf, VIDEO } from "@/lib/show-video";
 import { ownTitle } from "@/lib/show-title";
 
 export type PlayerSlide = {
@@ -24,9 +24,17 @@ export type PlayerSlide = {
  * A slideshow, full screen: an opening card with only what was written for it (lib/show-video.ts,
  * openingOf: its own title and words with the name and years, the main photo beside them; the main
  * photo alone when nothing was written; none at all without either), the slides one after another with a soft fade (and a
- * slow zoom if chosen), and a closing card. Controls appear when the mouse moves or the screen
+ * slow zoom if chosen: each photo grows slowly from its top edge, as in the video), and a closing card. Controls appear when the mouse moves or the screen
  * is touched: back, pause, next, full screen, close. Keys: space, arrows, F, Esc.
  */
+/** The screen's width to its height, for which photos grow (lib/show-video.ts, growsIn); a video frame's before it is known. */
+const VIDEO_SHAPE = VIDEO.width / VIDEO.height;
+const screenShape = () => window.innerWidth / window.innerHeight;
+const onResize = (change: () => void) => {
+  window.addEventListener("resize", change);
+  return () => window.removeEventListener("resize", change);
+};
+
 export function ShowPlayer({
   lang,
   backHref,
@@ -63,6 +71,17 @@ export function ShowPlayer({
   const [index, setIndex] = useState(start);
   const [playing, setPlaying] = useState(true);
   const [controls, setControls] = useState(true);
+  // The slide before keeps growing while it fades out, so it does not jump back to its size. Its
+  // growth is named after the turn it began in: a slide that comes again grows again from the start.
+  const [turn, setTurn] = useState<{ index: number; before: number | null; count: number }>({ index: start, before: null, count: 0 });
+  if (turn.index !== index) setTurn({ index, before: turn.index, count: turn.count + 1 });
+  // Each photo's shape once it has loaded, and the screen's: a photo wider than the screen does not grow.
+  const [shapes, setShapes] = useState<Record<string, { width: number; height: number }>>({});
+  const screen = useSyncExternalStore(onResize, screenShape, () => VIDEO_SHAPE);
+  const noteShape = (id: string, image: HTMLImageElement | null) => {
+    if (!image?.complete || !image.naturalWidth || shapes[id]) return;
+    setShapes((known) => ({ ...known, [id]: { width: image.naturalWidth, height: image.naturalHeight } }));
+  };
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const last = slides.length;
   const rtl = MESSAGES[lang].dir === "rtl";
@@ -161,11 +180,18 @@ export function ShowPlayer({
                 <img
                   src={slide.src}
                   alt=""
+                  ref={(image) => noteShape(slide.id, image)}
+                  onLoad={(event) => noteShape(slide.id, event.currentTarget)}
                   className="absolute inset-0 h-full w-full object-contain"
                   style={
-                    // A slide that moves stands still afterwards, without the slow zoom.
-                    motion && active && !slide.move
-                      ? { animation: `kenburns-${n % 4} ${seconds + 1.5}s ease-out both` }
+                    // A slide that moves stands still afterwards, without the slow zoom; so does a photo wider than the screen.
+                    motion && (active || n === turn.before) && !slide.move && (!shapes[slide.id] || growsIn(shapes[slide.id], { width: screen, height: 1 }))
+                      ? {
+                          animation: `slow-grow-${(active ? turn.count : turn.count + 1) % 2} ${seconds + 1.5}s linear both`,
+                          animationPlayState: playing ? "running" : "paused",
+                          transformOrigin: "50% 0%",
+                          ["--grow" as string]: String(1 + GROW),
+                        }
                       : undefined
                   }
                 />
