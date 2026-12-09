@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.67",
+      "date": "2026-12-09",
+      "notes": {
+        "he": [
+          "בתגובה על תמונה שלא במבחר (אישית, מחכה לאישור או שמורה לאנשים מסוימים), ההסבר מתחת ל«לכולם» אומר עכשיו מי באמת יראה את התגובה כרגע."
+        ],
+        "de": [
+          "Bei einem Kommentar zu einem Foto, das nicht in der Auswahl ist (persönlich, wartend oder nur für einige), sagt der Hinweis unter „Für alle“ jetzt, wer den Kommentar gerade wirklich sieht."
+        ],
+        "en": [
+          "When you comment on a photo that is not in the selection (personal, waiting, or kept for a few), the line under \"For everyone\" now says who will really see the comment for now."
+        ]
+      }
+    },
+    {
       "version": "0.6.66",
       "date": "2026-12-08",
       "notes": {

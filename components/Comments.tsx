@@ -38,6 +38,7 @@ export function Comments({
   comments,
   labels,
   choice = false,
+  where = "all",
 }: {
   memoryId: string;
   viewer: { id: string; name: string; face: string | null };
@@ -45,6 +46,11 @@ export function Comments({
   lang: Lang;
   /** While the place has the selection on: for everyone or personal (components/ShareWhere.tsx). */
   choice?: boolean;
+  /**
+   * Where the memory is now (lib/calm.ts: whereNow). A comment "for everyone" reaches only those who
+   * see the memory: in the selection only once the memory is there.
+   */
+  where?: "all" | "waiting" | "personal" | "only";
   canTranslate?: boolean;
   kept?: Record<string, string>;
   comments: Note[];
@@ -56,6 +62,8 @@ export function Comments({
   const [all, setAll] = useState(false);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [shareTo, setShareTo] = useState<"all" | "personal">("all");
+  const allHelp =
+    where === "personal" ? t.calm.commentAllPersonal : where === "waiting" ? t.calm.commentAllWaiting : where === "only" ? t.calm.commentAllOnly : undefined;
   const when = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "short", year: "numeric" });
   const hidden = all ? 0 : Math.max(0, comments.length - SHOWN);
   const shown = comments.slice(hidden);
@@ -188,7 +196,7 @@ export function Comments({
           />
           {choice && (
             <div className="px-4 pb-1">
-              <ShareWhere lang={lang} value={shareTo} onChange={setShareTo} writing />
+              <ShareWhere lang={lang} value={shareTo} onChange={setShareTo} writing allHelp={allHelp} />
             </div>
           )}
           <div className="flex justify-end px-2 pb-2">

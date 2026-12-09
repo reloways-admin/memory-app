@@ -544,6 +544,7 @@ export default async function MemoryPage({ params }: PageProps<"/m/[id]">) {
         admin={isAdmin(viewer)}
         lang={lang}
         choice={settings.calmOn}
+        where={whereNow(card)}
         canTranslate={canTranslate}
         kept={kept}
         comments={notes.map((note) => ({ ...note, createdAt: note.createdAt.toISOString(), editedAt: note.editedAt ? note.editedAt.toISOString() : null }))}

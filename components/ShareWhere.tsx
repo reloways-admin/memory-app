@@ -14,6 +14,7 @@ export function ShareWhere({
   onChange,
   writing = false,
   admin = false,
+  allHelp,
 }: {
   lang: Lang;
   value: "all" | "personal";
@@ -21,9 +22,11 @@ export function ShareWhere({
   /** Words (a note, a story): they go in for everyone straight away. */
   writing?: boolean;
   admin?: boolean;
+  /** What "for everyone" means here, when the place it goes to says otherwise (a comment on a photo not in the selection). */
+  allHelp?: string;
 }) {
   const t = MESSAGES[lang].calm;
-  const help = value === "personal" ? t.sharePersonalHelp : writing || admin ? t.shareAllHelp : t.shareAllWait;
+  const help = value === "personal" ? t.sharePersonalHelp : (allHelp ?? (writing || admin ? t.shareAllHelp : t.shareAllWait));
   const pill = (key: "all" | "personal", label: string) => (
     <button
       type="button"
