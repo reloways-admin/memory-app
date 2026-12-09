@@ -11,6 +11,7 @@ export type ShowRow = {
   createdBy: string | null;
   authorName: string | null;
   updatedAt: Date;
+  /** The slides played: the first one counts twice when it closes the show too. */
   count: number;
   cover: string | null;
   visibility: string;
@@ -74,6 +75,7 @@ export async function listShows(db: Db, viewer: { id: string }): Promise<ShowRow
       authorName: localMemberName(),
       updatedAt: slideshows.updatedAt,
       count: sql<number>`count(${memories.id})::int`,
+      closes: sql<boolean>`coalesce(${slideshows.firstId} = ${slideshows.lastId}, false)`,
       cover: sql<string | null>`(array_agg(${memories.thumbPath} order by ${slideshowItems.position}) filter (where ${memories.thumbPath} is not null))[1]`,
       visibility: slideshows.visibility,
     })
@@ -84,7 +86,7 @@ export async function listShows(db: Db, viewer: { id: string }): Promise<ShowRow
     .where(visibleTo(viewer.id))
     .groupBy(slideshows.id, members.id)
     .orderBy(desc(slideshows.updatedAt));
-  return rows.map((row) => ({ ...row, count: Number(row.count) }));
+  return rows.map(({ closes, ...row }) => ({ ...row, count: Number(row.count) + (closes && Number(row.count) > 0 ? 1 : 0) }));
 }
 
 export type Slide = { card: MemoryCard; caption: string | null };

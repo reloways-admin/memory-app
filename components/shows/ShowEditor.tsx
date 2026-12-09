@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { deleteShow, fillShow, saveShow, setShowAccess, suggestShow } from "@/app/actions";
 import type { ShowIdeas } from "@/lib/ai";
 import { ShowAccess, type AccessValue } from "./ShowAccess";
@@ -9,7 +9,7 @@ import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { shuffled } from "@/lib/poster";
 import { clock, fillCount, videoParts } from "@/lib/show-video";
-import { useKept } from "@/lib/use-draft";
+import { useDraft, useKept } from "@/lib/use-draft";
 import { SidePeek } from "../SidePeek";
 import { ExpandIcon, PinIcon, PlayIcon, QuoteIcon } from "../Icons";
 
@@ -46,19 +46,32 @@ type Work = {
   seeing: AccessValue;
 };
 
+/** The film's holes along its edges, top and bottom, moving with the frames. */
+const FILM_HOLES = {
+  backgroundImage:
+    "repeating-linear-gradient(to right, rgba(255,255,255,0.26) 0 7px, transparent 7px 14px), repeating-linear-gradient(to right, rgba(255,255,255,0.26) 0 7px, transparent 7px 14px)",
+  backgroundSize: "100% 4px, 100% 4px",
+  backgroundPosition: "0 5px, 0 calc(100% - 5px)",
+  backgroundRepeat: "no-repeat",
+} as const;
+
 const accessKey = (value: AccessValue) => `${value.visibility}:${[...value.chosen].sort().join(",")}`;
 
-/** The pinned slides in their places, the first at the start and the last at the end; a pin whose slide left goes with it. */
+/**
+ * The pinned slides in their places, the first at the start and the last at the end; a pin whose
+ * slide left goes with it. The same slide may be pinned at both: it opens the show and closes it
+ * again, kept once in the list (the closing one is shown and played as a repeat).
+ */
 function placed(work: Work): Work {
   const has = (id: string | null) => !!id && work.slides.some((slide) => slide.memoryId === id);
   const first = has(work.first) ? work.first : null;
-  const last = has(work.last) && work.last !== first ? work.last : null;
+  const last = has(work.last) ? work.last : null;
   const only = (id: string | null) => work.slides.filter((slide) => slide.memoryId === id);
   return {
     ...work,
     first,
     last,
-    slides: [...only(first), ...work.slides.filter((slide) => slide.memoryId !== first && slide.memoryId !== last), ...only(last)],
+    slides: [...only(first), ...work.slides.filter((slide) => slide.memoryId !== first && slide.memoryId !== last), ...(last !== first ? only(last) : [])],
   };
 }
 
@@ -173,6 +186,8 @@ export function ShowEditor({
   const work = edits ?? kept ?? saved;
   const dirty = fingerprint(work) !== fingerprint(saved);
   const { title, seconds, slides, seeing } = work;
+  /** The first slide closes the show too. */
+  const repeat = !!work.first && work.last === work.first;
 
   // Each change is kept on this device as it is made; once it is saved the copy is let go.
   useEffect(() => {
@@ -180,6 +195,21 @@ export function ShowEditor({
   }, [edits, saved, keep]);
 
   const [pane, setPane] = useState<"show" | "add">("show");
+  // The film under the length: open unless closed on this device.
+  const [filmView, setFilmView] = useDraft("shows-film", "on");
+  const film = filmView !== "off";
+  const filmRef = useRef<HTMLDivElement>(null);
+  /** Bring the film's start or end into sight (after the change is drawn), to see what came in there. */
+  const filmTo = (where: "start" | "end") => {
+    if (!film) setFilmView("on");
+    requestAnimationFrame(() => {
+      const strip = filmRef.current;
+      if (!strip) return;
+      const far = strip.scrollWidth;
+      const rtl = getComputedStyle(strip).direction === "rtl";
+      strip.scrollTo({ left: where === "start" ? 0 : rtl ? -far : far, behavior: "smooth" });
+    });
+  };
   const [year, setYear] = useState<string>("");
   const [person, setPerson] = useState<string>("");
   const [dragging, setDragging] = useState<number | null>(null);
@@ -221,7 +251,7 @@ export function ShowEditor({
   /** Where each memory stands in the slideshow, from 1. */
   const position = new Map(slides.map((slide, index) => [slide.memoryId, index + 1]));
   const fill = async () => {
-    const count = fillCount(target, seconds, slides.length);
+    const count = fillCount(target, seconds, frames);
     setFillError(false);
     if (count <= 0) {
       setFillNote(t.shows.ai.full);
@@ -240,17 +270,21 @@ export function ShowEditor({
     setFillNote(fresh.length ? t.shows.ai.filled(fresh.length) : t.shows.ai.none);
   };
 
-  // The length: the video's own (with its title and closing cards), and how far from the aim.
+  // The length: the video's own (with its title and closing cards), and how far from the aim. The
+  // slides in the list, and the ones played (the first again at the end when it closes the show).
   const count = slides.length;
-  const total = count ? videoParts(count, seconds, !!work.opening.trim()).total : 0;
+  const frames = count + (repeat ? 1 : 0);
+  const timed = videoParts(frames, seconds, !!work.opening.trim());
+  const total = frames ? timed.total : 0;
   const need = Math.ceil((target * 60) / seconds);
   const targetLabel = t.shows.length(target * 60);
-  const status = count < need ? t.shows.meter.toGo(need - count, targetLabel) : count === need ? t.shows.meter.reached(targetLabel) : t.shows.meter.over(targetLabel, need);
-  const lengthText = count ? t.shows.length(total) : clock(0);
-  const share = `${Math.min(100, (count / need) * 100)}%`;
+  const status = frames < need ? t.shows.meter.toGo(need - frames, targetLabel) : frames === need ? t.shows.meter.reached(targetLabel) : t.shows.meter.over(targetLabel, need);
+  const lengthText = frames ? t.shows.length(total) : clock(0);
+  const share = `${Math.min(100, (frames / need) * 100)}%`;
   // The slides that may move: not past the pinned ones.
   const low = work.first ? 1 : 0;
-  const high = work.last ? count - 2 : count - 1;
+  const high = work.last && !repeat ? count - 2 : count - 1;
+  const pinnedAs = (id: string) => (id === work.first ? (repeat ? "both" : "first") : id === work.last ? "last" : null);
 
   const years = useMemo(
     () => [...new Set(candidates.map((candidate) => candidate.year).filter((value): value is number => value !== null))].sort((a, b) => a - b),
@@ -275,14 +309,15 @@ export function ShowEditor({
     setSlides((list) => (list.some((slide) => slide.memoryId === id) ? list.filter((slide) => slide.memoryId !== id) : [...list, { memoryId: id, caption: "" }]));
   }
 
-  /** Pin a slide first or last (another pinned there lets go), or unpin it. */
-  function pin(id: string, where: "first" | "last" | null) {
+  /** Pin a slide first, last or at both ends (another pinned there lets go), or unpin it. */
+  function pin(id: string, where: "first" | "last" | "both" | null) {
     change((current) => ({
       ...current,
-      first: where === "first" ? id : current.first === id ? null : current.first,
-      last: where === "last" ? id : current.last === id ? null : current.last,
+      first: where === "first" || where === "both" ? id : current.first === id ? null : current.first,
+      last: where === "last" || where === "both" ? id : current.last === id ? null : current.last,
     }));
     setPinning(null);
+    if (where) filmTo(where === "first" ? "start" : "end");
   }
 
   /** The slides in time (those without a year at the end), or shuffled anew; the pinned ones stay. */
@@ -384,7 +419,7 @@ export function ShowEditor({
           {toggle(t.shows.showDates, "showDates")}
           {toggle(t.shows.motion, "motion")}
         </div>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
           <label className="min-w-0 flex-1">
             <span className="mb-1 block text-sm font-medium">{t.shows.opening.words}</span>
             <textarea
@@ -398,11 +433,25 @@ export function ShowEditor({
             />
           </label>
           {cover?.thumb && (
-            <label title={t.shows.opening.photoHelp} className="flex shrink-0 cursor-pointer items-center gap-2.5 rounded-[14px] bg-card p-1.5 pe-3 text-sm ring-1 ring-line hover:ring-ink/40">
+            <label className="flex cursor-pointer items-center gap-3 rounded-[14px] bg-card p-2 pe-3 text-sm ring-1 ring-line hover:ring-ink/40 sm:mt-6 sm:w-80 sm:shrink-0">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={cover.thumb} alt="" className="h-11 w-11 rounded-[10px] object-cover" />
-              <input type="checkbox" checked={work.openingPhoto} onChange={(event) => set("openingPhoto", event.target.checked)} className="h-4 w-4 accent-[var(--ink)]" />
-              {t.shows.opening.photo}
+              <img src={cover.thumb} alt="" className="h-14 w-14 shrink-0 rounded-[10px] object-cover" />
+              <span className="min-w-0">
+                <span className="flex items-center gap-2 font-medium">
+                  <input
+                    type="checkbox"
+                    checked={work.openingPhoto}
+                    onChange={(event) => {
+                      set("openingPhoto", event.target.checked);
+                      // It comes into the film's first frame, in sight.
+                      if (event.target.checked) filmTo("start");
+                    }}
+                    className="h-4 w-4 shrink-0 accent-[var(--ink)]"
+                  />
+                  {t.shows.opening.photo}
+                </span>
+                <span className="mt-1 block text-xs leading-snug text-soft">{t.shows.opening.photoHelp}</span>
+              </span>
             </label>
           )}
         </div>
@@ -414,8 +463,8 @@ export function ShowEditor({
           <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <span className="text-3xl font-semibold tracking-tight">{lengthText}</span>
             <span className="text-sm text-soft">
-              {t.shows.slides(count)}
-              {count > 0 && <span className="tabular-nums"> · {clock(total)}</span>}
+              {t.shows.slides(frames)}
+              {frames > 0 && <span className="tabular-nums"> · {clock(total)}</span>}
             </span>
           </p>
           <div role="radiogroup" aria-label={t.shows.meter.target} className="inline-flex rounded-full bg-paper p-1 ring-1 ring-line">
@@ -453,9 +502,105 @@ export function ShowEditor({
           </p>
         )}
         {fillError && <p className="mt-2 text-sm text-red-600">{t.common.error}</p>}
+        {frames > 0 && (
+          <div className="mt-4 border-t border-line pt-3">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <p className="me-auto text-xs text-soft">{film && t.shows.film.help}</p>
+              <button
+                type="button"
+                onClick={() => setFilmView(film ? "off" : "on")}
+                aria-expanded={film}
+                className="text-sm font-medium underline underline-offset-4 hover:no-underline"
+              >
+                {film ? t.shows.film.hide : t.shows.film.show}
+              </button>
+            </div>
+            {film && (
+              // The slideshow as it runs: the opening card, each slide at the moment it comes, the closing card.
+              <div ref={filmRef} role="region" aria-label={t.shows.film.label} tabIndex={0} className="mt-2 overflow-x-auto overscroll-x-contain rounded-[14px] bg-[#17140f] [scrollbar-width:thin]">
+                <ol className="flex w-max gap-1.5 px-3 py-4" style={FILM_HOLES}>
+                  {timed.parts.map((part) => {
+                    if (part.kind !== "slide") {
+                      const opening = part.kind === "title";
+                      // The opening card as it will look: with the main photo beside the title when it is on.
+                      const withPhoto = opening && work.openingPhoto && !!cover?.thumb;
+                      return (
+                        <li key={withPhoto ? "title-photo" : part.kind} className={`${withPhoto ? "w-[140px]" : "w-[92px]"} shrink-0`}>
+                          <div className={`flex h-[60px] items-center gap-1.5 overflow-hidden rounded-[4px] bg-white/10 p-1.5 text-white ${withPhoto ? "film-in" : ""}`}>
+                            {withPhoto && (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={cover?.thumb ?? ""} alt="" className="h-full w-[54px] shrink-0 rounded-[3px] object-cover" />
+                            )}
+                            <p dir="auto" className="line-clamp-3 min-w-0 flex-1 text-center text-[9px] font-semibold leading-tight">
+                              {opening ? title : t.shows.film.end}
+                            </p>
+                          </div>
+                          <p className="mt-1 truncate text-[10px] tabular-nums text-white/60">
+                            {opening ? t.shows.film.opening : t.shows.film.end} · {clock(part.start)}
+                          </p>
+                        </li>
+                      );
+                    }
+                    const again = part.index >= count;
+                    const slide = slides[again ? 0 : part.index];
+                    const card = slide && byId.get(slide.memoryId);
+                    if (!card) return null;
+                    const pinned = again || !!pinnedAs(card.id);
+                    const index = part.index;
+                    return (
+                      <li
+                        key={again ? `${card.id}:end` : card.id}
+                        draggable={!pinned}
+                        onDragStart={() => setDragging(index)}
+                        onDragOver={(event) => {
+                          if (pinned) return;
+                          event.preventDefault();
+                          if (dragging !== null && dragging !== index) {
+                            move(dragging, index);
+                            setDragging(index);
+                          }
+                        }}
+                        onDragEnd={() => setDragging(null)}
+                        className={`w-[92px] shrink-0 ${dragging === index ? "opacity-50" : ""}`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => look(card.id)}
+                          aria-label={`${t.shows.bigger} · ${index + 1}`}
+                          title={card.title || card.date || t.shows.bigger}
+                          className={`relative block h-[60px] w-full cursor-zoom-in overflow-hidden rounded-[4px] bg-white/10 ${again ? "film-in" : ""} ${peekAt === card.id ? "outline outline-2 outline-offset-2 outline-glow" : ""}`}
+                        >
+                          {card.thumb ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={card.thumb} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover" />
+                          ) : (
+                            <span className="flex h-full w-full items-center justify-center text-white/70">
+                              <QuoteIcon size={16} />
+                            </span>
+                          )}
+                          <span className="absolute start-1 top-1 rounded-full bg-black/65 px-1 text-[9px] font-semibold leading-[14px] tabular-nums text-white" aria-hidden="true">
+                            {index + 1}
+                          </span>
+                          {pinned && (
+                            <span className="film-in absolute end-1 top-1 grid h-4 w-4 place-items-center rounded-full bg-glow text-black/80" aria-hidden="true">
+                              <PinIcon size={10} />
+                            </span>
+                          )}
+                        </button>
+                        <p className="mt-1 text-[10px] tabular-nums text-white/60">{clock(part.start)}</p>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
-      <div className="flex rounded-full bg-paper p-1 ring-1 ring-line lg:hidden">
+      {/* On a phone the switch stays under the site's bar while scrolling; on a computer each column's head does. */}
+      <div className="sticky top-14 z-10 bg-paper/95 py-2 backdrop-blur lg:hidden">
+      <div className="flex rounded-full bg-paper p-1 ring-1 ring-line">
         {(["show", "add"] as const).map((key) => (
           <button
             key={key}
@@ -464,14 +609,15 @@ export function ShowEditor({
             onClick={() => setPane(key)}
             className={`flex-1 rounded-full px-3 py-2 text-sm font-medium ${pane === key ? "bg-ink text-paper" : "text-soft"}`}
           >
-            {key === "show" ? `${t.shows.chosen} · ${count}` : t.shows.add}
+            {key === "show" ? `${t.shows.chosen} · ${frames}` : t.shows.add}
           </button>
         ))}
+      </div>
       </div>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-start">
         <section className={`min-w-0 ${pane === "show" ? "" : "hidden lg:block"}`}>
-          <div className="mb-3 flex flex-wrap items-center gap-2">
+          <div className="mb-1 flex min-h-[3.875rem] flex-wrap items-center gap-2 pb-2 lg:sticky lg:top-14 lg:z-10 lg:-mx-1 lg:bg-paper lg:px-1 lg:pt-2">
             <h2 className="me-auto text-xl font-semibold tracking-tight">{t.shows.chosen}</h2>
             {count > 1 && (
               <>
@@ -574,7 +720,7 @@ export function ShowEditor({
               {slides.map((slide, index) => {
                 const card = byId.get(slide.memoryId);
                 if (!card) return null;
-                const pinned = slide.memoryId === work.first ? "first" : slide.memoryId === work.last ? "last" : null;
+                const pinned = pinnedAs(slide.memoryId);
                 const choosing = pinning === slide.memoryId;
                 return (
                   <li
@@ -590,7 +736,7 @@ export function ShowEditor({
                       }
                     }}
                     onDragEnd={() => setDragging(null)}
-                    className={`flex items-center gap-2.5 rounded-[16px] bg-card p-2 ${peekAt === slide.memoryId ? "ring-2 ring-glow" : pinned ? "ring-1 ring-glow/50" : "ring-1 ring-line"} ${dragging === index ? "opacity-60" : ""}`}
+                    className={`flex flex-wrap items-center gap-2.5 rounded-[16px] bg-card p-2 ${peekAt === slide.memoryId ? "ring-2 ring-glow" : pinned ? "ring-1 ring-glow/50" : "ring-1 ring-line"} ${dragging === index ? "opacity-60" : ""}`}
                   >
                     <button
                       type="button"
@@ -617,7 +763,7 @@ export function ShowEditor({
                         {pinned && (
                           <span className="inline-flex items-center gap-0.5 font-semibold text-ink">
                             <PinIcon size={11} className="text-glow" />
-                            {pinned === "first" ? t.shows.pin.startOn : t.shows.pin.endOn}
+                            {pinned === "both" ? t.shows.pin.bothOn : pinned === "first" ? t.shows.pin.startOn : t.shows.pin.endOn}
                           </span>
                         )}
                       </p>
@@ -635,27 +781,15 @@ export function ShowEditor({
                         className="field mt-0.5 max-h-9 resize-none overflow-hidden px-2.5 py-1.5 text-sm leading-snug [field-sizing:content] focus:max-h-40 focus:overflow-auto"
                       />
                     </div>
-                    {choosing ? (
-                      <div className="flex shrink-0 items-center gap-1" role="group" aria-label={t.shows.pin.button}>
-                        <button type="button" onClick={() => pin(slide.memoryId, "first")} className="rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-line hover:ring-ink/40">
-                          {t.shows.pin.start}
-                        </button>
-                        <button type="button" onClick={() => pin(slide.memoryId, "last")} className="rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-line hover:ring-ink/40">
-                          {t.shows.pin.end}
-                        </button>
-                        <button type="button" onClick={() => setPinning(null)} aria-label={t.common.cancel} className="rounded-full px-1.5 py-1 text-soft hover:bg-raised">
-                          ×
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="flex shrink-0 items-center text-soft">
+                    <div className="flex shrink-0 items-center text-soft">
                         <button
                           type="button"
-                          onClick={() => (pinned ? pin(slide.memoryId, null) : setPinning(slide.memoryId))}
+                          onClick={() => setPinning(choosing ? null : slide.memoryId)}
                           aria-pressed={!!pinned}
-                          aria-label={pinned ? t.shows.pin.off : t.shows.pin.button}
-                          title={pinned ? t.shows.pin.off : `${t.shows.pin.button}: ${t.shows.pin.help}`}
-                          className={`rounded-full px-1.5 py-1.5 hover:bg-raised ${pinned ? "text-glow" : ""}`}
+                          aria-expanded={choosing}
+                          aria-label={t.shows.pin.button}
+                          title={`${t.shows.pin.button}: ${t.shows.pin.help}`}
+                          className={`rounded-full px-1.5 py-1.5 hover:bg-raised ${pinned ? "text-glow" : ""} ${choosing ? "bg-raised" : ""}`}
                         >
                           <PinIcon size={15} />
                         </button>
@@ -674,10 +808,69 @@ export function ShowEditor({
                           ×
                         </button>
                       </div>
+                    {choosing && (
+                      <div className="flex basis-full flex-wrap items-center justify-end gap-1.5" role="group" aria-label={t.shows.pin.button}>
+                        {(["first", "last", "both"] as const).map((where) => (
+                          <button
+                            key={where}
+                            type="button"
+                            aria-pressed={pinned === where}
+                            onClick={() => pin(slide.memoryId, where)}
+                            className={`rounded-full px-3 py-1 text-xs font-medium ${pinned === where ? "bg-ink text-paper" : "ring-1 ring-line hover:ring-ink/40"}`}
+                          >
+                            {where === "first" ? t.shows.pin.start : where === "last" ? t.shows.pin.end : t.shows.pin.both}
+                          </button>
+                        ))}
+                        {pinned && (
+                          <button type="button" onClick={() => pin(slide.memoryId, null)} className="rounded-full px-3 py-1 text-xs font-medium text-soft ring-1 ring-line hover:text-ink hover:ring-ink/40">
+                            {t.shows.pin.off}
+                          </button>
+                        )}
+                        <button type="button" onClick={() => setPinning(null)} aria-label={t.common.cancel} className="rounded-full px-2 py-1 text-soft hover:bg-raised">
+                          ×
+                        </button>
+                      </div>
                     )}
                   </li>
                 );
               })}
+              {repeat && (() => {
+                const card = byId.get(slides[0].memoryId);
+                if (!card) return null;
+                return (
+                  <li className={`flex items-center gap-2.5 rounded-[16px] bg-card p-2 ${peekAt === card.id ? "ring-2 ring-glow" : "ring-1 ring-glow/50"}`}>
+                    <button type="button" onClick={() => look(card.id)} aria-label={t.shows.bigger} title={t.shows.bigger} className="print relative h-14 w-14 shrink-0 cursor-zoom-in">
+                      {card.thumb ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={card.thumb} alt="" loading="lazy" className="h-full w-full object-cover" />
+                      ) : (
+                        <span className="flex h-full w-full items-center justify-center bg-glow-soft text-glow">
+                          <QuoteIcon size={18} />
+                        </span>
+                      )}
+                      <span className="absolute start-0.5 top-0.5 rounded-full bg-black/60 px-1.5 text-[10px] font-semibold leading-4 tabular-nums text-white" aria-hidden="true">
+                        {frames}
+                      </span>
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <p className="inline-flex items-center gap-0.5 text-[11px] font-semibold">
+                        <PinIcon size={11} className="text-glow" />
+                        {t.shows.pin.again}
+                      </p>
+                      <p className="mt-0.5 text-sm text-soft">{t.shows.pin.againHelp}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => change((current) => ({ ...current, last: null }))}
+                      aria-label={t.shows.pin.againOff}
+                      title={t.shows.pin.againOff}
+                      className="shrink-0 rounded-full px-1.5 py-1.5 text-soft hover:bg-raised hover:text-red-600"
+                    >
+                      ×
+                    </button>
+                  </li>
+                );
+              })()}
             </ol>
           )}
           {count > 0 && <p className="mt-2 text-xs text-faint">{t.shows.captionHelp}</p>}
@@ -694,10 +887,10 @@ export function ShowEditor({
           )}
         </section>
 
-        <section
-          className={`min-w-0 ${pane === "add" ? "" : "hidden lg:block"} lg:sticky lg:top-20 lg:max-h-[calc(100dvh-13rem)] lg:overflow-y-auto lg:overscroll-contain lg:pe-1`}
-        >
-          <div className="mb-2 flex flex-wrap items-center gap-2 bg-paper lg:sticky lg:top-0 lg:z-10 lg:pb-2">
+        {/* On a computer it stays beside the slides; its head stays and only the photos scroll, inside
+            a box with room for the chosen ones' frames, so nothing sticks out at its edges. */}
+        <section className={`min-w-0 ${pane === "add" ? "lg:flex" : "hidden lg:flex"} lg:sticky lg:top-14 lg:max-h-[calc(100dvh-9.5rem)] lg:flex-col lg:pt-2`}>
+          <div className="mb-1 flex min-h-[2.625rem] flex-wrap items-center gap-2 pb-2">
             <h2 className="me-auto text-xl font-semibold tracking-tight">{t.shows.add}</h2>
             <select value={year} onChange={(event) => setYear(event.target.value)} className="field py-1.5 text-sm" style={{ width: "auto" }}>
               <option value="">{t.shows.filterYear}</option>
@@ -718,7 +911,8 @@ export function ShowEditor({
               </select>
             )}
           </div>
-          <p className="mb-3 text-xs text-faint">{t.shows.addHelp}</p>
+          <p className="mb-2 text-xs text-faint">{t.shows.addHelp}</p>
+          <div className="lg:-mx-1.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:rounded-[14px] lg:px-1.5 lg:pb-2 lg:pt-1.5">
           <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-5">
             {shown.map((candidate) => {
               const at = position.get(candidate.id);
@@ -758,6 +952,7 @@ export function ShowEditor({
               );
             })}
           </ul>
+          </div>
         </section>
       </div>
 
@@ -799,7 +994,7 @@ export function ShowEditor({
           <div className="min-w-0 flex-1 text-sm sm:text-end">
             <p className="truncate">
               <span className="font-semibold">{lengthText}</span>
-              <span className="text-soft"> · {t.shows.slides(count)}</span>
+              <span className="text-soft"> · {t.shows.slides(frames)}</span>
             </p>
             <p className="truncate text-xs text-soft">{status}</p>
           </div>

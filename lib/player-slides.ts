@@ -20,6 +20,16 @@ export function playerSlides(slides: Slide[], lang: Lang): PlayerSlide[] {
 }
 
 /**
+ * The slides with the first one again at the end when the slideshow is pinned to open and close
+ * with it (saved once, first: app/actions.ts saveShow). The repeat has its own id for the player.
+ */
+export function withClosing(slides: PlayerSlide[], show: { firstId: string | null; lastId: string | null }): PlayerSlide[] {
+  const opener = slides[0];
+  if (!opener || !show.firstId || show.firstId !== show.lastId || opener.id !== show.firstId) return slides;
+  return [...slides, { ...opener, id: `${opener.id}:end` }];
+}
+
+/**
  * What the opening card shows besides the title: the slideshow's own words, and the place's main
  * photo (the one on top of the home page) when the slideshow asks for it and it is a photo that
  * is not hidden. Everyone who may see the slideshow may see that photo (lib/media-access.ts).

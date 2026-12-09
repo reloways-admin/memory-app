@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.73",
+      "date": "2026-12-09",
+      "notes": {
+        "he": [
+          "בעורך המצגת, הנעץ מציע עכשיו גם «בהתחלה ובסוף»: אותה תמונה פותחת את המצגת וסוגרת אותה («שוב בסוף»). הכותרות «במצגת» ו«להוסיף תמונות» נשארות למעלה בגלילה, והתמונות לבחירה נגללות באזור נקי.",
+          "«לראות כמו בסרט»: רצועת סרט עם כל תמונה והשנייה שבה היא מופיעה, פתיחה וסוף. «להראות בפתיחה את התמונה הראשית» מוסבר מתחת לתיבה, וכשמסמנים אותה רואים את התמונה נכנסת לפריים הראשון."
+        ],
+        "de": [
+          "Im Präsentations-Editor bietet die Nadel jetzt auch „Am Anfang und am Ende“: dasselbe Foto öffnet und schließt die Präsentation („Am Ende noch einmal“). „In der Präsentation“ und „Fotos hinzufügen“ bleiben beim Scrollen oben, die Fotos zur Auswahl scrollen in einem eigenen Feld.",
+          "„Wie einen Film ansehen“: ein Filmstreifen mit jedem Foto und der Sekunde, in der es kommt, mit Anfang und Ende. „Das Hauptfoto am Anfang zeigen“ ist unter dem Kästchen erklärt; angehakt kommt das Foto sichtbar ins erste Bild."
+        ],
+        "en": [
+          "In the slideshow editor the pin now also offers \"First and last\": one photo opens the slideshow and closes it (\"Again at the end\"). \"In the slideshow\" and \"Add photos\" stay on top while scrolling, and the photos to choose from scroll in a clean box of their own.",
+          "\"See it like a film\": a film strip with each photo and the second it comes, with the opening and the end. \"Show the main photo at the start\" is explained under its box; ticked, the photo is seen coming into the first frame."
+        ]
+      }
+    },
+    {
       "version": "0.6.72",
       "date": "2026-12-09",
       "notes": {

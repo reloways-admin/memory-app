@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { lifeSpan } from "@/lib/dates";
-import { playerSlides, showOpening } from "@/lib/player-slides";
+import { playerSlides, showOpening, withClosing } from "@/lib/player-slides";
 import { getShow, showAccess } from "@/lib/slideshows";
 import { pageContext } from "@/lib/page";
 import { nameFor } from "@/lib/names";
@@ -33,7 +33,7 @@ export default async function PlayPage({ params }: PageProps<"/shows/[id]/play">
       showWords={found.show.showWords}
       showDates={found.show.showDates}
       motion={found.show.motion}
-      slides={playerSlides(found.slides, lang)}
+      slides={withClosing(playerSlides(found.slides, lang), found.show)}
       opening={await showOpening(db, found.show, settings.coverMemoryId)}
     />
   );

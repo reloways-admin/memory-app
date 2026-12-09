@@ -2356,14 +2356,15 @@ export async function saveShow(input: unknown): Promise<{ ok: boolean }> {
         .where(inArray(memories.id, unique.map((slide) => slide.memoryId)))
     : [];
   const allowed = new Set(known.map((row) => row.id));
-  // The pinned ones stand first and last, whatever order came.
+  // The pinned ones stand first and last, whatever order came. The same one pinned at both ends is
+  // kept once, first; the player closes the show with it again (lib/player-slides.ts).
   const first = data.first && allowed.has(data.first) ? data.first : null;
-  const last = data.last && allowed.has(data.last) && data.last !== first ? data.last : null;
+  const last = data.last && allowed.has(data.last) ? data.last : null;
   const kept = unique.filter((slide) => allowed.has(slide.memoryId));
   const slides = [
     ...kept.filter((slide) => slide.memoryId === first),
     ...kept.filter((slide) => slide.memoryId !== first && slide.memoryId !== last),
-    ...kept.filter((slide) => slide.memoryId === last),
+    ...(last !== first ? kept.filter((slide) => slide.memoryId === last) : []),
   ];
   const opening = data.opening?.trim() ? data.opening.trim() : null;
   await db
