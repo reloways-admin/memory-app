@@ -4,7 +4,7 @@ import { ShowVideo } from "@/components/shows/ShowVideo";
 import { lifeSpan } from "@/lib/dates";
 import { nameFor } from "@/lib/names";
 import { pageContext } from "@/lib/page";
-import { playerSlides } from "@/lib/player-slides";
+import { playerSlides, showOpening } from "@/lib/player-slides";
 import { getShow, showAccess } from "@/lib/slideshows";
 
 export async function generateMetadata({ params }: PageProps<"/shows/[id]/video">) {
@@ -42,6 +42,7 @@ export default async function VideoPage({ params }: PageProps<"/shows/[id]/video
         showDates={found.show.showDates}
         motion={found.show.motion}
         slides={playerSlides(found.slides, lang)}
+        opening={await showOpening(db, found.show, settings.coverMemoryId)}
       />
     </div>
   );

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
+import { VIDEO } from "@/lib/show-video";
 
 export type PlayerSlide = {
   id: string;
@@ -16,7 +17,8 @@ export type PlayerSlide = {
 };
 
 /**
- * A slideshow, full screen: a title card, the slides one after another with a soft fade (and a
+ * A slideshow, full screen: a title card (with its own words and the place's main photo, when the
+ * slideshow has them), the slides one after another with a soft fade (and a
  * slow zoom if chosen), and a closing card. Controls appear when the mouse moves or the screen
  * is touched: back, pause, next, full screen, close. Keys: space, arrows, F, Esc.
  */
@@ -31,6 +33,7 @@ export function ShowPlayer({
   showDates,
   motion,
   slides,
+  opening = { words: null, photo: null },
 }: {
   lang: Lang;
   backHref: string;
@@ -42,6 +45,8 @@ export function ShowPlayer({
   showDates: boolean;
   motion: boolean;
   slides: PlayerSlide[];
+  /** The opening card's own words and photo (lib/player-slides.ts, showOpening). */
+  opening?: { words: string | null; photo: string | null };
 }) {
   const t = MESSAGES[lang];
   const router = useRouter();
@@ -58,10 +63,10 @@ export function ShowPlayer({
 
   useEffect(() => {
     if (!playing || index >= last) return;
-    const ms = (index === -1 ? 4 : seconds) * 1000;
+    const ms = (index === -1 ? (opening.words ? VIDEO.opening : VIDEO.title) : seconds) * 1000;
     const timer = setTimeout(() => go(1), ms);
     return () => clearTimeout(timer);
-  }, [index, playing, seconds, last, go]);
+  }, [index, playing, seconds, last, go, opening.words]);
 
   const wake = useCallback(() => {
     setControls(true);
@@ -105,11 +110,24 @@ export function ShowPlayer({
       onTouchStart={wake}
       className="fixed inset-0 z-50 select-none overflow-hidden bg-[#0b0b0c] text-white"
     >
-      {/* The title card */}
-      <div className={`absolute inset-0 flex flex-col items-center justify-center px-8 text-center transition-opacity duration-1000 ${index === -1 ? "opacity-100" : "opacity-0"}`}>
-        <p className="text-sm font-medium tracking-[0.2em] text-white/60 uppercase" dir="auto">{name}</p>
-        <h1 className="font-display mt-4 text-5xl leading-none md:text-8xl" dir="auto">{title}</h1>
-        {span && <p className="mt-6 text-lg tabular-nums text-white/70">{span}</p>}
+      {/* The title card: the main photo whole beside it (never cut), its own words under the title. */}
+      <div className={`absolute inset-0 flex items-center justify-center overflow-y-auto px-8 py-16 transition-opacity duration-1000 ${index === -1 ? "opacity-100" : "opacity-0"}`}>
+        <div className={opening.photo ? "grid w-full max-w-6xl items-center gap-8 md:grid-cols-2 md:gap-14" : "contents"}>
+          {opening.photo && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={opening.photo} alt="" className="mx-auto max-h-[40vh] w-auto max-w-full object-contain md:max-h-[72vh]" />
+          )}
+          <div className={`flex flex-col items-center text-center ${opening.photo ? "md:items-start md:text-start" : ""}`}>
+            <p className="text-sm font-medium tracking-[0.2em] text-white/60 uppercase" dir="auto">{name}</p>
+            <h1 className={`font-display mt-4 text-5xl leading-none ${opening.photo ? "md:text-7xl" : "md:text-8xl"}`} dir="auto">{title}</h1>
+            {span && <p className="mt-6 text-lg tabular-nums text-white/70">{span}</p>}
+            {opening.words && (
+              <p className="words mt-8 max-w-2xl whitespace-pre-line text-xl leading-relaxed text-white/85 md:text-2xl" dir="auto">
+                {opening.words}
+              </p>
+            )}
+          </div>
+        </div>
       </div>
 
       {slides.map((slide, n) => {

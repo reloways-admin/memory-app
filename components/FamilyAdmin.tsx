@@ -12,6 +12,8 @@ type Row = {
   id: string;
   name: string;
   role: "owner" | "admin" | "member";
+  /** The address they can also sign in with (Google or an email link); null: only a personal link. */
+  email: string | null;
   revoked: boolean;
   lastSeen: string | null;
   devices: number;
@@ -142,6 +144,7 @@ export function FamilyAdmin({
                     {row.lastSeen ? `${t.family.lastSeen}: ${when.format(new Date(row.lastSeen))}` : t.family.never}
                     {row.devices > 0 ? ` · ${t.family.devices(row.devices)}` : ""}
                   </p>
+                  <p className="text-xs text-faint">{row.email ? <bdi dir="ltr">{row.email}</bdi> : t.family.noEmail}</p>
                 </div>
                 {canManage(row) && (
                   <span className="flex shrink-0 flex-col items-end gap-1 text-sm sm:flex-row sm:gap-3">

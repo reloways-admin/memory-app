@@ -1673,6 +1673,40 @@ export async function decideRequest(id: string, approve: boolean): Promise<void>
   refresh();
 }
 
+/**
+ * A request to come in from someone already here (a new device, no link at hand): the device that
+ * asked comes into their own account (enterApproved), and no second person is made. Only into a
+ * family member's account (admins and the owner use their personal link), and never for a member's
+ * suggestion (it has no device waiting). An address that came with the request (Google) becomes
+ * theirs only if they have none and nobody else has it.
+ */
+export async function connectRequest(input: unknown): Promise<{ ok: boolean }> {
+  const viewer = await requireAdmin();
+  const parsed = z.object({ id: z.string().max(40), memberId: z.string().max(40) }).safeParse(input);
+  if (!parsed.success) return { ok: false };
+  const db = await getDb();
+  const request = (await db.select().from(accessRequests).where(eq(accessRequests.id, parsed.data.id)).limit(1))[0];
+  if (!request || request.status !== "pending" || request.suggestedBy) return { ok: false };
+  const member = (
+    await db
+      .select({ id: members.id, email: members.email })
+      .from(members)
+      .where(and(eq(members.id, parsed.data.memberId), eq(members.role, "member"), isNull(members.revokedAt)))
+      .limit(1)
+  )[0];
+  if (!member) return { ok: false };
+  if (request.email && !member.email) {
+    const owner = (await db.select({ id: members.id }).from(members).where(eq(members.email, request.email)).limit(1))[0];
+    if (!owner) await db.update(members).set({ email: request.email }).where(eq(members.id, member.id));
+  }
+  await db
+    .update(accessRequests)
+    .set({ status: "approved", memberId: member.id, decidedBy: viewer.id, decidedAt: new Date() })
+    .where(and(eq(accessRequests.id, request.id), eq(accessRequests.status, "pending")));
+  refresh();
+  return { ok: true };
+}
+
 // ---------------------------------------------------------------------------------------------
 // My settings
 
@@ -2297,6 +2331,12 @@ const showSave = z.object({
   slides: z
     .array(z.object({ memoryId: z.string().regex(/^[a-z0-9]{8,20}$/), caption: z.string().max(2000).nullable() }))
     .max(500),
+  /** Words on the opening card, and the place's main photo beside them. */
+  opening: z.string().max(600).optional(),
+  openingPhoto: z.boolean().optional(),
+  /** The slides pinned first and last (they must be among the slides). */
+  first: z.string().max(20).nullable().optional(),
+  last: z.string().max(20).nullable().optional(),
 });
 
 /** Saves the whole slideshow: its settings and its slides, in order. */
@@ -2307,21 +2347,43 @@ export async function saveShow(input: unknown): Promise<{ ok: boolean }> {
   const data = parsed.data;
   const db = await getDb();
   if (!(await editableShow(db, viewer, data.id))) return { ok: false };
+  const seen = new Set<string>();
+  const unique = data.slides.filter((slide) => !seen.has(slide.memoryId) && seen.add(slide.memoryId));
+  const known = unique.length
+    ? await db
+        .select({ id: memories.id })
+        .from(memories)
+        .where(inArray(memories.id, unique.map((slide) => slide.memoryId)))
+    : [];
+  const allowed = new Set(known.map((row) => row.id));
+  // The pinned ones stand first and last, whatever order came.
+  const first = data.first && allowed.has(data.first) ? data.first : null;
+  const last = data.last && allowed.has(data.last) && data.last !== first ? data.last : null;
+  const kept = unique.filter((slide) => allowed.has(slide.memoryId));
+  const slides = [
+    ...kept.filter((slide) => slide.memoryId === first),
+    ...kept.filter((slide) => slide.memoryId !== first && slide.memoryId !== last),
+    ...kept.filter((slide) => slide.memoryId === last),
+  ];
+  const opening = data.opening?.trim() ? data.opening.trim() : null;
   await db
     .update(slideshows)
-    .set({ title: data.title, seconds: data.seconds, showWords: data.showWords, showDates: data.showDates, motion: data.motion, updatedAt: new Date() })
+    .set({
+      title: data.title,
+      seconds: data.seconds,
+      showWords: data.showWords,
+      showDates: data.showDates,
+      motion: data.motion,
+      ...(data.opening !== undefined && { opening }),
+      ...(data.openingPhoto !== undefined && { openingPhoto: data.openingPhoto }),
+      ...(data.first !== undefined && { firstId: first }),
+      ...(data.last !== undefined && { lastId: last }),
+      updatedAt: new Date(),
+    })
     .where(eq(slideshows.id, data.id));
   await db.delete(slideshowItems).where(eq(slideshowItems.slideshowId, data.id));
-  const seen = new Set<string>();
-  const slides = data.slides.filter((slide) => !seen.has(slide.memoryId) && seen.add(slide.memoryId));
   if (slides.length) {
-    const known = await db
-      .select({ id: memories.id })
-      .from(memories)
-      .where(inArray(memories.id, slides.map((slide) => slide.memoryId)));
-    const allowed = new Set(known.map((row) => row.id));
     const rows = slides
-      .filter((slide) => allowed.has(slide.memoryId))
       .map((slide, position) => ({
         slideshowId: data.id,
         memoryId: slide.memoryId,

@@ -1,4 +1,4 @@
-import { asc, count, eq, gte, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, isNull, sql } from "drizzle-orm";
 import { requireAdmin } from "@/lib/auth";
 import { faceScans, faces, members, memories, people, sessions } from "@/lib/db/schema";
 import type { Db } from "@/lib/db/client";
@@ -41,6 +41,8 @@ async function memberRows(db: Db, lang: Lang, viewerId: string, mainLang: string
         id: members.id,
         name: members.name,
         role: members.role,
+        // For admins: the one address they can also sign in with (Google or an email link).
+        email: members.email,
         revokedAt: members.revokedAt,
         lastSeenAt: members.lastSeenAt,
         photo: members.photo,
@@ -68,6 +70,7 @@ async function memberRows(db: Db, lang: Lang, viewerId: string, mainLang: string
     id: member.id,
     name: member.name,
     role: member.role,
+    email: member.email,
     revoked: !!member.revokedAt,
     lastSeen: member.lastSeenAt?.toISOString() ?? null,
     devices: deviceCount.get(member.id) ?? 0,
@@ -121,7 +124,15 @@ export default async function FamilyPage({ searchParams }: PageProps<"/family">)
   } else if (tab === "requests") {
     content = (
       <div className="mt-8">
-        <RequestList lang={lang} requests={requests.map((request) => ({ ...request, createdAt: request.createdAt.toISOString() }))} />
+        <RequestList
+          lang={lang}
+          requests={requests.map((request) => ({ ...request, createdAt: request.createdAt.toISOString() }))}
+          members={await db
+            .select({ id: members.id, name: members.name })
+            .from(members)
+            .where(and(eq(members.role, "member"), isNull(members.revokedAt)))
+            .orderBy(asc(members.name))}
+        />
       </div>
     );
   } else if (tab === "place") {

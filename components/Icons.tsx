@@ -246,6 +246,13 @@ export const ExpandIcon = (p: Props) => (
   </Svg>
 );
 
+/** A pushpin: a slide pinned first or last in a slideshow (components/shows/ShowEditor.tsx). */
+export const PinIcon = (p: Props) => (
+  <Svg {...p}>
+    <path d="M9 4h6M10 4v5.5L7 13h10l-3-3.5V4M12 13v7" />
+  </Svg>
+);
+
 /** A globe: the language of the site (components/LangSwitch.tsx). */
 export const GlobeIcon = (p: Props) => (
   <Svg {...p}>

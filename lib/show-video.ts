@@ -13,6 +13,8 @@ export const VIDEO = {
   /** Seconds of the title card and of the closing card. */
   title: 4,
   end: 5,
+  /** Seconds of the title card when it has words of its own to read. */
+  opening: 8,
   /** Bits per second: about 0.9 GB for an hour. Photos that stand still look sharp at this. */
   bitrate: 2_000_000,
   /** A key frame every few seconds, so a player can jump anywhere. */
@@ -23,9 +25,9 @@ export type Part = { kind: "title" } | { kind: "slide"; index: number } | { kind
 export type TimedPart = Part & { start: number; length: number };
 
 /** The parts in order, each with its start and length in seconds, and the length of the whole video. */
-export function videoParts(slides: number, seconds: number): { parts: TimedPart[]; total: number } {
+export function videoParts(slides: number, seconds: number, words = false): { parts: TimedPart[]; total: number } {
   const list: TimedPart[] = [
-    { kind: "title", start: 0, length: VIDEO.title },
+    { kind: "title", start: 0, length: words ? VIDEO.opening : VIDEO.title },
     ...Array.from({ length: slides }, (_, index) => ({ kind: "slide" as const, index, start: 0, length: seconds })),
     { kind: "end", start: 0, length: VIDEO.end },
   ];

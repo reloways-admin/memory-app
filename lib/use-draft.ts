@@ -48,3 +48,23 @@ export function useDraft(key: string, initial: string): [string, (value: string)
   const clear = useCallback(() => write(key, null), [key]);
   return [kept ?? initial, set, clear];
 }
+
+function subscribeOthers(listener: () => void) {
+  window.addEventListener("storage", listener);
+  return () => window.removeEventListener("storage", listener);
+}
+
+/**
+ * A larger piece of work kept the same way (a slideshow being made), as text: [the kept copy, keep
+ * a new one (null: forget it)]. The page holds the work itself and only starts from the kept copy,
+ * so a full or closed storage loses just the safety copy, and keeping it does not draw the page again.
+ */
+export function useKept(key: string): [string | null, (value: string | null) => void] {
+  const kept = useSyncExternalStore(
+    subscribeOthers,
+    () => read(key),
+    () => null,
+  );
+  const keep = useCallback((value: string | null) => write(key, value), [key]);
+  return [kept, keep];
+}

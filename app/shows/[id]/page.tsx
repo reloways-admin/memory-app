@@ -16,7 +16,7 @@ import { ChevronIcon } from "@/components/Icons";
  */
 export default async function ShowPage({ params }: PageProps<"/shows/[id]">) {
   const { id } = await params;
-  const { db, viewer, lang, t } = await pageContext();
+  const { db, viewer, lang, t, settings } = await pageContext();
   const found = await getShow(db, id);
   if (!found) notFound();
   const access = await showAccess(db, found.show, viewer);
@@ -46,7 +46,12 @@ export default async function ShowPage({ params }: PageProps<"/shows/[id]">) {
           showWords: found.show.showWords,
           showDates: found.show.showDates,
           motion: found.show.motion,
+          opening: found.show.opening,
+          openingPhoto: found.show.openingPhoto,
+          first: found.show.firstId,
+          last: found.show.lastId,
         }}
+        coverId={settings.coverMemoryId}
         initialSlides={found.slides.map((slide) => ({ memoryId: slide.card.id, caption: slide.caption }))}
         candidates={candidates.map((card) => ({
           id: card.id,

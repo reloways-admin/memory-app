@@ -13,7 +13,17 @@ const W = VIDEO.width;
 const H = VIDEO.height;
 
 type Fonts = { body: string; display: string };
-type Texts = { name: string; title: string; span: string | null; end: string };
+type Texts = {
+  name: string;
+  title: string;
+  span: string | null;
+  end: string;
+  /** The opening card's own words, and the place's main photo beside them (lib/player-slides.ts). */
+  words: string | null;
+  photo: string | null;
+  /** The page reads right to left: the photo stands on the right, as in the player. */
+  rtl: boolean;
+};
 type Look = { showWords: boolean; showDates: boolean; motion: boolean };
 /** Where the video can go: straight into a file the person picks (Chrome, Edge), into memory, or nowhere. */
 type Support = "checking" | "file" | "memory" | "none";
@@ -37,26 +47,64 @@ function lines(context: CanvasRenderingContext2D, text: string, width: number, m
   return wrapLines(text, width, most, (line) => context.measureText(line).width);
 }
 
-/** The title card, as in the player: the name small, the title large, the years below. */
-function drawTitle(context: CanvasRenderingContext2D, fonts: Fonts, texts: Texts) {
-  context.textAlign = "center";
+/**
+ * The title card, as in the player: the name small, the title large, the years below, then its own
+ * words. With the main photo it stands whole in one half (never cut) and the words in the other.
+ */
+function drawTitle(context: CanvasRenderingContext2D, fonts: Fonts, texts: Texts, photo: ImageBitmap | null) {
+  const side = photo !== null;
+  // The column the words stand in: the whole frame, or the half beside the photo.
+  const column = side ? { left: texts.rtl ? 140 : W / 2 + 60, width: W / 2 - 200 } : { left: 180, width: W - 360 };
+  if (photo) {
+    const area = { x: texts.rtl ? W / 2 + 40 : 100, y: 110, w: W / 2 - 140, h: H - 220 };
+    const scale = Math.min(area.w / photo.width, area.h / photo.height);
+    const w = photo.width * scale;
+    const h = photo.height * scale;
+    context.drawImage(photo, area.x + (area.w - w) / 2, area.y + (area.h - h) / 2, w, h);
+  }
+  const big = side ? 96 : 128;
+  textStyle(context, big, 400, fonts.display, "#fff", readsRtl(texts.title));
+  const title = lines(context, texts.title, column.width, side ? 3 : 2);
+  textStyle(context, 38, 400, fonts.body, "#fff", readsRtl(texts.words ?? ""));
+  const words = texts.words ? lines(context, texts.words, Math.min(column.width, 1300), side ? 7 : 5) : [];
+  const step = big * 1.1;
+  const block = 34 + 56 + title.length * step + (texts.span ? 70 + 40 : 0) + (words.length ? 50 + words.length * 56 : 0);
+  // Centered on their own; beside the photo, lined up on the side the page reads from.
+  context.textAlign = side ? (texts.rtl ? "right" : "left") : "center";
   context.textBaseline = "middle";
-  textStyle(context, 128, 400, fonts.display, "#fff", readsRtl(texts.title));
-  const title = lines(context, texts.title, W - 360, 2);
-  const block = 34 + 56 + title.length * 140 + (texts.span ? 70 + 40 : 0);
+  const x = side ? (texts.rtl ? column.left + column.width : column.left) : W / 2;
   let y = (H - block) / 2 + 17;
   textStyle(context, 30, 500, fonts.body, "rgba(255,255,255,0.6)", readsRtl(texts.name));
-  context.fillText(texts.name, W / 2, y);
-  y += 17 + 56 + 70;
-  textStyle(context, 128, 400, fonts.display, "#fff", readsRtl(texts.title));
+  context.fillText(texts.name, x, y);
+  y += 17 + 56 + step / 2;
+  textStyle(context, big, 400, fonts.display, "#fff", readsRtl(texts.title));
   for (const line of title) {
-    context.fillText(line, W / 2, y);
-    y += 140;
+    context.fillText(line, x, y);
+    y += step;
   }
+  y -= step / 2;
   if (texts.span) {
     textStyle(context, 40, 400, fonts.body, "rgba(255,255,255,0.7)", false);
-    context.fillText(texts.span, W / 2, y + 20);
+    context.fillText(texts.span, x, y + 90);
+    y += 110;
   }
+  if (words.length) {
+    y += 50 + 28;
+    textStyle(context, 38, 400, fonts.body, "rgba(255,255,255,0.85)", readsRtl(texts.words ?? ""));
+    for (const line of words) {
+      context.fillText(line, x, y);
+      y += 56;
+    }
+  }
+}
+
+/** The opening card's photo, ready to draw (null when there is none or it cannot be fetched). */
+function openingPhoto(src: string | null): Promise<ImageBitmap | null> {
+  if (!src) return Promise.resolve(null);
+  return fetch(src)
+    .then((response) => (response.ok ? response.blob() : Promise.reject(new Error(String(response.status)))))
+    .then((blob) => createImageBitmap(blob))
+    .catch(() => null);
 }
 
 /** The closing card: a small warm light, the name, and "with love". */
@@ -152,14 +200,16 @@ async function renderVideo(job: {
   progress: (part: number, share: number, left: number | null) => void;
 }): Promise<{ size: number; url: string | null; name: string }> {
   const { canvas, context, handle, slides, texts, look, fonts } = job;
-  const { parts, total } = videoParts(slides.length, job.seconds);
+  const { parts, total } = videoParts(slides.length, job.seconds, !!texts.words);
   let lock: WakeLockSentinel | null = null;
+  let opening: ImageBitmap | null = null;
   const bitmaps = new Map<number, Promise<ImageBitmap | null>>();
   const ready = new Map<number, ImageBitmap | null>();
   let output: { cancel(): Promise<void> } | null = null;
   try {
     lock = "wakeLock" in navigator ? await navigator.wakeLock.request("screen").catch(() => null) : null;
     await document.fonts.ready;
+    opening = await openingPhoto(texts.photo);
     const { Output, Mp4OutputFormat, StreamTarget, BufferTarget, CanvasSource, Quality } = await import("mediabunny");
     let size = 0;
     let memory: InstanceType<typeof BufferTarget> | null = null;
@@ -206,7 +256,7 @@ async function renderVideo(job: {
       context.globalAlpha = alpha;
       context.fillStyle = BACKGROUND;
       context.fillRect(0, 0, W, H);
-      if (part.kind === "title") drawTitle(context, fonts, texts);
+      if (part.kind === "title") drawTitle(context, fonts, texts, opening);
       else if (part.kind === "end") drawEnd(context, fonts, texts);
       else {
         const slide = slides[part.index];
@@ -279,6 +329,7 @@ async function renderVideo(job: {
     throw error;
   } finally {
     for (const bitmap of ready.values()) bitmap?.close();
+    opening?.close();
     void lock?.release().catch(() => undefined);
   }
 }
@@ -300,6 +351,7 @@ export function ShowVideo({
   showDates,
   motion,
   slides,
+  opening = { words: null, photo: null },
 }: {
   lang: Lang;
   title: string;
@@ -310,6 +362,8 @@ export function ShowVideo({
   showDates: boolean;
   motion: boolean;
   slides: PlayerSlide[];
+  /** The opening card's own words and photo (lib/player-slides.ts, showOpening). */
+  opening?: { words: string | null; photo: string | null };
 }) {
   const t = MESSAGES[lang];
   const v = t.shows.videoPage;
@@ -317,8 +371,9 @@ export function ShowVideo({
   const stop = useRef(false);
   const [support, setSupport] = useState<Support>("checking");
   const [phase, setPhase] = useState<Phase>({ kind: "ready" });
-  const { total } = videoParts(slides.length, seconds);
-  const texts: Texts = { name, title, span, end: t.shows.end };
+  const { total } = videoParts(slides.length, seconds, !!opening.words);
+  const rtl = t.dir === "rtl";
+  const texts: Texts = { name, title, span, end: t.shows.end, words: opening.words, photo: opening.photo, rtl };
 
   const fonts = (): Fonts => ({
     body: getComputedStyle(document.body).fontFamily || "sans-serif",
@@ -344,17 +399,21 @@ export function ShowVideo({
   // The title card as a first look at the video.
   useEffect(() => {
     let live = true;
-    void document.fonts.ready.then(() => {
+    void Promise.all([document.fonts.ready, openingPhoto(opening.photo)]).then(([, photo]) => {
       const context = canvas.current?.getContext("2d");
-      if (!live || !context) return;
+      if (!live || !context) {
+        photo?.close();
+        return;
+      }
       context.fillStyle = BACKGROUND;
       context.fillRect(0, 0, W, H);
-      drawTitle(context, fonts(), { name, title, span, end: "" });
+      drawTitle(context, fonts(), { name, title, span, end: "", words: opening.words, photo: opening.photo, rtl }, photo);
+      photo?.close();
     });
     return () => {
       live = false;
     };
-  }, [name, title, span]);
+  }, [name, title, span, opening.words, opening.photo, rtl]);
 
   // Leaving the page while it is being made would lose it: the browser asks first.
   useEffect(() => {

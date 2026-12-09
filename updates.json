@@ -2,6 +2,27 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.72",
+      "date": "2026-12-09",
+      "notes": {
+        "he": [
+          "בעורך המצגת הפס התחתון מראה תמיד את האורך ומה חסר ליעד, גם בגלילה. «לראות בגדול» פותח תמונה בפאנל ליד העורך, ובטלפון על כל המסך. שינויים שלא נשמרו נשמרים במכשיר וחוזרים אחרי רענון («לחזור לגרסה השמורה»).",
+          "אפשר לנעוץ שקופית «בהתחלה» או «בסוף»: היא נשארת שם גם «לפי הזמן», ב«לערבב» וכשה־AI ממלא. בכרטיס הפתיחה יש «מילים בהתחלה» ו«עם התמונה הראשית»: התמונה שבראש עמוד הבית, שלמה, ליד המילים, בנגן ובסרטון.",
+          "למנהלים, ב«ניהול» ← «בקשות»: «לחשבון קיים» מכניס את המכשיר ששלח את הבקשה לחשבון של מי שכבר כאן, בלי ליצור אדם שני. ב«אנשים» מופיע המייל של כל אחד, או «בלי מייל: נכנס/ה רק בקישור אישי»."
+        ],
+        "de": [
+          "Im Präsentations-Editor zeigt die Leiste unten immer die Länge und was bis zum Ziel fehlt, auch beim Scrollen. „Groß ansehen“ öffnet ein Foto im Feld neben dem Editor, auf dem Handy ganz. Nicht Gespeichertes bleibt auf dem Gerät und kommt nach dem Neuladen zurück („Zur gespeicherten Fassung“).",
+          "Ein Bild lässt sich „Als Erstes“ oder „Als Letztes“ anheften: Es bleibt dort, auch „Nach der Zeit“, beim „Mischen“ und wenn die KI füllt. Die erste Karte hat „Worte am Anfang“ und „Mit dem Hauptfoto“: das Foto oben auf der Startseite, ganz, neben den Worten, im Player und im Video.",
+          "Für Admins unter „Verwalten“ → „Anfragen“: „Zu einem bestehenden Konto“ lässt das Gerät, das gefragt hat, in das Konto von jemandem, der schon hier ist, ohne zweite Person. Unter „Menschen“ steht bei allen die E-Mail oder „Keine E-Mail: kommt nur mit einem persönlichen Link herein“."
+        ],
+        "en": [
+          "In the slideshow editor the bottom bar always shows the length and what is missing to the aim, also while scrolling. \"See it larger\" opens a photo in the panel beside the editor, full screen on a phone. Unsaved changes stay on the device and come back after a reload (\"Back to the saved version\").",
+          "A slide can be pinned \"First\" or \"Last\": it stays there \"By time\", with \"Shuffle\" and when the AI fills. The opening card has \"Words at the start\" and \"With the main photo\": the photo on top of the home page, whole, beside the words, in the player and the video.",
+          "For admins, in \"Manage\" → \"Requests\": \"To an existing account\" lets the device that asked into the account of someone already here, without a second person. \"People\" shows everyone's email, or \"No email: comes in only with a personal link\"."
+        ]
+      }
+    },
+    {
       "version": "0.6.71",
       "date": "2026-12-09",
       "notes": {

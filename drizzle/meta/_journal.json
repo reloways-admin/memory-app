@@ -470,6 +470,13 @@
       "when": 1796806599469,
       "tag": "0066_best_copy",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796819179334,
+      "tag": "0067_show_opening",
+      "breakpoints": true
     }
   ]
 }

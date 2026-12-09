@@ -1045,6 +1045,13 @@ export const slideshows = pgTable("slideshows", {
    * members in slideshow_people, who may also change it), or "all". A new one starts private.
    */
   visibility: text("visibility").notNull().default("private"),
+  /** Words on the opening card, under the title (a dedication, a few lines); null: the title only. */
+  opening: text("opening"),
+  /** The place's main photo (settings.coverMemoryId) on the opening card, beside its words. */
+  openingPhoto: boolean("opening_photo").notNull().default(false),
+  /** A slide pinned as the first, or as the last: it stays there through "by time", shuffling and the AI. */
+  firstId: text("first_id").references(() => memories.id, { onDelete: "set null" }),
+  lastId: text("last_id").references(() => memories.id, { onDelete: "set null" }),
   createdBy: text("created_by").references(() => members.id, { onDelete: "set null" }),
   createdAt: createdAt(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),

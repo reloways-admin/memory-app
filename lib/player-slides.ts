@@ -1,6 +1,8 @@
 import "server-only";
 import type { PlayerSlide } from "@/components/shows/ShowPlayer";
+import type { Db } from "@/lib/db/client";
 import { formatDate, type Lang } from "@/lib/dates";
+import { getMemory } from "@/lib/memories";
 import { mediaUrl } from "@/lib/page";
 import type { Slide } from "@/lib/slideshows";
 
@@ -15,4 +17,21 @@ export function playerSlides(slides: Slide[], lang: Lang): PlayerSlide[] {
     date: formatDate(card, lang),
     people: card.people.map((person) => person.name).join(", "),
   }));
+}
+
+/**
+ * What the opening card shows besides the title: the slideshow's own words, and the place's main
+ * photo (the one on top of the home page) when the slideshow asks for it and it is a photo that
+ * is not hidden. Everyone who may see the slideshow may see that photo (lib/media-access.ts).
+ */
+export async function showOpening(
+  db: Db,
+  show: { opening: string | null; openingPhoto: boolean },
+  coverMemoryId: string | null,
+): Promise<{ words: string | null; photo: string | null }> {
+  const cover = show.openingPhoto && coverMemoryId ? await getMemory(db, coverMemoryId) : null;
+  return {
+    words: show.opening?.trim() || null,
+    photo: cover && !cover.hiddenAt && cover.kind === "photo" ? mediaUrl(cover.fullPath) : null,
+  };
 }

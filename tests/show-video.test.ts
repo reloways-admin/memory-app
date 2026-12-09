@@ -17,6 +17,13 @@ describe("videoParts", () => {
     const { total } = videoParts(90, 40);
     expect(total).toBe(3600 + VIDEO.title + VIDEO.end);
   });
+
+  it("gives the title card time to read when it has words of its own", () => {
+    const { parts, total } = videoParts(2, 10, true);
+    expect(parts[0].length).toBe(VIDEO.opening);
+    expect(parts[1].start).toBe(VIDEO.opening);
+    expect(total).toBe(VIDEO.opening + 20 + VIDEO.end);
+  });
 });
 
 describe("frameAt", () => {
