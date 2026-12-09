@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.77",
+      "date": "2026-12-09",
+      "notes": {
+        "he": [
+          "התמונה הראשית בדף הבית כבר לא מראה קו כהה דק בקצה העליון: שורה כהה בקצה של התמונה עצמה נשארת עכשיו מחוץ למסגרת. במחשב עם מסך גדול המסגרת גבוהה יותר, עד 680 פיקסלים, ובמחשב נייד היא נשארת כמו קודם."
+        ],
+        "de": [
+          "Das Hauptfoto auf der Startseite zeigt oben keine dünne dunkle Linie mehr: Eine dunkle Zeile am Rand des Fotos selbst bleibt jetzt außerhalb des Rahmens. Auf einem großen Bildschirm ist der Rahmen höher, bis 680 Pixel; auf einem Laptop bleibt er wie bisher."
+        ],
+        "en": [
+          "The main photo on the home page no longer shows a thin dark line along its top: a dark row at the photo's own edge now stays outside the frame. On a large screen the frame is taller, up to 680 pixels; on a laptop it stays as it was."
+        ]
+      }
+    },
+    {
       "version": "0.6.76",
       "date": "2026-12-09",
       "notes": {

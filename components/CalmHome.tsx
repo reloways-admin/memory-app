@@ -106,8 +106,15 @@ export async function CalmHome({
   );
   const coverImage = coverSrc && cover && (
     <>
+      {/* 2px wider and taller on every side, inside the frame: a photo's own edge (a thin dark row
+          left by cropping or editing) stays outside it, never a line along the frame. On a computer
+          the frame grows with the window, from 560 to 680px tall, leaving room under it. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={coverSrc} alt={cover.text.slice(0, 120)} className="h-[62dvh] min-h-80 w-full object-cover object-top md:h-[560px]" />
+      <img
+        src={coverSrc}
+        alt={cover.text.slice(0, 120)}
+        className="-m-[2px] h-[calc(62dvh_+_4px)] min-h-[calc(20rem_+_4px)] w-[calc(100%_+_4px)] max-w-none object-cover object-top md:h-[calc(clamp(560px,_100dvh_-_16rem,_680px)_+_4px)]"
+      />
       <span className="scrim absolute inset-0" />
     </>
   );
