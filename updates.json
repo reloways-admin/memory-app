@@ -2,6 +2,27 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.80",
+      "date": "2026-12-10",
+      "notes": {
+        "he": [
+          "בעריכת מצגת, ברשימה «במצגת» יש לכל תמונה תיבה עם המספר שלה. כותבים בה מספר ולוחצים Enter, והתמונה עוברת למקום הזה בלי לסחוב. הרשימה נשארת במקום, ובסרגל למטה כתוב «עברה למקום 12 · להראות». תמונה נעוצה נשארת במקומה.",
+          "בפתיחה של מצגת, כשמוצגת רק התמונה הראשית, היא ממלאת עכשיו את כל הגובה בלי שוליים, וגדלה לאט כמו שאר התמונות («זום איטי»). כך גם בסרטון שמורידים.",
+          "הסרטון שמורידים חד יותר: פרטים קטנים כמו עלים ושיער כבר לא נמרחים לריבועים, והתמונות מוקטנות באיכות גבוהה. הקובץ גדול יותר, כ־3.6 GB לשעה. כדאי להוריד את הסרטון מחדש."
+        ],
+        "de": [
+          "Beim Bearbeiten einer Präsentation hat in der Liste „In der Präsentation“ jedes Foto ein Feld mit seiner Nummer. Eine Zahl eintippen und Enter drücken: Das Foto rückt an diesen Platz, ohne Ziehen. Die Liste bleibt stehen, unten steht „Jetzt an Platz 12 · Zeigen“. Angeheftete Fotos bleiben.",
+          "Zeigt der Anfang einer Präsentation nur das Hauptfoto, füllt es jetzt die ganze Höhe ohne Rand und wird langsam größer wie die anderen Fotos („Langsamer Zoom“). So auch im Video zum Herunterladen.",
+          "Das Video zum Herunterladen ist schärfer: Feine Details wie Blätter und Haare verschwimmen nicht mehr zu Blöcken, Fotos werden in hoher Qualität verkleinert. Die Datei ist größer, etwa 3,6 GB pro Stunde. Am besten das Video neu herunterladen."
+        ],
+        "en": [
+          "When editing a slideshow, each photo in the “In the slideshow” list has a box with its number. Type a number and press Enter: the photo moves to that place, no dragging. The list stays where it is, and the bar below says “Moved to place 12 · Show”. A pinned photo stays put.",
+          "When a slideshow opens with the main photo alone, it now fills the whole height without a margin and grows slowly like the other photos (“Slow zoom”). The same in the downloaded video.",
+          "The downloaded video is sharper: fine detail like leaves and hair no longer smears into blocks, and photos are scaled down in high quality. The file is larger, about 3.6 GB an hour. Download the video again to get it."
+        ]
+      }
+    },
+    {
       "version": "0.6.79",
       "date": "2026-12-09",
       "notes": {

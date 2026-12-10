@@ -53,15 +53,13 @@ function lines(context: CanvasRenderingContext2D, text: string, width: number, m
 /**
  * The title card, as in the player: the name small, the title large, the years below, then its own
  * words. With the main photo it stands whole in one half (never cut) and the words in the other.
+ * With nothing written, the main photo alone, as a slide: the full height, growing slowly (zoom).
  */
-function drawTitle(context: CanvasRenderingContext2D, fonts: Fonts, texts: Texts, photo: ImageBitmap | null) {
-  // Nothing written for it: the main photo alone, whole.
+function drawTitle(context: CanvasRenderingContext2D, fonts: Fonts, texts: Texts, photo: ImageBitmap | null, zoom: number | null = null) {
   if (!texts.title && !texts.words) {
     if (photo) {
-      const scale = Math.min((W - 200) / photo.width, (H - 160) / photo.height);
-      const w = photo.width * scale;
-      const h = photo.height * scale;
-      context.drawImage(photo, (W - w) / 2, (H - h) / 2, w, h);
+      const box = photoBox(photo, { width: W, height: H }, zoom);
+      context.drawImage(photo, box.x, box.y, box.w, box.h);
     }
     return;
   }
@@ -361,10 +359,12 @@ async function renderVideo(job: {
     };
 
     const drawPart = (part: TimedPart, time: number, alpha: number) => {
+      // Photos are made smaller with the browser's best filter: the default leaves rough edges.
+      context.imageSmoothingQuality = "high";
       context.globalAlpha = alpha;
       context.fillStyle = BACKGROUND;
       context.fillRect(0, 0, W, H);
-      if (part.kind === "title") drawTitle(context, fonts, texts, opening);
+      if (part.kind === "title") drawTitle(context, fonts, texts, opening, look.motion ? motionAt(part, time) : null);
       else if (part.kind === "end") drawEnd(context, fonts, texts);
       else {
         const slide = slides[part.index];
@@ -439,7 +439,9 @@ async function renderVideo(job: {
         }
       }
       // A frame is drawn again only when something in it moves; otherwise the same picture is kept.
-      const zooms = look.motion && photoAt(current) !== null && !slides[photoAt(current)!].move;
+      // The opening photo alone grows like a slide (drawTitle).
+      const opens = current.kind === "title" && opening !== null && !texts.title && !texts.words;
+      const zooms = look.motion && (opens || (photoAt(current) !== null && !slides[photoAt(current)!].move));
       const still = at.previous === null && drawn === at.current && !zooms && !movingAt(at.current, time);
       if (!still) {
         if (at.previous !== null) {
@@ -552,6 +554,7 @@ export function ShowVideo({
         photo?.close();
         return;
       }
+      context.imageSmoothingQuality = "high";
       context.fillStyle = BACKGROUND;
       context.fillRect(0, 0, W, H);
       if (kind === "none") {

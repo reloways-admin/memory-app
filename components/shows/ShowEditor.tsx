@@ -144,10 +144,11 @@ function MovesMark({ kind, label, small = false }: { kind: "live" | "video"; lab
  * Making a slideshow. On top its title, settings and opening card (words, and the place's main
  * photo beside them), and who sees it; then the length toward a length to aim for, with the AI to
  * fill it. Below, side by side on a computer and as two switches on a phone: the slides in order
- * (drag, the arrows, one pinned first and one last, words for this show only) and every photo and
- * story to tap in or out. Any of them opens large beside the editor (components/SidePeek.tsx). The
- * bar at the bottom keeps the length in sight while scrolling. Changes are kept on this device until
- * saved, so a reload loses nothing. It can be played and downloaded as a video (app/shows/[id]/video).
+ * (a number to type for its place, drag, the arrows, one pinned first and one last, words for this
+ * show only) and every photo and story to tap in or out. Any of them opens large beside the editor
+ * (components/SidePeek.tsx). The bar at the bottom keeps the length in sight while scrolling. Changes
+ * are kept on this device until saved, so a reload loses nothing. It can be played and downloaded as
+ * a video (app/shows/[id]/video).
  */
 export function ShowEditor({
   lang,
@@ -254,6 +255,8 @@ export function ShowEditor({
   const [year, setYear] = useState<string>("");
   const [person, setPerson] = useState<string>("");
   const [dragging, setDragging] = useState<number | null>(null);
+  // The slide just moved by its number, and its new place (from 1), for a short while.
+  const [moved, setMoved] = useState<{ id: string; to: number } | null>(null);
   const [pinning, setPinning] = useState<string | null>(null);
   const [state, setState] = useState<"idle" | "saved" | "error">("idle");
   const [ideas, setIdeas] = useState<ShowIdeas | null>(null);
@@ -354,6 +357,22 @@ export function ShowEditor({
       return next;
     });
   }
+
+  /**
+   * A slide's place typed as a number, from 1: it moves there at once, within the places the pins
+   * leave free. The list stays where it is; a note in the dock says where it went and can show it.
+   */
+  function moveTo(index: number, field: HTMLInputElement) {
+    const n = Number.parseInt(field.value.replace(/\D/g, ""), 10);
+    const to = Number.isNaN(n) ? index : Math.min(high, Math.max(low, n - 1));
+    field.value = String(index + 1);
+    if (to === index) return;
+    const id = slides[index].memoryId;
+    move(index, to);
+    setMoved({ id, to: to + 1 });
+    setTimeout(() => setMoved((was) => (was?.id === id ? null : was)), 8000);
+  }
+  const showMoved = (id: string) => document.getElementById(`slide-${id}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
 
   /** A tap on a photo to choose from: in at the end (before one pinned last), or out again. */
   function toggleSlide(id: string) {
@@ -705,7 +724,8 @@ export function ShowEditor({
           {count === 0 ? (
             <p className="rounded-[20px] bg-card p-6 text-soft ring-1 ring-line">{t.shows.chosenEmpty}</p>
           ) : (
-            <ol className="space-y-1.5">
+            // No scroll anchoring here: a slide moved by its number goes away, the page stays where you are.
+            <ol className="space-y-1.5 [overflow-anchor:none]">
               {slides.map((slide, index) => {
                 const card = byId.get(slide.memoryId);
                 if (!card) return null;
@@ -725,8 +745,34 @@ export function ShowEditor({
                       }
                     }}
                     onDragEnd={() => setDragging(null)}
-                    className={`flex flex-wrap items-center gap-2.5 rounded-[16px] bg-card p-2 ${peekAt === slide.memoryId ? "ring-2 ring-glow" : pinned ? "ring-1 ring-glow/50" : "ring-1 ring-line"} ${dragging === index ? "opacity-60" : ""}`}
+                    id={`slide-${slide.memoryId}`}
+                    className={`flex flex-wrap items-center gap-2.5 rounded-[16px] bg-card p-2 ${peekAt === slide.memoryId || moved?.id === slide.memoryId ? "ring-2 ring-glow" : pinned ? "ring-1 ring-glow/50" : "ring-1 ring-line"} ${dragging === index ? "opacity-60" : ""}`}
                   >
+                    {/* Its place, as a number to change: Enter (or leaving the box) moves it there. */}
+                    <input
+                      key={index}
+                      type="text"
+                      inputMode="numeric"
+                      enterKeyHint="done"
+                      autoComplete="off"
+                      defaultValue={index + 1}
+                      disabled={!!pinned}
+                      aria-label={`${t.shows.place}: ${index + 1}`}
+                      title={pinned ? undefined : t.shows.placeHelp}
+                      onFocus={(event) => event.currentTarget.select()}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          moveTo(index, event.currentTarget);
+                          event.currentTarget.blur();
+                        } else if (event.key === "Escape") {
+                          event.currentTarget.value = String(index + 1);
+                          event.currentTarget.blur();
+                        }
+                      }}
+                      onBlur={(event) => moveTo(index, event.currentTarget)}
+                      className="w-10 shrink-0 rounded-[10px] bg-raised px-1 sm:w-12 py-1.5 text-center text-base font-semibold tabular-nums ring-1 ring-line hover:ring-ink/40 focus:bg-card focus:outline-none focus:ring-2 focus:ring-glow disabled:bg-transparent disabled:ring-0"
+                    />
                     <button
                       type="button"
                       onClick={() => look(slide.memoryId)}
@@ -742,9 +788,6 @@ export function ShowEditor({
                           <QuoteIcon size={18} />
                         </span>
                       )}
-                      <span className="absolute start-0.5 top-0.5 rounded-full bg-black/60 px-1.5 text-[10px] font-semibold leading-4 tabular-nums text-white" aria-hidden="true">
-                        {index + 1}
-                      </span>
                     </button>
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-center gap-x-2 text-[11px] text-faint">
@@ -981,6 +1024,13 @@ export function ShowEditor({
               {t.shows.unsaved}
             </span>
           ) : null}
+        </span>
+        <span className="text-sm" aria-live="polite">
+          {moved && (
+            <button type="button" onClick={() => showMoved(moved.id)} className="text-soft underline-offset-2 hover:text-ink hover:underline">
+              {t.shows.movedTo(moved.to)} · <span className="font-medium text-ink">{t.shows.movedShow}</span>
+            </button>
+          )}
         </span>
         <div className="ms-auto flex min-w-0 items-center gap-3">
           <div className="min-w-0 flex-1 text-end text-sm">

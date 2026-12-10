@@ -16,8 +16,11 @@ export const VIDEO = {
   end: 5,
   /** Seconds of the title card when it has words of its own to read. */
   opening: 8,
-  /** Bits per second: about 0.9 GB for an hour. Photos that stand still look sharp at this. */
-  bitrate: 2_000_000,
+  /**
+   * Bits per second: about 3.6 GB for an hour. With the slow zoom every frame changes, and at 2 Mbit/s
+   * fine detail (leaves, hair) smeared into blocks; this keeps it sharp.
+   */
+  bitrate: 8_000_000,
   /** A key frame every few seconds, so a player can jump anywhere. */
   keyFrames: 5,
 } as const;

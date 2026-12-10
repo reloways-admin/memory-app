@@ -23,12 +23,16 @@ export type PlayerSlide = {
 /**
  * A slideshow, full screen: an opening card with only what was written for it (lib/show-video.ts,
  * openingOf: its own title and words with the name and years, the main photo beside them; the main
- * photo alone when nothing was written; none at all without either), the slides one after another with a soft fade (and a
- * slow zoom if chosen: each photo grows slowly from its top edge, as in the video), and a closing card. Controls appear when the mouse moves or the screen
- * is touched: back, pause, next, full screen, close. Keys: space, arrows, F, Esc.
+ * photo alone, in the full height like the slides, when nothing was written; none at all without
+ * either), the slides one after another with a soft fade (and a slow zoom if chosen: each photo
+ * grows slowly from its top edge, as in the video, the opening photo too), and a closing card.
+ * Controls appear when the mouse moves or the screen is touched: back, pause, next, full screen,
+ * close. Keys: space, arrows, F, Esc.
  */
 /** The screen's width to its height, for which photos grow (lib/show-video.ts, growsIn); a video frame's before it is known. */
 const VIDEO_SHAPE = VIDEO.width / VIDEO.height;
+/** The opening photo's key among the slides' shapes. */
+const OPENING = "opening";
 const screenShape = () => window.innerWidth / window.innerHeight;
 const onResize = (change: () => void) => {
   window.addEventListener("resize", change);
@@ -137,11 +141,28 @@ export function ShowPlayer({
       onTouchStart={wake}
       className="fixed inset-0 z-50 select-none overflow-hidden bg-[#0b0b0c] text-white"
     >
-      {/* The opening card: the main photo whole (never cut), beside what was written or on its own. */}
+      {/* The opening card: the main photo whole (never cut), beside what was written, or on its own in
+          the full height, growing slowly like the slides. */}
       {kind === "photo" && opening.photo && (
-        <div className={`absolute inset-0 flex items-center justify-center p-8 transition-opacity duration-1000 md:p-14 ${index === -1 ? "opacity-100" : "opacity-0"}`}>
+        <div className={`absolute inset-0 transition-opacity duration-1000 ${index === -1 ? "opacity-100" : "opacity-0"}`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={opening.photo} alt="" className="max-h-full max-w-full object-contain" />
+          <img
+            src={opening.photo}
+            alt=""
+            ref={(image) => noteShape(OPENING, image)}
+            onLoad={(event) => noteShape(OPENING, event.currentTarget)}
+            className="absolute inset-0 h-full w-full object-contain"
+            style={
+              motion && (index === -1 || turn.before === -1) && (!shapes[OPENING] || growsIn(shapes[OPENING], { width: screen, height: 1 }))
+                ? {
+                    animation: `slow-grow-${(index === -1 ? turn.count : turn.count + 1) % 2} ${VIDEO.title + 1.5}s linear both`,
+                    animationPlayState: playing ? "running" : "paused",
+                    transformOrigin: "50% 0%",
+                    ["--grow" as string]: String(1 + GROW),
+                  }
+                : undefined
+            }
+          />
         </div>
       )}
       {kind === "card" && (
