@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { MOVE, movingFor, type Move } from "@/lib/show-movement";
-import { GROW, growsIn, openingOf, VIDEO } from "@/lib/show-video";
+import { GROW, growsIn, openingLength, openingOf, VIDEO } from "@/lib/show-video";
 import { ownTitle } from "@/lib/show-title";
 
 export type PlayerSlide = {
@@ -49,6 +49,7 @@ export function ShowPlayer({
   showWords,
   showDates,
   motion,
+  endCard = true,
   slides,
   opening = { words: null, photo: null },
 }: {
@@ -61,6 +62,8 @@ export function ShowPlayer({
   showWords: boolean;
   showDates: boolean;
   motion: boolean;
+  /** The closing card (the name and "with love") at the end; false: it stops on the last slide. */
+  endCard?: boolean;
   slides: PlayerSlide[];
   /** The opening card's own words and photo (lib/player-slides.ts, showOpening). */
   opening?: { words: string | null; photo: string | null };
@@ -70,7 +73,7 @@ export function ShowPlayer({
   const root = useRef<HTMLDivElement>(null);
   const own = ownTitle(title);
   const kind = openingOf({ title: own, words: opening.words, photo: !!opening.photo });
-  // -1: the opening card (when there is one); slides.length: the closing card.
+  // -1: the opening card (when there is one); slides.length: the closing card (when there is one).
   const start = kind === "none" ? 0 : -1;
   const [index, setIndex] = useState(start);
   const [playing, setPlaying] = useState(true);
@@ -87,17 +90,18 @@ export function ShowPlayer({
     setShapes((known) => ({ ...known, [id]: { width: image.naturalWidth, height: image.naturalHeight } }));
   };
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const last = slides.length;
+  // Where it stops: the closing card, or the last slide without it.
+  const last = endCard ? slides.length : Math.max(start, slides.length - 1);
   const rtl = MESSAGES[lang].dir === "rtl";
 
   const go = useCallback((step: number) => setIndex((value) => Math.max(start, Math.min(last, value + step))), [last, start]);
 
   useEffect(() => {
     if (!playing || index >= last) return;
-    const ms = (index === -1 ? (opening.words ? VIDEO.opening : VIDEO.title) : seconds) * 1000;
+    const ms = (index === -1 ? openingLength(kind, !!opening.words, seconds) : seconds) * 1000;
     const timer = setTimeout(() => go(1), ms);
     return () => clearTimeout(timer);
-  }, [index, playing, seconds, last, go, opening.words]);
+  }, [index, playing, seconds, last, go, kind, opening.words]);
 
   const wake = useCallback(() => {
     setControls(true);
@@ -155,7 +159,7 @@ export function ShowPlayer({
             style={
               motion && (index === -1 || turn.before === -1) && (!shapes[OPENING] || growsIn(shapes[OPENING], { width: screen, height: 1 }))
                 ? {
-                    animation: `slow-grow-${(index === -1 ? turn.count : turn.count + 1) % 2} ${VIDEO.title + 1.5}s linear both`,
+                    animation: `slow-grow-${(index === -1 ? turn.count : turn.count + 1) % 2} ${seconds + 1.5}s linear both`,
                     animationPlayState: playing ? "running" : "paused",
                     transformOrigin: "50% 0%",
                     ["--grow" as string]: String(1 + GROW),
@@ -242,12 +246,14 @@ export function ShowPlayer({
         );
       })}
 
-      {/* The closing card */}
-      <div className={`absolute inset-0 flex flex-col items-center justify-center px-8 text-center transition-opacity duration-1000 ${index === last ? "opacity-100" : "opacity-0"}`}>
-        <span className="h-3 w-3 rounded-full bg-[#ffad33] shadow-[0_0_30px_8px_rgba(255,173,51,0.45)]" aria-hidden="true" />
-        <p className="font-display mt-8 text-5xl md:text-7xl" dir="auto">{name}</p>
-        <p className="mt-4 text-lg text-white/70">{t.shows.end}</p>
-      </div>
+      {/* The closing card, when chosen */}
+      {endCard && (
+        <div className={`absolute inset-0 flex flex-col items-center justify-center px-8 text-center transition-opacity duration-1000 ${index === slides.length ? "opacity-100" : "opacity-0"}`}>
+          <span className="h-3 w-3 rounded-full bg-[#ffad33] shadow-[0_0_30px_8px_rgba(255,173,51,0.45)]" aria-hidden="true" />
+          <p className="font-display mt-8 text-5xl md:text-7xl" dir="auto">{name}</p>
+          <p className="mt-4 text-lg text-white/70">{t.shows.end}</p>
+        </div>
+      )}
 
       {/* Controls */}
       <div className={`absolute inset-x-0 top-0 flex items-center justify-between p-4 transition-opacity duration-300 ${controls ? "opacity-100" : "pointer-events-none opacity-0"}`}>
@@ -255,7 +261,7 @@ export function ShowPlayer({
           {t.shows.close}
         </button>
         <span className="text-sm tabular-nums text-white/60">
-          {Math.max(0, Math.min(index + 1, last))} / {last}
+          {Math.max(0, Math.min(index + 1, slides.length))} / {slides.length}
         </span>
       </div>
       <div className={`absolute inset-x-0 bottom-6 flex justify-center transition-opacity duration-300 ${controls ? "opacity-100" : "pointer-events-none opacity-0"}`}>

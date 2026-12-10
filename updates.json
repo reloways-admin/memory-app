@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.82",
+      "date": "2026-12-11",
+      "notes": {
+        "he": [
+          "במצגת ובסרטון, כשבפתיחה יש רק את התמונה הראשית («להראות בפתיחה את התמונה הראשית», בלי כותרת ומילים), היא מוצגת עכשיו באותו זמן כמו כל שקופית, ולא 4 שניות בלבד.",
+          "חדש ב«איך היא רצה»: הסימון כרטיס «באהבה» בסוף. מורידים אותו, והמצגת והסרטון נגמרים בתמונה האחרונה, בלי כרטיס הסיום."
+        ],
+        "de": [
+          "In Slideshow und Video bleibt das Hauptfoto am Anfang („Das Hauptfoto am Anfang zeigen“, ohne Titel und Worte) jetzt so lange wie jedes Bild, nicht nur 4 Sekunden.",
+          "Neu unter „Wie sie läuft“: der Haken „In Liebe“ am Ende. Ohne ihn enden Slideshow und Video mit dem letzten Foto, ohne Schlusskarte."
+        ],
+        "en": [
+          "In the slideshow and the video, the main photo on its own at the start (“Show the main photo at the start”, with no title or words) now stays as long as every slide, not just 4 seconds.",
+          "New under “How it plays”: the tick box “With love” at the end. Untick it and the slideshow and the video end on the last photo, with no closing card."
+        ]
+      }
+    },
+    {
       "version": "0.6.81",
       "date": "2026-12-10",
       "notes": {

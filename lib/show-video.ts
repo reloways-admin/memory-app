@@ -40,14 +40,28 @@ export function openingOf(opening: { title: string | null; words: string | null;
 }
 
 /**
- * The parts in order, each with its start and length in seconds, and the length of the whole video.
- * Without an opening card (`open` false) it starts with the first slide.
+ * How long the opening stays: the main photo alone as long as every slide (it is a photo like
+ * them); a title card long enough to read, longer when it has words of its own.
  */
-export function videoParts(slides: number, seconds: number, words = false, open = true): { parts: TimedPart[]; total: number } {
+export function openingLength(opening: Opening, words: boolean, seconds: number): number {
+  if (opening === "photo") return seconds;
+  return words ? VIDEO.opening : VIDEO.title;
+}
+
+/**
+ * The parts in order, each with its start and length in seconds, and the length of the whole video.
+ * Without an opening card (`opening` "none") it starts with the first slide; without the closing
+ * card (`endCard` false) it ends with the last slide.
+ */
+export function videoParts(
+  slides: number,
+  seconds: number,
+  { opening = "card", words = false, endCard = true }: { opening?: Opening; words?: boolean; endCard?: boolean } = {},
+): { parts: TimedPart[]; total: number } {
   const list: TimedPart[] = [
-    ...(open ? [{ kind: "title" as const, start: 0, length: words ? VIDEO.opening : VIDEO.title }] : []),
+    ...(opening !== "none" ? [{ kind: "title" as const, start: 0, length: openingLength(opening, words, seconds) }] : []),
     ...Array.from({ length: slides }, (_, index) => ({ kind: "slide" as const, index, start: 0, length: seconds })),
-    { kind: "end", start: 0, length: VIDEO.end },
+    ...(endCard ? [{ kind: "end" as const, start: 0, length: VIDEO.end }] : []),
   ];
   let at = 0;
   for (const part of list) {

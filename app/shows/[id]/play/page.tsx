@@ -33,6 +33,7 @@ export default async function PlayPage({ params }: PageProps<"/shows/[id]/play">
       showWords={found.show.showWords}
       showDates={found.show.showDates}
       motion={found.show.motion}
+      endCard={found.show.endCard}
       slides={withClosing(playerSlides(found.slides, lang, found.show.movement), found.show)}
       opening={await showOpening(db, found.show, settings.coverMemoryId)}
     />

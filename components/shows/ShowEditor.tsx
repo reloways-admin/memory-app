@@ -43,6 +43,8 @@ type Work = {
   motion: boolean;
   /** Live photos and kept videos move for a few seconds; false: photos only. */
   movement: boolean;
+  /** The closing card after the last slide; false: it ends with the last slide. */
+  endCard: boolean;
   opening: string;
   openingPhoto: boolean;
   first: string | null;
@@ -89,6 +91,7 @@ const fingerprint = (work: Work) =>
     work.showDates,
     work.motion,
     work.movement,
+    work.endCard,
     work.opening.trim(),
     work.openingPhoto,
     work.first,
@@ -119,6 +122,8 @@ function readWork(text: string | null): Work | null {
           seconds: Math.min(60, Math.max(3, Math.round(value.seconds))),
           // A copy kept before movement came: movement on, as a new slideshow has it.
           movement: typeof value.movement === "boolean" ? value.movement : true,
+          // And one kept before the closing card could be left out: with it, as before.
+          endCard: typeof value.endCard === "boolean" ? value.endCard : true,
         }
       : null;
   } catch {
@@ -170,6 +175,7 @@ export function ShowEditor({
     showDates: boolean;
     motion: boolean;
     movement: boolean;
+    endCard: boolean;
     opening: string | null;
     openingPhoto: boolean;
     first: string | null;
@@ -200,6 +206,7 @@ export function ShowEditor({
         showDates: show.showDates,
         motion: show.motion,
         movement: show.movement,
+        endCard: show.endCard,
         opening: show.opening ?? "",
         openingPhoto: show.openingPhoto,
         first: show.first,
@@ -320,7 +327,7 @@ export function ShowEditor({
   const frames = count + (repeat ? 1 : 0);
   // The opening card holds only what was written for it, or the main photo alone, or is left out.
   const opener = openingOf({ title: title.trim() || null, words: work.opening.trim() || null, photo: work.openingPhoto && !!cover?.thumb });
-  const timed = videoParts(frames, seconds, !!work.opening.trim(), opener !== "none");
+  const timed = videoParts(frames, seconds, { opening: opener, words: !!work.opening.trim(), endCard: work.endCard });
   useEffect(() => {
     const dock = dockRef.current;
     if (!dock) return;
@@ -419,6 +426,7 @@ export function ShowEditor({
         showDates: snapshot.showDates,
         motion: snapshot.motion,
         movement: snapshot.movement,
+        endCard: snapshot.endCard,
         opening: snapshot.opening,
         openingPhoto: snapshot.openingPhoto,
         first: snapshot.first,
@@ -439,7 +447,7 @@ export function ShowEditor({
     });
   }
 
-  const toggle = (label: string, key: "showWords" | "showDates" | "motion") => (
+  const toggle = (label: string, key: "showWords" | "showDates" | "motion" | "endCard") => (
     <label className="flex items-center gap-2">
       <input type="checkbox" checked={work[key]} onChange={(event) => set(key, event.target.checked)} className="h-4 w-4 accent-[var(--ink)]" />
       {label}
@@ -531,6 +539,7 @@ export function ShowEditor({
               {toggle(t.shows.showWords, "showWords")}
               {toggle(t.shows.showDates, "showDates")}
               {toggle(t.shows.motion, "motion")}
+              {toggle(t.shows.endCard, "endCard")}
             </div>
             {/* Movement: Live photos and kept videos move once and stop (lib/show-movement.ts), or photos only. */}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
@@ -1076,7 +1085,8 @@ export function ShowEditor({
                   const opening = part.kind === "title";
                   // The opening card as it will look: the main photo beside what was written, or alone.
                   const withPhoto = opening && work.openingPhoto && !!cover?.thumb;
-                  const written = opening ? title.trim() || work.opening.trim() : t.shows.film.end;
+                  // The closing card as it will look: its "with love".
+                  const written = opening ? title.trim() || work.opening.trim() : t.shows.end;
                   return (
                     <li key={opening ? `title-${opener}-${withPhoto}` : part.kind} className={`${withPhoto && written ? frame.wide : frame.w} shrink-0`}>
                       <div className={`flex ${frame.h} items-center gap-1.5 overflow-hidden rounded-[4px] bg-white/10 text-white ${written ? "p-1.5" : ""} ${withPhoto ? "film-in" : ""}`}>

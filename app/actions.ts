@@ -2348,6 +2348,8 @@ const showSave = z.object({
   motion: z.boolean(),
   /** Live photos and kept videos move for a few seconds (lib/show-movement.ts); false: photos only. */
   movement: z.boolean().optional(),
+  /** The closing card after the last slide; false: it ends with the last slide. */
+  endCard: z.boolean().optional(),
   slides: z
     .array(z.object({ memoryId: z.string().regex(/^[a-z0-9]{8,20}$/), caption: z.string().max(2000).nullable() }))
     .max(500),
@@ -2396,6 +2398,7 @@ export async function saveShow(input: unknown): Promise<{ ok: boolean }> {
       showDates: data.showDates,
       motion: data.motion,
       ...(data.movement !== undefined && { movement: data.movement }),
+      ...(data.endCard !== undefined && { endCard: data.endCard }),
       ...(data.opening !== undefined && { opening }),
       ...(data.openingPhoto !== undefined && { openingPhoto: data.openingPhoto }),
       ...(data.first !== undefined && { firstId: first }),

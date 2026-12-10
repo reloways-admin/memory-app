@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clock, fillCount, frameAt, frameCount, GROW, growsIn, motionAt, openingOf, photoBox, readsRtl, VIDEO, videoParts, wrapLines } from "@/lib/show-video";
+import { clock, fillCount, frameAt, frameCount, GROW, growsIn, motionAt, openingLength, openingOf, photoBox, readsRtl, VIDEO, videoParts, wrapLines } from "@/lib/show-video";
 import { ownTitle } from "@/lib/show-title";
 import { photoScore, spreadOverYears } from "@/lib/show-fill";
 
@@ -20,17 +20,43 @@ describe("videoParts", () => {
   });
 
   it("starts with the first slide when there is no opening card", () => {
-    const { parts, total } = videoParts(2, 10, false, false);
+    const { parts, total } = videoParts(2, 10, { opening: "none" });
     expect(parts.map((part) => part.kind)).toEqual(["slide", "slide", "end"]);
     expect(parts[0].start).toBe(0);
     expect(total).toBe(20 + VIDEO.end);
   });
 
   it("gives the title card time to read when it has words of its own", () => {
-    const { parts, total } = videoParts(2, 10, true);
+    const { parts, total } = videoParts(2, 10, { words: true });
     expect(parts[0].length).toBe(VIDEO.opening);
     expect(parts[1].start).toBe(VIDEO.opening);
     expect(total).toBe(VIDEO.opening + 20 + VIDEO.end);
+  });
+
+  it("shows the main photo alone as long as every slide", () => {
+    const { parts, total } = videoParts(3, 20, { opening: "photo" });
+    expect(parts.map((part) => part.length)).toEqual([20, 20, 20, 20, VIDEO.end]);
+    expect(parts[1].start).toBe(20);
+    expect(total).toBe(4 * 20 + VIDEO.end);
+  });
+
+  it("ends with the last slide when the closing card is left out", () => {
+    const { parts, total } = videoParts(2, 10, { endCard: false });
+    expect(parts.map((part) => part.kind)).toEqual(["title", "slide", "slide"]);
+    expect(total).toBe(VIDEO.title + 20);
+    expect(frameAt(parts, 1e6).current).toBe(2);
+    const bare = videoParts(1, 10, { opening: "none", endCard: false });
+    expect(bare.parts.map((part) => part.kind)).toEqual(["slide"]);
+    expect(bare.total).toBe(10);
+  });
+});
+
+describe("openingLength", () => {
+  it("gives the photo alone a slide's time and a card time to read", () => {
+    expect(openingLength("photo", false, 20)).toBe(20);
+    expect(openingLength("photo", false, 6)).toBe(6);
+    expect(openingLength("card", false, 20)).toBe(VIDEO.title);
+    expect(openingLength("card", true, 20)).toBe(VIDEO.opening);
   });
 });
 

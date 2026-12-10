@@ -1,0 +1,1 @@
+ALTER TABLE "slideshows" ADD COLUMN "end_card" boolean DEFAULT true NOT NULL;

@@ -1050,6 +1050,8 @@ export const slideshows = pgTable("slideshows", {
    * a kept video plays a short piece and stops; false: photos only, every slide still.
    */
   movement: boolean("movement").notNull().default(true),
+  /** The closing card (the name and "with love") after the last slide; false: it ends with the last slide. */
+  endCard: boolean("end_card").notNull().default(true),
   /**
    * Who sees it: "private" (only its maker, while it is being prepared), "chosen" (its maker and the
    * members in slideshow_people, who may also change it), or "all". A new one starts private.

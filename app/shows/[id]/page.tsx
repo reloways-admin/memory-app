@@ -47,6 +47,7 @@ export default async function ShowPage({ params }: PageProps<"/shows/[id]">) {
           showDates: found.show.showDates,
           motion: found.show.motion,
           movement: found.show.movement,
+          endCard: found.show.endCard,
           opening: found.show.opening,
           openingPhoto: found.show.openingPhoto,
           first: found.show.firstId,

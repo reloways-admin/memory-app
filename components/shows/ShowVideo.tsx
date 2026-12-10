@@ -27,7 +27,7 @@ type Texts = {
   /** The page reads right to left: the photo stands on the right, as in the player. */
   rtl: boolean;
 };
-type Look = { showWords: boolean; showDates: boolean; motion: boolean };
+type Look = { showWords: boolean; showDates: boolean; motion: boolean; endCard: boolean };
 /** Where the video can go: straight into a file the person picks (Chrome, Edge), into memory, or nowhere. */
 type Support = "checking" | "file" | "memory" | "none";
 type Phase =
@@ -225,8 +225,11 @@ async function renderVideo(job: {
   progress: (part: number, share: number, left: number | null) => void;
 }): Promise<{ size: number; url: string | null; name: string }> {
   const { canvas, context, handle, slides, texts, look, fonts } = job;
-  const open = openingOf({ title: texts.title, words: texts.words, photo: !!texts.photo }) !== "none";
-  const { parts, total } = videoParts(slides.length, job.seconds, !!texts.words, open);
+  const { parts, total } = videoParts(slides.length, job.seconds, {
+    opening: openingOf({ title: texts.title, words: texts.words, photo: !!texts.photo }),
+    words: !!texts.words,
+    endCard: look.endCard,
+  });
   let lock: WakeLockSentinel | null = null;
   let opening: ImageBitmap | null = null;
   const bitmaps = new Map<number, Promise<ImageBitmap | null>>();
@@ -495,6 +498,7 @@ export function ShowVideo({
   showWords,
   showDates,
   motion,
+  endCard = true,
   slides,
   opening = { words: null, photo: null },
 }: {
@@ -506,6 +510,8 @@ export function ShowVideo({
   showWords: boolean;
   showDates: boolean;
   motion: boolean;
+  /** The closing card (the name and "with love") at the end; false: the video ends with the last slide. */
+  endCard?: boolean;
   slides: PlayerSlide[];
   /** The opening card's own words and photo (lib/player-slides.ts, showOpening). */
   opening?: { words: string | null; photo: string | null };
@@ -518,7 +524,7 @@ export function ShowVideo({
   const [phase, setPhase] = useState<Phase>({ kind: "ready" });
   const own = ownTitle(title);
   const kind = openingOf({ title: own, words: opening.words, photo: !!opening.photo });
-  const { total } = videoParts(slides.length, seconds, !!opening.words, kind !== "none");
+  const { total } = videoParts(slides.length, seconds, { opening: kind, words: !!opening.words, endCard });
   const rtl = t.dir === "rtl";
   const texts: Texts = { name, title: own, span, end: t.shows.end, words: opening.words, photo: opening.photo, rtl };
   // The first look: the opening card, or the first photo when there is no opening card.
@@ -613,7 +619,7 @@ export function ShowVideo({
         slides,
         seconds,
         texts,
-        look: { showWords, showDates, motion },
+        look: { showWords, showDates, motion, endCard },
         fonts: fonts(),
         stopped: () => stop.current,
         progress: (part, share, left) => setPhase({ kind: "making", part, share, left }),
