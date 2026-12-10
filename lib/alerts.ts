@@ -1,6 +1,6 @@
 import "server-only";
 import { after } from "next/server";
-import { and, count, desc, eq, gte, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, max, min, ne, or } from "drizzle-orm";
 import { getDb, type Db } from "@/lib/db/client";
 import { accessRequests, members, memories, notes } from "@/lib/db/schema";
 import type { Lang } from "@/lib/dates";
@@ -29,12 +29,30 @@ import { alertDue, alertEmail, arrivalsTotal, type Arrivals } from "@/lib/alert-
 const FIRST_LOOK = 86_400_000;
 const LONGEST_LOOK = 7 * 86_400_000;
 
-/** What came in since then to the shared album, not added by that admin. */
-export async function arrivalsFor(db: Db, since: Date, adminId: string): Promise<Arrivals> {
+/**
+ * Where the email's button leads, as a path on the place: one memory itself; what one member added
+ * together ("Updates" → app/activity/added); only notes, the wall; anything else, "Updates" (admins
+ * only, as this email). Before, it was the home page, where the new memory was hard to find.
+ */
+export function arrivalsPath(byAuthor: { author: string | null; n: number; first: Date; last: Date; one: string }[], wall: number): string {
+  const memoriesIn = byAuthor.reduce((sum, row) => sum + row.n, 0);
+  if (memoriesIn === 0) return wall > 0 ? "/wall" : "/activity";
+  if (wall > 0 || byAuthor.length !== 1) return "/activity";
+  const [only] = byAuthor;
+  if (only.n === 1) return `/m/${encodeURIComponent(only.one)}`;
+  // The batch page takes a week at most.
+  if (!only.author || only.last.getTime() - only.first.getTime() >= LONGEST_LOOK) return "/activity";
+  // The batch page shows what that member added from `from` up to `to` (a second after the last).
+  const window = new URLSearchParams({ by: only.author, from: only.first.toISOString(), to: new Date(only.last.getTime() + 1000).toISOString() });
+  return `/activity/added?${window}`;
+}
+
+/** What came in since then to the shared album, not added by that admin, and where to see it. */
+export async function arrivalsFor(db: Db, since: Date, adminId: string): Promise<Arrivals & { path: string }> {
   const shared = sharedWhere();
   const notMine = or(isNull(memories.authorId), ne(memories.authorId, adminId));
   const notMyNote = and(or(isNull(notes.memberId), ne(notes.memberId, adminId)), eq(notes.personal, false));
-  const [kinds, memoryAuthors, wall, noteAuthors, requests] = await Promise.all([
+  const [kinds, memoryAuthors, byAuthor, wall, noteAuthors, requests] = await Promise.all([
     db.select({ kind: memories.kind, n: count() }).from(memories).where(and(shared, gte(memories.createdAt, since), notMine)).groupBy(memories.kind),
     db
       .select({ name: members.name, n: count() })
@@ -42,6 +60,11 @@ export async function arrivalsFor(db: Db, since: Date, adminId: string): Promise
       .innerJoin(members, eq(members.id, memories.authorId))
       .where(and(shared, gte(memories.createdAt, since), notMine))
       .groupBy(members.name),
+    db
+      .select({ author: memories.authorId, n: count(), first: min(memories.createdAt), last: max(memories.createdAt), one: min(memories.id) })
+      .from(memories)
+      .where(and(shared, gte(memories.createdAt, since), notMine))
+      .groupBy(memories.authorId),
     db.select({ n: count() }).from(notes).where(and(gte(notes.createdAt, since), notMyNote)),
     db
       .select({ name: members.name, n: count() })
@@ -59,13 +82,16 @@ export async function arrivalsFor(db: Db, since: Date, adminId: string): Promise
   const of = (...wanted: string[]) => kinds.filter((row) => wanted.includes(row.kind)).reduce((sum, row) => sum + Number(row.n), 0);
   const authors = new Map<string, number>();
   for (const row of [...memoryAuthors, ...noteAuthors]) authors.set(row.name, (authors.get(row.name) ?? 0) + Number(row.n));
+  const wallCount = Number(wall[0]?.n ?? 0);
+  const batches = byAuthor.map((row) => ({ author: row.author, n: Number(row.n), first: new Date(row.first ?? since), last: new Date(row.last ?? since), one: row.one ?? "" }));
   return {
+    path: arrivalsPath(batches, wallCount),
     photos: of("photo"),
     videos: of("video"),
     voices: of("audio"),
     stories: of("story"),
     moments: of("chat"),
-    wall: Number(wall[0]?.n ?? 0),
+    wall: wallCount,
     authors: [...authors].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n),
     requests: requests.map((row) => ({ name: row.name, relation: row.relation })),
   };
@@ -107,7 +133,7 @@ export async function alertAdmins(db: Db, options: { now?: Date; site: string; s
     }
     const lang = mailLang(admin, fallback);
     const mail = alertEmail(lang, nameFor(s, lang), news, {
-      url: options.site,
+      url: `${options.site}${news.path}`,
       requestsUrl: `${options.site}/family?tab=requests`,
       offUrl: `${options.site}/news/off/${token}?what=alerts`,
     });

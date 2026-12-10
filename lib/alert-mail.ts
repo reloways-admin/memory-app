@@ -1,6 +1,6 @@
 /**
  * The email to admins when something new comes in (lib/alerts.ts): how many memories and notes on
- * the wall, who added them, and who asks to come in; one button to the place (or to the requests),
+ * the wall, who added them, and who asks to come in; one button straight to what came in (or to the requests),
  * and a link to stop getting it. No photos in it (they are private). No database here (tested).
  */
 import type { Lang } from "@/lib/dates";
@@ -118,7 +118,7 @@ function escape(text: string): string {
 }
 
 /**
- * The email in one language. `url` is the place, `requestsUrl` its requests page (Manage), and
+ * The email in one language. `url` is where its button leads (lib/alerts.ts: arrivalsPath), `requestsUrl` the requests page (Manage), and
  * `offUrl` the admin's own link to stop it.
  */
 export function alertEmail(

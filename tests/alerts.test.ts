@@ -3,7 +3,7 @@ vi.mock("server-only", () => ({}));
 import { eq } from "drizzle-orm";
 import { openLocalDb, type Db } from "@/lib/db/client";
 import { accessRequests, members, memories, notes, settings } from "@/lib/db/schema";
-import { alertAdmins } from "@/lib/alerts";
+import { alertAdmins, arrivalsPath } from "@/lib/alerts";
 import { alertDue, alertEmail, arrivalsTotal, type Arrivals } from "@/lib/alert-mail";
 
 const some: Arrivals = { photos: 12, videos: 0, voices: 1, stories: 0, moments: 0, wall: 2, authors: [{ name: "Lena", n: 14 }, { name: "Daniel", n: 1 }], requests: [] };
@@ -93,9 +93,12 @@ describe("who gets it and when (lib/alerts.ts)", () => {
     const admin = sent.find((mail) => mail.to === "admin@example.org")!;
     expect(owner.subject).toBe("נוספו 2 זיכרונות חדשים · Ruth");
     expect(owner.html).toContain("Lena (2)");
+    // The button leads straight to what came in: Lena's two photos together, or "Updates" for more people.
+    expect(owner.html).toContain('href="https://example.org/activity/added?by=alertmember01&amp;from=2026-12-04T10%3A00%3A00.000Z&amp;to=2026-12-04T10%3A00%3A01.000Z"');
     // The admin also sees the owner's photo; the place's language when they chose none.
     expect(admin.subject).toBe("3 neue Erinnerungen · Ruth");
     expect(admin.html).toMatch(/\/news\/off\/[A-Za-z0-9_-]{40,64}\?what=alerts/);
+    expect(admin.html).toContain('href="https://example.org/activity"');
     expect(sent.map((mail) => mail.to)).not.toContain("quiet@example.org");
     expect(sent.map((mail) => mail.to)).not.toContain("lena@example.org");
   });
@@ -110,6 +113,7 @@ describe("who gets it and when (lib/alerts.ts)", () => {
     const owner = sent.find((mail) => mail.to === "owner@example.org")!;
     expect(owner.subject).toBe("נוספו 2 זיכרונות חדשים · Ruth");
     expect(owner.html).toContain("פתק אחד בקיר הפתקים");
+    expect(owner.html).toContain('href="https://example.org/activity"');
     // And nothing twice.
     sent.length = 0;
     expect(await alertAdmins(db, { now: at("19:00"), site: "https://example.org", send })).toEqual({ sent: 0 });
@@ -130,6 +134,8 @@ describe("who gets it and when (lib/alerts.ts)", () => {
     expect(admin.last?.toISOString()).toBe(at("20:00").toISOString());
     sent.length = 0;
     expect(await alertAdmins(db, { now: at("21:31"), site: "https://example.org", send })).toEqual({ sent: 2 });
+    // One memory: the button opens it.
+    expect(sent[0].html).toMatch(/href="https:\/\/example\.org\/m\/alertphoto\d{4}"/);
   });
 
   it("never tells about what someone shared as personal", async () => {
@@ -137,5 +143,27 @@ describe("who gets it and when (lib/alerts.ts)", () => {
     await db.insert(memories).values({ id: "alertpersonal1", kind: "photo", authorId: "alertmember01", createdAt: at("23:00"), calm: "personal" });
     await db.insert(notes).values({ id: "alertnote0002", memberId: "alertmember01", text: "Nur für mich", personal: true, createdAt: at("23:00") });
     expect(await alertAdmins(db, { now: at("23:00"), site: "https://example.org", send })).toEqual({ sent: 0 });
+  });
+
+  it("leads to the wall when only notes came in", async () => {
+    sent.length = 0;
+    await db.insert(notes).values({ id: "alertnote0003", memberId: "alertmember01", text: "Für dich", createdAt: at("23:30") });
+    expect(await alertAdmins(db, { now: at("23:30"), site: "https://example.org", send })).toEqual({ sent: 2 });
+    expect(sent[0].html).toContain('href="https://example.org/wall"');
+  });
+});
+
+describe("where the button leads (lib/alerts.ts: arrivalsPath)", () => {
+  const at = (day: number) => new Date(Date.UTC(2026, 11, day, 10));
+  const batch = (author: string | null, n: number, first = at(4), last = at(4)) => ({ author, n, first, last, one: "onememory001" });
+  it("opens one memory, a batch, the wall or Updates", () => {
+    expect(arrivalsPath([batch("lena", 1)], 0)).toBe("/m/onememory001");
+    expect(arrivalsPath([batch("lena", 3)], 0)).toBe("/activity/added?by=lena&from=2026-12-04T10%3A00%3A00.000Z&to=2026-12-04T10%3A00%3A01.000Z");
+    expect(arrivalsPath([], 2)).toBe("/wall");
+    expect(arrivalsPath([batch("lena", 1)], 1)).toBe("/activity");
+    expect(arrivalsPath([batch("lena", 1), batch("anna", 1)], 0)).toBe("/activity");
+    // Without a member, or over a week (the batch page's longest), "Updates".
+    expect(arrivalsPath([batch(null, 2)], 0)).toBe("/activity");
+    expect(arrivalsPath([batch("lena", 2, at(1), at(9))], 0)).toBe("/activity");
   });
 });

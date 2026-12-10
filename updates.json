@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.81",
+      "date": "2026-12-10",
+      "notes": {
+        "he": [
+          "במייל למנהלים כשמשהו חדש נכנס, הכפתור «לראות» מוביל עכשיו ישר למה שנוסף: זיכרון אחד נפתח בעצמו, כמה זיכרונות של אותו אדם נפתחים ב«נוספו יחד», פתקים בלבד ב«קיר», וכל השאר ב«עדכונים». קודם הוא פתח את דף הבית, ושם היה קשה למצוא את מה שנוסף."
+        ],
+        "de": [
+          "In der E-Mail an die Admins, wenn etwas Neues dazukommt, führt „Ansehen“ jetzt direkt dorthin: eine Erinnerung öffnet sich selbst, mehrere von einer Person unter „Zusammen hinzugefügt“, nur Notizen an der „Pinnwand“, alles andere unter „Neuigkeiten“. Vorher war es die Startseite."
+        ],
+        "en": [
+          "In the email to admins when something new comes in, “Have a look” now leads straight to it: one memory opens itself, several from the same person open in “Added together”, only notes on the “Wall”, and anything else in “Updates”. Before, it opened the home page."
+        ]
+      }
+    },
+    {
       "version": "0.6.80",
       "date": "2026-12-10",
       "notes": {
