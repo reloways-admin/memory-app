@@ -75,7 +75,7 @@ export function YearlyDays({ lang, kept, suggested, bornNote }: { lang: Lang; ke
       >
         <label className="text-sm">
           <span className="mb-1 block text-xs font-medium text-soft">{m.titleLabel}</span>
-          <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={60} placeholder={m.titlePlaceholder} className="field w-full" />
+          <input dir="auto" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={60} placeholder={m.titlePlaceholder} className="field w-full" />
         </label>
         <label className="text-sm">
           <span className="mb-1 block text-xs font-medium text-soft">{m.dateLabel}</span>

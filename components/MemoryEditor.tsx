@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { useDraft } from "@/lib/use-draft";
+import { useGrow } from "@/lib/use-grow";
+import { pasteParagraphs } from "@/lib/paste-text";
 import { updateMemory } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
@@ -60,6 +62,7 @@ export function MemoryEditor({
   const draft = translated ? `:${lang}` : "";
   const [title, setTitle, clearTitle] = useDraft(`edit:${memory.id}:title${draft}`, showing === "mine" ? mine.title : original.title);
   const [text, setText, clearText] = useDraft(`edit:${memory.id}:text${draft}`, showing === "mine" ? mine.text : original.text);
+  const grow = useGrow(text);
   const show = (which: "mine" | "original") => {
     const from = which === "mine" ? mine : original;
     setShowing(which);
@@ -140,17 +143,19 @@ export function MemoryEditor({
       {(memory.kind !== "photo" || !!memory.title) && (
         <label className="block">
           <span className="mb-1.5 block text-sm text-soft">{t.edit.titleLabel}</span>
-          <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} className="field words text-lg" />
+          <input dir="auto" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} className="field words text-lg" />
         </label>
       )}
       <label className="block">
         <span className="mb-1.5 block text-sm text-soft">{t.edit.words}</span>
         <textarea dir="auto"
+          ref={grow}
           value={text}
           onChange={(event) => setText(event.target.value)}
+          onPaste={pasteParagraphs}
           rows={memory.kind === "story" ? 12 : 4}
           maxLength={20000}
-          className="field words text-lg leading-relaxed"
+          className="field words resize-none text-lg leading-relaxed"
         />
         {translated && (
           <span className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-soft">

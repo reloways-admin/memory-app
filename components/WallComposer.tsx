@@ -2,6 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { useDraft } from "@/lib/use-draft";
+import { useGrow } from "@/lib/use-grow";
+import { pasteParagraphs } from "@/lib/paste-text";
 import { addNote } from "@/app/actions";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
@@ -15,6 +17,7 @@ import { ShareWhere } from "./ShareWhere";
 export function WallComposer({ lang, me, choice = false }: { lang: Lang; me: { name: string; face: string | null }; choice?: boolean }) {
   const t = MESSAGES[lang];
   const [text, setText, clearText] = useDraft("wall", "");
+  const grow = useGrow(text);
   const [where, setWhere] = useState<"all" | "personal">("all");
   const [pending, start] = useTransition();
   return (
@@ -31,8 +34,10 @@ export function WallComposer({ lang, me, choice = false }: { lang: Lang; me: { n
       className="rounded-[20px] bg-card p-3 ring-1 ring-line focus-within:ring-ink/40"
     >
       <textarea dir="auto"
+        ref={grow}
         value={text}
         onChange={(event) => setText(event.target.value)}
+        onPaste={pasteParagraphs}
         placeholder={t.wall.placeholder}
         rows={3}
         maxLength={4000}

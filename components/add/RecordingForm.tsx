@@ -193,7 +193,7 @@ export function RecordingForm({
         <div className="space-y-7">
           <label className="block">
             <span className="mb-1.5 block text-sm text-soft">{t.add.storyTitle}</span>
-            <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} placeholder={r.titlePlaceholder} className="field words text-lg" />
+            <input dir="auto" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} placeholder={r.titlePlaceholder} className="field words text-lg" />
           </label>
           <label className="block">
             <span className="mb-1.5 block text-sm text-soft">{t.edit.words}</span>

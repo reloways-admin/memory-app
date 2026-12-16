@@ -2,6 +2,27 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.86",
+      "date": "2026-12-17",
+      "notes": {
+        "he": [
+          "כותרת שכותבים בשפה אחרת (למשל בגרמנית כשהאתר בעברית) מתיישרת עכשיו לפי השפה כבר בזמן ההקלדה, כמו המילים עצמן.",
+          "טקסט שמדביקים ממסמך (Google Docs, ‏Word או דף אינטרנט) נכנס עכשיו עם הפסקאות שלו: שורה ריקה בין פסקה לפסקה, כמו במסמך, ורשימות נשארות אחת מתחת לשנייה.",
+          "תיבת הכתיבה בסיפור, בפתק ובעריכה גדלה עכשיו לפי אורך הטקסט, אז מכתב ארוך נקרא בעמוד עצמו ולא בתוך תיבה קטנה שצריך לגלול בה."
+        ],
+        "de": [
+          "Ein Titel in einer anderen Sprache (etwa Deutsch, wenn die Seite auf Hebräisch ist) richtet sich jetzt schon beim Tippen nach seiner Sprache, wie der Text selbst.",
+          "Text, der aus einem Dokument eingefügt wird (Google Docs, Word oder eine Webseite), behält jetzt seine Absätze: eine Leerzeile zwischen den Absätzen wie im Dokument, Listen bleiben untereinander.",
+          "Das Schreibfeld bei einer Geschichte, einer Notiz und beim Bearbeiten wächst jetzt mit dem Text, so liest sich ein langer Brief auf der Seite selbst und nicht in einem kleinen Feld zum Scrollen."
+        ],
+        "en": [
+          "A title written in another language (say German while the site is in Hebrew) now lines up by its own language as you type, like the words themselves.",
+          "Text pasted from a document (Google Docs, Word or a web page) now keeps its paragraphs: an empty line between paragraphs, as in the document, and lists stay one under the other.",
+          "The writing box for a story, a note and when editing now grows with the text, so a long letter reads in the page itself, not in a small box you have to scroll."
+        ]
+      }
+    },
+    {
       "version": "0.6.85",
       "date": "2026-12-17",
       "notes": {

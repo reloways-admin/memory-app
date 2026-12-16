@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { editNote } from "@/app/actions";
+import { pasteParagraphs } from "@/lib/paste-text";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 
@@ -54,6 +55,7 @@ function NoteEditor({ editing }: { editing: Editing }) {
         autoFocus
         value={value}
         onChange={(event) => setValue(event.target.value)}
+        onPaste={pasteParagraphs}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
             event.stopPropagation();

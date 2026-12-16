@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { useDraft } from "@/lib/use-draft";
+import { useGrow } from "@/lib/use-grow";
+import { pasteParagraphs } from "@/lib/paste-text";
 import { createStoryOrVideo } from "@/app/actions";
 import { ShareWhere } from "@/components/ShareWhere";
 import type { Lang } from "@/lib/dates";
@@ -32,6 +34,7 @@ export function StoryForm({
   // Kept on this device while writing, until it is saved (lib/use-draft.ts).
   const [title, setTitle, clearTitle] = useDraft(`${kind}:title`, "");
   const [text, setText, clearText] = useDraft(`${kind}:text`, "");
+  const grow = useGrow(text);
   const [videoUrl, setVideoUrl, clearVideo] = useDraft(`${kind}:video`, "");
   const [date, setDate] = useState<DateState>({ precision: "none", value: "", approx: false });
   const [personIds, setPersonIds] = useState<string[]>([]);
@@ -106,17 +109,19 @@ export function StoryForm({
       )}
       <label className="block">
         <span className="mb-1.5 block text-sm text-soft">{t.add.storyTitle}</span>
-        <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} className="field words text-lg" />
+        <input dir="auto" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} className="field words text-lg" />
       </label>
       <label className="block">
         <span className="mb-1.5 block text-sm text-soft">{t.edit.words}</span>
         <textarea dir="auto"
+          ref={grow}
           value={text}
           onChange={(event) => setText(event.target.value)}
+          onPaste={pasteParagraphs}
           placeholder={kind === "story" ? t.add.storyText : t.add.fewWords}
           rows={kind === "story" ? 10 : 3}
           maxLength={20000}
-          className="field words text-lg leading-relaxed"
+          className="field words resize-none text-lg leading-relaxed"
         />
       </label>
       <fieldset>
