@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { peekHref, peekMessage, type PeekMessage } from "@/lib/side-peek";
+import { isNoteId, peekHref, peekMessage, type PeekMessage } from "@/lib/side-peek";
 import { ExpandIcon } from "./Icons";
 
 /**
@@ -12,7 +12,8 @@ import { ExpandIcon } from "./Icons";
  * timeline steps aside (app/globals.css, html[data-peek]) and stays whole and in use beside it; a tap
  * on another memory shows that one here. The panel holds the memory's own page in its narrow form
  * (lib/side-peek.ts), so everything on it works as there: the arrows, hearts, comments. "Full page"
- * opens it as before; ×, Esc, or Esc inside the panel close it.
+ * opens it as before; ×, Esc, or Esc inside the panel close it. A note written to them opens here too,
+ * on its own page (app/notes/[id]), with "See it on the wall" (`wall`) instead of "Full page".
  */
 export function SidePeek({
   id,
@@ -27,7 +28,7 @@ export function SidePeek({
   id: string;
   /** Counts the taps: the same memory asked for again is shown again (after moving away from it in the panel). */
   ask: number;
-  labels: { title: string; close: string; full: string; opening: string };
+  labels: { title: string; close: string; full: string; opening: string; wall?: string };
   onClose: () => void;
   /** Open this memory as a full page (the one on show, which may be one moved to inside the panel). */
   onFull: (id: string) => void;
@@ -41,6 +42,8 @@ export function SidePeek({
   // The frame's first address; later memories go by message, so they come as fast as inside the page.
   const [first] = useState(() => peekHref(id));
   const [opening, setOpening] = useState(true);
+  // What is on show (a memory or a note), for the bar's words.
+  const [at, setAt] = useState(id);
   const ready = useRef(false);
   const shown = useRef(id);
   const firstAsk = useRef(ask);
@@ -78,6 +81,7 @@ export function SidePeek({
       if (message.type === "peek-at") {
         ready.current = true;
         shown.current = message.id;
+        setAt(message.id);
         setOpening(false);
         calls.current.onAt(message.id);
       } else if (message.type === "peek-close") calls.current.onClose();
@@ -128,7 +132,7 @@ export function SidePeek({
           className="ms-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-soft hover:bg-raised hover:text-ink"
         >
           <ExpandIcon size={16} />
-          {labels.full}
+          {isNoteId(at) && labels.wall ? labels.wall : labels.full}
         </button>
       </div>
       <div className="relative min-h-0 flex-1">

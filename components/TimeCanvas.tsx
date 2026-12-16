@@ -5,14 +5,14 @@ import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { ANCHOR_KEY, OPENING_KEY } from "@/components/UpClose";
 import { SidePeek } from "@/components/SidePeek";
-import { PEEK_MEDIA } from "@/lib/side-peek";
+import { dropSpot, isNoteId, markReadAll, pageHref, PEEK_EVENT, PEEK_MEDIA, takeSpot, type PeekAsk } from "@/lib/side-peek";
 import { flushSync } from "react-dom";
 import { nameEvent } from "@/app/actions";
 import { formatDate, formatDayRange, monthName, type Lang } from "@/lib/dates";
 import { findEvents, keptTitle, type TimeEvent } from "@/lib/events";
 import { countryName } from "@/lib/trips";
 import { MESSAGES, type Messages } from "@/lib/i18n/messages";
-import { byTime, unpackTimeline, type EventTitle, type PackedTimeline, type TimeItem, type TimeLevel } from "@/lib/time-item";
+import { byTime, longerThan, unpackTimeline, type EventTitle, type PackedTimeline, type TimeItem, type TimeLevel } from "@/lib/time-item";
 import { Avatar } from "@/components/Avatar";
 import { HeartButton } from "@/components/HeartButton";
 import { LivePhoto } from "@/components/LivePhoto";
@@ -202,6 +202,8 @@ function buildRows(items: TimeItem[], born: number | null, died: number | null, 
   return { rows, from, to };
 }
 
+const LOCALES: Record<Lang, string> = { he: "he-IL", de: "de-DE", en: "en-GB" };
+
 function reducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -386,6 +388,14 @@ export function TimeCanvas({
     }
     const done = window.__timelineShown;
     window.__timelineShown = undefined;
+    // Back from a note or a story opened outside the timeline on a phone (components/OpenWritten.tsx):
+    // to what was tapped there, not to the same one on the timeline.
+    const spot = takeSpot();
+    if (spot) {
+      done?.();
+      requestAnimationFrame(() => document.getElementById(spot)?.scrollIntoView({ block: "center" }));
+      return;
+    }
     const anchor = raw ? (JSON.parse(raw) as { id: string; level?: number; at?: number }) : null;
     if (!anchor || Date.now() - (anchor.at ?? 0) > 30 * 60 * 1000) {
       done?.();
@@ -621,7 +631,8 @@ export function TimeCanvas({
 
   /** On a computer, the memory beside the timeline (components/SidePeek.tsx), and the one on show in it. */
   // `n`: each tap is asked anew, also for the memory first opened after moving away from it in the panel.
-  const [peek, setPeek] = useState<{ id: string; n: number } | null>(null);
+  // `from`: asked from outside the timeline (components/OpenWritten.tsx), what was tapped there.
+  const [peek, setPeek] = useState<{ id: string; n: number; from?: string } | null>(null);
   const [peekAt, setPeekAt] = useState<string | null>(null);
 
   /**
@@ -634,16 +645,25 @@ export function TimeCanvas({
       const index = indexOf.get(id);
       if (index === undefined) return;
       const item = ordered[index];
-      // A note written to them opens where the wall shows it (lib/time.ts: noteItems), not as a memory.
-      if (item.href) {
-        window.location.assign(item.href);
-        return;
-      }
+      // A story opens with all its words at once: its first lines were already read here.
+      if (item.kind === "story" && !item.sim) markReadAll(item.memoryId);
       if (!item.sim && !full && window.matchMedia(PEEK_MEDIA).matches) {
         setPeek((was) => ({ id: item.memoryId, n: (was?.n ?? 0) + 1 }));
         return;
       }
+      // A note written to them opens on its own page (app/notes/[id]); the way back comes to it here.
+      if (isNoteId(item.memoryId)) {
+        try {
+          window.sessionStorage.setItem(ANCHOR_KEY, JSON.stringify({ id: item.id, level: levelRef.current, at: Date.now() }));
+        } catch {
+          // Without session storage the way back starts at the top.
+        }
+        dropSpot();
+        router.push(pageHref(item.memoryId));
+        return;
+      }
       if (!item.sim) {
+        dropSpot();
         try {
           window.sessionStorage.setItem(ANCHOR_KEY, JSON.stringify({ id: item.memoryId, level: levelRef.current, at: Date.now() }));
           window.sessionStorage.setItem(OPENING_KEY, "1");
@@ -697,6 +717,21 @@ export function TimeCanvas({
   const peekFull = useCallback(
     (memoryId: string) => {
       const item = ordered.find((entry) => entry.memoryId === memoryId);
+      // A note: "See it on the wall", among all the others; once the page has its width back
+      // (the panel's room, app/globals.css), so it lands on it.
+      if (isNoteId(memoryId)) {
+        setPeek(null);
+        setPeekAt(null);
+        const href = item?.href ?? pageHref(memoryId);
+        window.setTimeout(() => {
+          if (!href.startsWith("#")) return void window.location.assign(href);
+          // At once, and once more after the timeline on the way has drawn itself (a smooth scroll stops halfway).
+          const go = () => document.getElementById(href.slice(1))?.scrollIntoView({ block: "start" });
+          go();
+          window.setTimeout(go, 450);
+        }, 300);
+        return;
+      }
       if (!item) {
         setPeek(null);
         router.push(`/m/${memoryId}`);
@@ -711,9 +746,33 @@ export function TimeCanvas({
     setPeekAt(null);
   }, []);
 
+  // Asked from outside the timeline (the newest words at the top of the home page, all of them at its
+  // end, components/OpenWritten.tsx): on a computer it opens here beside the timeline too.
+  useEffect(() => {
+    const onAsk = (event: Event) => {
+      const ask = (event as CustomEvent<PeekAsk>).detail;
+      if (!ask || !window.matchMedia(PEEK_MEDIA).matches) return;
+      ask.handled = true;
+      // What was on show before is forgotten, so the timeline does not move to it while this one comes.
+      setPeekAt(null);
+      setPeek((was) => ({ id: ask.id, n: (was?.n ?? 0) + 1, from: ask.from }));
+    };
+    window.addEventListener(PEEK_EVENT, onAsk);
+    return () => window.removeEventListener(PEEK_EVENT, onAsk);
+  }, []);
+
   // The memory on show beside the timeline is marked on it, and brought into view when out of sight.
   useEffect(() => {
     if (!peek || !peekAt) return;
+    // Opened from outside the timeline: what was tapped there is marked, and the page stays where it is.
+    if (peek.from && peekAt === peek.id) {
+      const spot = document.getElementById(peek.from);
+      if (!spot) return;
+      spot.dataset.peekOn = "";
+      return () => {
+        delete spot.dataset.peekOn;
+      };
+    }
     const item = ordered.find((entry) => entry.memoryId === peekAt);
     const tile = item ? document.querySelector<HTMLElement>(`[data-tid="${CSS.escape(item.id)}"]`) : null;
     if (!tile) return;
@@ -1141,7 +1200,7 @@ export function TimeCanvas({
         <SidePeek
           id={peek.id}
           ask={peek.n}
-          labels={{ title: t.upClose.side, close: t.common.close, full: t.upClose.fullPage, opening: t.common.opening }}
+          labels={{ title: t.upClose.side, close: t.common.close, full: t.upClose.fullPage, opening: t.common.opening, wall: t.upClose.seeOnWall }}
           onClose={closePeek}
           onFull={peekFull}
           onAt={setPeekAt}
@@ -1340,10 +1399,13 @@ function Ghost({ item, level }: { item: TimeItem; level: TimeLevel }) {
       </div>
     );
   }
+  if (item.kind === "story" || item.kind === "note") {
+    const story = item.kind === "story";
+    const height = 56 + 26 + (item.title ? 40 : 0) + lines(item.text, 6, story ? 64 : 40) * 26 + 58;
+    return <div aria-hidden="true" style={{ height }} className={`rounded-[var(--radius)] bg-line/25 ${story ? "md:col-span-2" : ""}`} />;
+  }
   const height =
-    item.kind === "story" || item.kind === "note"
-      ? 40 + 32 + (item.title ? 34 : 0) + lines(item.text, 8) * 22 + 22
-      : item.kind === "chat"
+    item.kind === "chat"
         ? 130 + Math.min(6, item.thread?.length ?? 0) * 48
         : 110 + (item.text ? 16 + lines(item.text, 4) * 20 : 0);
   return <div aria-hidden="true" style={{ height }} className="rounded-[var(--radius)] bg-line/25" />;
@@ -1580,8 +1642,8 @@ function Tile({
       );
     }
     if (item.kind === "story" || item.kind === "note") {
-      // A note keeps its paper and colour from the wall (lib/wall.ts: noteTone); a story its own.
-      const paper = item.kind === "note" ? `note-${item.tone ?? 0}` : "bg-glow-soft ring-1 ring-glow/30";
+      // A note keeps its paper and colour from the wall (lib/wall.ts: noteTone); a story the same paper, its mark warm.
+      const paper = item.kind === "note" ? `note-${item.tone ?? 0}` : "story-paper";
       return (
         <button
           type="button"
@@ -1598,9 +1660,12 @@ function Tile({
               {chip ? (
                 <span className="mb-1 block text-[10.5px] font-semibold text-ink">{chip}</span>
               ) : (
-                <QuoteIcon size={level === 1 ? 11 : 14} className={`mb-1 ${item.kind === "note" ? "note-accent" : "text-glow"}`} />
+                <QuoteIcon size={level === 1 ? 11 : 14} className="note-accent mb-1" />
               )}
-              <span dir="auto" className={`block overflow-hidden text-ink/85 ${level === 1 ? "line-clamp-4 text-[10px] leading-[1.3] md:text-[11px]" : "line-clamp-5 text-[12px] leading-snug md:text-[13px]"}`}>
+              <span
+                dir="auto"
+                className={`overflow-hidden ${item.title ? "font-semibold text-ink" : "text-ink/85"} ${level === 1 ? "line-clamp-4 text-[10px] leading-[1.3] md:text-[11px]" : "line-clamp-5 text-[12px] leading-snug md:text-[13px]"}`}
+              >
                 {item.title ?? item.text}
               </span>
             </>
@@ -1709,6 +1774,12 @@ function Tile({
   }
 
   if (item.kind === "story" || item.kind === "note") {
+    // On paper, as on the wall: a note in its colour, a story (a letter) with the site's warm quote
+    // mark, wide. Its first lines, the last fading out when there is more; who wrote it and when;
+    // "Read on" opens it (a story with all its words at once).
+    const story = item.kind === "story";
+    const long = longerThan(item.text, 6, story ? 64 : 40);
+    const written = item.createdAt ? new Date(item.createdAt) : null;
     return (
       <button
         type="button"
@@ -1717,14 +1788,47 @@ function Tile({
         data-media
         onClick={open}
         style={vt}
-        className={`block w-full rounded-[var(--radius)] p-5 text-start transition-shadow hover:shadow-[var(--shadow-lift)] ${item.kind === "note" ? `note-${item.tone ?? 0}` : "bg-glow-soft ring-1 ring-glow/25"}`}
+        className={`block w-full rounded-[var(--radius)] p-5 text-start transition-shadow hover:shadow-[var(--shadow-lift)] md:p-7 ${story ? "story-paper md:col-span-2" : `note-${item.tone ?? 0}`}`}
       >
-        <QuoteIcon size={20} className={`mb-3 ${item.kind === "note" ? "note-accent" : "text-glow"}`} />
-        {item.title && <span dir="auto" className="mb-1.5 block text-lg font-semibold leading-snug tracking-tight">{item.title}</span>}
-        <span dir="auto" className="words line-clamp-[8] block text-[15px] text-ink/85">
+        <span aria-hidden="true" className="note-mark">
+          ”
+        </span>
+        {item.title && (
+          <span dir="auto" className="mt-1.5 block text-xl font-semibold leading-snug tracking-tight md:text-[22px]">
+            {item.title}
+          </span>
+        )}
+        <span dir="auto" className={`words mt-2.5 line-clamp-6 text-[15.5px] leading-[1.7] text-ink/85 ${long ? "fade-end" : ""}`}>
           {item.text}
         </span>
-        {meta}
+        <span className="mt-4 flex items-center gap-2.5 border-t border-[var(--note-edge)] pt-3.5 text-xs text-soft">
+          {item.author && <Avatar name={item.author.name} src={item.author.face} size={26} />}
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+            {item.author && <bdi className="truncate text-[13px] font-semibold text-ink/85">{item.author.name}</bdi>}
+            {written && <span>{new Intl.DateTimeFormat(LOCALES[lang], { month: "long", year: "numeric" }).format(written)}</span>}
+          </span>
+          {(item.hearted || item.comments > 0) && (
+            <span className="inline-flex shrink-0 items-center gap-1.5">
+              {item.hearted && <HeartIcon size={13} filled className="text-glow" />}
+              {item.comments > 0 && <CommentIcon size={13} />}
+              {item.responders && item.responders.length > 0 && (
+                <span className="flex items-center" title={item.responders.map((person) => person.name).join(", ")}>
+                  <span className="sr-only">{t.time.answered(item.responders.map((person) => person.name).join(", "))}</span>
+                  {item.responders.map((person, i) => (
+                    <span key={i} className={`rounded-full ring-2 ring-[var(--note-paper)] ${i > 0 ? "-ms-1.5" : ""}`}>
+                      <Avatar name={person.name} src={person.face} size={16} />
+                    </span>
+                  ))}
+                </span>
+              )}
+            </span>
+          )}
+          {long && (
+            <span className="ms-auto shrink-0 text-[13px] font-semibold text-[#8a4b00] dark:text-glow">
+              {t.time.readOn} {lang === "he" ? "←" : "→"}
+            </span>
+          )}
+        </span>
       </button>
     );
   }
@@ -1772,8 +1876,8 @@ function Peek({ item, side }: { item: TimeItem; side: 1 | -1 }) {
         // eslint-disable-next-line @next/next/no-img-element
         <img src={picture} alt="" draggable={false} style={{ aspectRatio: String(item.ratio) }} className="max-h-full max-w-full rounded-[14px] object-contain" />
       ) : (
-        <div className="w-full max-w-xl rounded-[22px] bg-glow-soft p-7 text-ink">
-          <QuoteIcon size={24} className="mb-4 text-glow" />
+        <div className="story-paper w-full max-w-xl rounded-[22px] p-7 text-ink">
+          <QuoteIcon size={24} className="note-accent mb-4" />
           {item.title && <p dir="auto" className="mb-3 text-2xl font-semibold leading-snug tracking-tight">{item.title}</p>}
           {item.text && <p dir="auto" className="words line-clamp-6 text-lg leading-relaxed">{item.text}</p>}
         </div>
@@ -1930,8 +2034,8 @@ function Sheet({
         {prev && <Peek item={prev} side={rtl ? 1 : -1} />}
         {next && <Peek item={next} side={rtl ? -1 : 1} />}
         {story ? (
-          <div key={item.id} style={{ viewTransitionName: "open-media" }} className={`max-h-full w-full max-w-xl overflow-y-auto rounded-[22px] bg-glow-soft p-7 text-ink md:p-10`}>
-            <QuoteIcon size={24} className="mb-4 text-glow" />
+          <div key={item.id} style={{ viewTransitionName: "open-media" }} className={`story-paper max-h-full w-full max-w-xl overflow-y-auto rounded-[22px] p-7 text-ink md:p-10`}>
+            <QuoteIcon size={24} className="note-accent mb-4" />
             {item.title && <h2 dir="auto" className="mb-3 text-2xl font-semibold leading-snug tracking-tight">{item.title}</h2>}
             <p dir="auto" className="words text-lg leading-relaxed">{item.text}</p>
           </div>

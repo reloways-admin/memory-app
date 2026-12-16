@@ -57,6 +57,11 @@ const nextConfig: NextConfig = {
         source: "/m/:id",
         headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
       },
+      {
+        // A note's own page, beside the timeline in the same panel (app/notes/[id]).
+        source: "/notes/:id",
+        headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
+      },
     ];
   },
 };

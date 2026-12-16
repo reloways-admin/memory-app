@@ -22,7 +22,7 @@ import { isDemo } from "@/lib/demo";
 import { eventNamesLater, noteItems, savedZoom, timeItems } from "@/lib/time";
 import { listNotes } from "@/lib/wall";
 import { keptTranslations } from "@/lib/translate-run";
-import { NoteSquare } from "@/components/NoteSquare";
+import { NoteSquare, StorySquare } from "@/components/NoteSquare";
 import { packTimeline, splitTimeline } from "@/lib/time-item";
 import { findEvents, keptTitle } from "@/lib/events";
 import { parseVideoUrl } from "@/lib/video";
@@ -167,8 +167,10 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             {/* Each opens Up close (app/m/[id], components/UpClose.tsx). */}
             <div className="-mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:scroll-px-0 md:px-0">
               {latest.map(({ card, note }) => {
-                if (note) return <NoteSquare key={note.id} href={note.href!} text={note.text} tone={note.tone ?? 0} by={note.author?.name ?? null} />;
+                if (note) return <NoteSquare key={note.id} id={note.id} text={note.text} tone={note.tone ?? 0} by={note.author?.name ?? null} />;
                 if (!card) return null;
+                // A story (a letter) on the notes' paper; like them it opens beside the timeline on a computer.
+                if (card.kind === "story") return <StorySquare key={card.id} id={card.id} title={card.title} text={card.text} by={card.authorName} />;
                 const src =
                   card.kind === "photo" || card.videoPath ? mediaUrl(card.thumbPath) : card.kind === "video" ? (parseVideoUrl(card.videoUrl)?.thumbUrl ?? null) : null;
                 // Its words: a title, its text, a conversation's first message, what is said in a recording;

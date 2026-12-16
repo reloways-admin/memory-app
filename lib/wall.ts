@@ -1,4 +1,4 @@
-import { and, count, desc, eq, or } from "drizzle-orm";
+import { and, count, desc, eq, or, type SQL } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { faceUrl } from "@/lib/face";
 import { cardPortrait } from "@/lib/member-face";
@@ -23,6 +23,19 @@ export type NoteRow = {
  * and the viewer's own personal ones; the personal area shows them all (lib/calm.ts).
  */
 export async function listNotes(db: Db, limit = 300, forSelection?: { viewerId: string }): Promise<NoteRow[]> {
+  return noteRows(db, forSelection ? or(eq(notes.personal, false), and(eq(notes.personal, true), eq(notes.memberId, forSelection.viewerId))) : undefined, limit);
+}
+
+/**
+ * One note, for its own page (app/notes/[id]): beside the timeline on a computer, a page of its own
+ * on a phone. Who may see it is the page's to say (as on the wall: a personal note only in the
+ * personal area, and for its writer).
+ */
+export async function getNote(db: Db, id: string): Promise<NoteRow | null> {
+  return (await noteRows(db, eq(notes.id, id), 1))[0] ?? null;
+}
+
+async function noteRows(db: Db, where: SQL | undefined, limit: number): Promise<NoteRow[]> {
   const rows = await db
     .select({
       id: notes.id,
@@ -39,7 +52,7 @@ export async function listNotes(db: Db, limit = 300, forSelection?: { viewerId: 
     })
     .from(notes)
     .leftJoin(members, eq(members.id, notes.memberId))
-    .where(forSelection ? or(eq(notes.personal, false), and(eq(notes.personal, true), eq(notes.memberId, forSelection.viewerId))) : undefined)
+    .where(where)
     .orderBy(desc(notes.createdAt), desc(notes.id))
     .limit(limit);
   return rows.map(({ memberPhoto, memberPicture, memberPortrait, ...row }) => ({ ...row, memberFace: faceUrl({ photo: memberPhoto, picture: memberPicture, portrait: memberPortrait }) }));

@@ -23,7 +23,7 @@ import { mediaUrl, pageContext } from "@/lib/page";
 import { parseVideoUrl } from "@/lib/video";
 import { fakeAi, aiEnabled } from "@/lib/ai";
 import { HeartButton } from "@/components/HeartButton";
-import { type Part, Translatable, TranslatedPart, TranslatedTags, TranslateRow, TranslateScope } from "@/components/Translate";
+import { type Part, TranslatedPart, TranslatedTags, TranslateLine, TranslateRow, TranslateScope } from "@/components/Translate";
 import { Comments } from "@/components/Comments";
 import { MemoryActions } from "@/components/MemoryActions";
 import { nameFor } from "@/lib/names";
@@ -329,18 +329,35 @@ export default async function MemoryPage({ params, searchParams }: PageProps<"/m
         </div>
       )}
       {card.kind === "story" && (
-        <div style={shown} className="rounded-[24px] bg-card px-6 py-8 ring-1 ring-line md:px-10 md:py-12">
-          <Expandable lang={lang}>
-            <Translatable
-              lang={lang}
-              canTranslate={canTranslate}
-              kept={kept}
-              parts={[
-                { kind: "memory.title", id: card.id, text: card.title ?? "", as: "h1", className: "mb-6 font-display text-3xl leading-tight md:text-4xl" },
-                { kind: "memory.text", id: card.id, text: card.text, className: "words text-lg leading-[1.8]" },
-              ]}
-            />
-          </Expandable>
+        // A story (a letter) on the notes' paper, with the site's warm quote mark: its title, who wrote
+        // it and when, then its words (all at once when opened from its first lines, lib/side-peek.ts).
+        <div style={shown} className="story-paper rounded-[24px] px-6 py-8 md:px-10 md:py-12">
+          <span aria-hidden="true" className="note-mark">
+            ”
+          </span>
+          <TranslateScope
+            lang={lang}
+            canTranslate={canTranslate}
+            kept={kept}
+            parts={[
+              { kind: "memory.title", id: card.id, text: card.title ?? "", as: "h1", className: "mt-3 text-[28px] font-semibold leading-tight tracking-tight md:text-[34px]" },
+              { kind: "memory.text", id: card.id, text: card.text, className: "words text-lg leading-[1.8]" },
+            ]}
+          >
+            <TranslatedPart kind="memory.title" id={card.id} />
+            {card.authorName && (
+              <p className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-soft">
+                <Avatar name={card.authorName} src={card.authorFace} size={30} />
+                <bdi className="font-semibold text-ink/85">{card.authorName}</bdi>
+                <span>· {new Intl.DateTimeFormat({ he: "he-IL", de: "de-DE", en: "en-GB" }[lang], { day: "numeric", month: "long", year: "numeric" }).format(card.createdAt)}</span>
+              </p>
+            )}
+            <div className="mb-7 mt-5 border-t border-[var(--note-edge)]" />
+            <Expandable key={card.id} lang={lang} id={card.id} paper>
+              <TranslatedPart kind="memory.text" id={card.id} />
+            </Expandable>
+            <TranslateLine className="mt-4" />
+          </TranslateScope>
         </div>
       )}
     </>

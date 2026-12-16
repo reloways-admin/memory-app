@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import type { TimeItem } from "@/lib/time-item";
 import { TimelineWaiting } from "./TimelineWaiting";
-import { or } from "drizzle-orm";
+import { and, desc, eq, or } from "drizzle-orm";
+import { memories } from "@/lib/db/schema";
 import { aiEnabled } from "@/lib/ai";
 import { isAdmin, type Viewer } from "@/lib/auth";
 import { keptWhere, selectionWhere } from "@/lib/calm-access";
@@ -12,12 +13,12 @@ import { lifeSpan, parseDate, type Lang } from "@/lib/dates";
 import { isDemo } from "@/lib/demo";
 import { viewerFace } from "@/lib/member-face";
 import type { Messages } from "@/lib/i18n/messages";
-import { getMemory } from "@/lib/memories";
+import { getMemory, loadCards } from "@/lib/memories";
 import { nameFor } from "@/lib/names";
 import { allReplies, EMPTY_THREAD, noteThreads } from "@/lib/note-replies";
-import { mediaUrl } from "@/lib/page";
+import { maybeTranslated, mediaUrl } from "@/lib/page";
 import { noteItems, savedZoom, timeItems } from "@/lib/time";
-import { packTimeline, splitTimeline } from "@/lib/time-item";
+import { longerThan, packTimeline, splitTimeline } from "@/lib/time-item";
 import { keptTranslations } from "@/lib/translate-run";
 import { listNotes, noteTone } from "@/lib/wall";
 import { AreaSwitch } from "./AreaSwitch";
@@ -25,7 +26,8 @@ import { Avatar } from "./Avatar";
 import { CalmLeave } from "./CalmList";
 import { EditableNote, NoteEditButton, NoteText } from "./NoteEdit";
 import { NoteReplies } from "./NoteReplies";
-import { NoteSquare } from "./NoteSquare";
+import { NoteSquare, StorySquare } from "./NoteSquare";
+import { OpenWritten } from "./OpenWritten";
 import { TimeCanvas } from "./TimeCanvas";
 import { Translatable } from "./Translate";
 import { WallComposer } from "./WallComposer";
@@ -50,8 +52,10 @@ const LOCALE = { he: "he-IL", de: "de-DE", en: "en-GB" } as const;
  * about him; then the same timeline as everywhere (components/TimeCanvas.tsx), with only what the
  * selection shows this viewer (lib/calm-access.ts): years at the side, the distances, each memory
  * Up close with its comments and hearts, Live Photos and videos that play, and the notes people
- * wrote to him, each on its day. The newest notes also show near the top. Then all that people wrote
- * to him, with a place to write. The personal area only for whoever may see it.
+ * wrote to him, each on its day. The newest notes and stories (letters) also show near the top. Then
+ * all that people wrote to him, notes and stories together, with a place to write. A note or a story
+ * opens the same way from everywhere (components/OpenWritten.tsx): beside the timeline on a computer,
+ * its own page on a phone. The personal area only for whoever may see it.
  */
 export async function CalmHome({
   db,
@@ -73,11 +77,16 @@ export async function CalmHome({
 }) {
   const name = nameFor(settings, lang);
   // The selection's timeline comes in its own part below (CalmTimeline): everything above it shows first.
-  const [zoom, faces, cover, notes] = await Promise.all([
+  const [zoom, faces, cover, notes, stories] = await Promise.all([
     savedZoom(),
     chatFaces(db, settings),
     settings.coverMemoryId ? getMemory(db, settings.coverMemoryId).then((card) => (card?.hiddenAt ? null : card)) : Promise.resolve(null),
     listNotes(db, 300, { viewerId: viewer.id }),
+    // The stories (letters) the selection shows this viewer, as its timeline has them, newest first;
+    // in the reader's language where a translation is kept (none is made here).
+    loadCards(db, and(eq(memories.kind, "story"), or(selectionWhere(viewer), keptWhere(viewer))), [desc(memories.createdAt), desc(memories.id)], 300, true).then((cards) =>
+      maybeTranslated(db, cards, lang, true),
+    ),
   ]);
   // Under each note: its hearts and replies (lib/note-replies.ts); they are seen where the note is.
   const [threads, face] = await Promise.all([noteThreads(db, notes.map((note) => note.id)), viewerFace(db, viewer)]);
@@ -91,8 +100,14 @@ export async function CalmHome({
     viewer.id,
   );
   const when = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "long", year: "numeric" });
-  // Each note on the timeline on its day, opening where it shows below (lib/time.ts: noteItems).
+  // Each note on the timeline on its day; "See it on the wall" leads to it below (lib/time.ts: noteItems).
   const written = noteItems(notes, lang, kept, (id) => `#note-${id}`);
+  const writtenOf = new Map(written.map((item) => [item.id, item]));
+  // All that was written to him, notes and stories together, newest first (by when they were written).
+  const words = [
+    ...notes.map((note) => ({ at: note.createdAt.getTime(), note, story: null })),
+    ...stories.map((story) => ({ at: story.createdAt.getTime(), note: null, story })),
+  ].sort((a, b) => b.at - a.at);
 
   const span = lifeSpan(settings.born, settings.died);
   const coverSrc = cover?.kind === "photo" ? mediaUrl(cover.fullPath) : null;
@@ -155,14 +170,16 @@ export async function CalmHome({
         <a href="#calm-written" className="mt-6 inline-flex rounded-full bg-card px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
           {t.calm.writeTo(name)}
         </a>
-        {/* What was written to him lately, near the top: the newest notes, each opening where it shows below. */}
-        {notes.length > 0 && (
+        {/* What was written to him lately, near the top: the newest notes and stories. */}
+        {words.length > 0 && (
           <section className="mt-10">
             <h2 className="mb-4 text-xl font-semibold tracking-tight">{t.home.recent}</h2>
             <div className="-mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:scroll-px-0 md:px-0">
-              {written.slice(0, 8).map((item) => (
-                <NoteSquare key={item.id} href={item.href!} text={item.text} tone={item.tone ?? 0} by={item.author?.name ?? null} />
-              ))}
+              {words.slice(0, 8).map(({ note, story }) => {
+                if (story) return <StorySquare key={story.id} id={story.id} title={story.title} text={story.text} by={story.authorName} />;
+                const item = writtenOf.get(`note-${note!.id}`)!;
+                return <NoteSquare key={item.id} id={item.id} text={item.text} tone={item.tone ?? 0} by={item.author?.name ?? null} />;
+              })}
             </div>
           </section>
         )}
@@ -182,9 +199,12 @@ export async function CalmHome({
           <div className="mt-6">
             <WallComposer lang={lang} me={{ name: viewer.name, face }} choice />
           </div>
-          {notes.length > 0 && (
+          {words.length > 0 && (
             <div className="masonry notes mt-8">
-              {notes.map((note) => (
+              {words.map(({ note, story }) =>
+                story ? (
+                  <StoryCard key={story.id} story={story} lang={lang} readOn={t.time.readOn} when={when} />
+                ) : note ? (
                 <article key={note.id} id={`note-${note.id}`} className={`note-${noteTone(note.id)} scroll-mt-24 rounded-[var(--radius)] p-5`}>
                   <span aria-hidden="true" className="note-mark">”</span>
                   {/* Its writer or an admin can put it right (components/NoteEdit.tsx); it then says "edited" (who did it is kept, not shown). */}
@@ -218,7 +238,8 @@ export async function CalmHome({
                     thread={threads.get(note.id) ?? EMPTY_THREAD}
                   />
                 </article>
-              ))}
+                ) : null,
+              )}
             </div>
           )}
         </section>
@@ -231,6 +252,56 @@ export async function CalmHome({
 }
 
 /** The selection's timeline, read on its own so the page above it is already shown while it comes. */
+/**
+ * A story (a letter) among the notes at the end of the page: on the same paper, its title and first
+ * lines, who wrote it and when; it opens as everywhere (components/OpenWritten.tsx), with all its words.
+ */
+function StoryCard({
+  story,
+  lang,
+  readOn,
+  when,
+}: {
+  story: { id: string; title: string | null; text: string; authorName: string | null; authorFace: string | null; createdAt: Date };
+  lang: Lang;
+  readOn: string;
+  when: Intl.DateTimeFormat;
+}) {
+  const long = longerThan(story.text, 8, 40);
+  return (
+    <OpenWritten
+      id={story.id}
+      spot={`written-${story.id}`}
+      label={(story.title?.trim() || story.text).slice(0, 80)}
+      className="story-paper block rounded-[var(--radius)] p-5 text-start transition-shadow hover:shadow-[var(--shadow-lift)]"
+    >
+      <span aria-hidden="true" className="note-mark">
+        ”
+      </span>
+      {story.title?.trim() && (
+        <span dir="auto" className="mt-1.5 block text-xl font-semibold leading-snug tracking-tight">
+          {story.title}
+        </span>
+      )}
+      <span dir="auto" className={`words mt-2.5 line-clamp-8 text-[16px] leading-[1.7] text-ink/85 ${long ? "fade-end" : ""}`}>
+        {story.text}
+      </span>
+      <span className="mt-4 flex items-center gap-2.5 border-t border-[var(--note-edge)] pt-3.5 text-xs text-soft">
+        <Avatar name={story.authorName} src={story.authorFace} size={28} />
+        <span className="min-w-0 flex-1">
+          <bdi className="block truncate font-medium text-ink/80">{story.authorName ?? "—"}</bdi>
+          <span className="block">{when.format(story.createdAt)}</span>
+        </span>
+        {long && (
+          <span className="shrink-0 text-[13px] font-semibold text-[#8a4b00] dark:text-glow">
+            {readOn} {lang === "he" ? "←" : "→"}
+          </span>
+        )}
+      </span>
+    </OpenWritten>
+  );
+}
+
 async function CalmTimeline({
   db,
   lang,

@@ -6,7 +6,7 @@ export type TimeItem = {
   id: string;
   /** The memory itself: the same as id, except for the demo's simulated copies. */
   memoryId: string;
-  /** "note": words someone wrote to them on the wall (lib/wall.ts), on the day they were written; it opens where the wall shows it (`href`). */
+  /** "note": words someone wrote to them on the wall (lib/wall.ts), on the day they were written; it opens on its own page (app/notes/[id]). */
   kind: "photo" | "video" | "story" | "audio" | "chat" | "note";
   title: string | null;
   text: string;
@@ -46,6 +46,8 @@ export type TimeItem = {
   /** The country of its exact place ("DE", "IT"), to find trips away from home (lib/trips.ts). */
   country?: string | null;
   author: { id: string; name: string; face: string | null } | null;
+  /** When it was written or added (ISO): under a story or a note, beside who wrote it. */
+  createdAt?: string;
   hearts: { id: string; name: string }[];
   comments: number;
   /** Whether anyone left a heart: a small heart on its card (the names are on its sheet). */
@@ -54,7 +56,7 @@ export type TimeItem = {
   responders?: Responder[];
   /** A copy made in the demo to try many photos (?sim=1). */
   sim: boolean;
-  /** A note's place on the wall, opened instead of a memory's page; its colour there (lib/wall.ts: noteTone). */
+  /** A note's place on the wall ("See it on the wall" beside it, components/SidePeek.tsx); its colour there (lib/wall.ts: noteTone). */
   href?: string;
   tone?: number;
 };
@@ -240,3 +242,13 @@ export type EventTitle = {
   /** A holiday kept by name (kind "holiday", lib/holidays.ts): its last day. */
   until?: string | null;
 };
+
+/**
+ * Whether words are longer than `lines` lines on a card (about `perLine` letters to a line): only
+ * then do their last lines fade into the paper (.fade-end), so short words never fade.
+ */
+export function longerThan(text: string, lines: number, perLine = 46): boolean {
+  let count = 0;
+  for (const line of text.split("\n")) count += Math.max(1, Math.ceil(line.length / perLine));
+  return count > lines;
+}

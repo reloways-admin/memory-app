@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { VIDEO_BAR } from "./UpClose";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
+import { takeReadAll } from "@/lib/side-peek";
 import type { ThreadItem } from "@/lib/thread";
 import { ChatThread } from "./ChatThread";
 import { translateRefs } from "@/app/actions";
@@ -225,31 +226,59 @@ export function WhenWasThis({ lang, memoryId }: { lang: Lang; memoryId: string }
   );
 }
 
-/** A long text shows its first part; "Read all" opens the rest in place. */
-export function Expandable({ lang, children, lines = 14 }: { lang: Lang; children: ReactNode; lines?: number }) {
+/** A long text shows its first part; "Read all" opens the rest in place, "Show less" at its end closes it again. */
+export function Expandable({
+  lang,
+  children,
+  lines = 14,
+  id,
+  paper = false,
+}: {
+  lang: Lang;
+  children: ReactNode;
+  lines?: number;
+  /** The memory: opened from its first lines ("Read on"), all its words show at once (lib/side-peek.ts: markReadAll). */
+  id?: string;
+  /** On the notes' paper (a story): the words fade into the paper's colour. */
+  paper?: boolean;
+}) {
   const t = MESSAGES[lang].upClose;
   const box = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [long, setLong] = useState(false);
   useLayoutEffect(() => {
     const element = box.current;
-    if (element) setLong(element.scrollHeight > element.clientHeight + 8);
-  }, []);
+    if (!element) return;
+    setLong(element.scrollHeight > element.clientHeight + 8);
+    if (id && takeReadAll(id)) setOpen(true);
+  }, [id]);
+  // Closed again: back to where the words start, if the reader is far below them.
+  const close = () => {
+    setOpen(false);
+    requestAnimationFrame(() => {
+      const element = box.current;
+      if (element && element.getBoundingClientRect().top < 0) element.scrollIntoView({ block: "start", behavior: "smooth" });
+    });
+  };
+  const button = "text-sm font-semibold text-[#8a4b00] hover:underline dark:text-glow";
   return (
     <div>
-      <div
-        ref={box}
-        className={open ? "" : "relative overflow-hidden"}
-        style={open ? undefined : { maxHeight: `${lines * 1.8}em` }}
-      >
+      <div ref={box} className={open ? "scroll-mt-24" : "relative scroll-mt-24 overflow-hidden"} style={open ? undefined : { maxHeight: `${lines * 1.8}em` }}>
         {children}
-        {!open && long && <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-card to-transparent" />}
+        {!open && long && (
+          <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t to-transparent ${paper ? "from-[var(--note-paper)]" : "from-card"}`} />
+        )}
       </div>
-      {!open && long && (
-        <button type="button" onClick={() => setOpen(true)} className="mt-3 text-sm font-semibold text-glow hover:underline">
-          {t.readAll}
-        </button>
-      )}
+      {long &&
+        (open ? (
+          <button type="button" onClick={close} className={`mt-6 ${button}`}>
+            {t.readLess} ↑
+          </button>
+        ) : (
+          <button type="button" onClick={() => setOpen(true)} className={`mt-3 ${button}`}>
+            {t.readAll}
+          </button>
+        ))}
     </div>
   );
 }

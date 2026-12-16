@@ -386,9 +386,9 @@ export function UpClose({
     return () => {
       window.removeEventListener("click", onClick, true);
       window.removeEventListener("message", onMessage);
-      // Taken somewhere other than a memory (after deleting this one, say): the page goes there instead.
+      // Taken somewhere other than a memory or a note (after deleting this one, say): the page goes there instead.
       window.setTimeout(() => {
-        if (!/^\/m\/[^/]+$/.test(window.location.pathname)) tell({ type: "peek-go", href: window.location.pathname + window.location.search });
+        if (!/^\/(m|notes)\/[^/]+$/.test(window.location.pathname)) tell({ type: "peek-go", href: window.location.pathname + window.location.search });
       }, 0);
     };
   }, [peek, router]);

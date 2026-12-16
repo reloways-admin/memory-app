@@ -28,9 +28,9 @@ export function MemoryTile({
     return (
       <Link
         href={`/m/${card.id}`}
-        className="group block rounded-[var(--radius)] bg-card p-5 ring-1 ring-line transition-shadow hover:shadow-[var(--shadow-lift)]"
+        className="story-paper group block rounded-[var(--radius)] p-5 transition-shadow hover:shadow-[var(--shadow-lift)]"
       >
-        <QuoteIcon size={20} className="mb-3 text-glow" />
+        <QuoteIcon size={20} className="note-accent mb-3" />
         {card.title && <h3 dir="auto" className="mb-1.5 text-lg font-semibold leading-snug tracking-tight">{card.title}</h3>}
         <p dir="auto" className="words line-clamp-6 text-[15px] text-ink/80">{card.text}</p>
         {meta}

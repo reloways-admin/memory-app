@@ -222,6 +222,18 @@ export function TranslatedTags({ id, tags, className, chipClassName }: { id: str
   );
 }
 
+/** The scope's "Translated from German · Show original" line, under the words it switches (a story's page). */
+export function TranslateLine({ className }: { className: string }) {
+  const state = use(Scope);
+  if (!state) return null;
+  return (
+    <>
+      {state.owned && <WholeButton state={state} className={className} />}
+      {state.canSwitch && <SwitchLine state={state} className={className} />}
+    </>
+  );
+}
+
 /** The scope's language line, as a row of a details list: "Language — translated from German · Show original". */
 export function TranslateRow({ label, className, labelClassName }: { label: string; className: string; labelClassName: string }) {
   const state = use(Scope);

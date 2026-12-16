@@ -2,6 +2,30 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.83",
+      "date": "2026-12-17",
+      "notes": {
+        "he": [
+          "סיפורים (כמו מכתב) נראים עכשיו כמו הפתקים: על נייר בהיר עם סימן ציטוט, הכותרת והשורות הראשונות, מי כתב ומתי, ו«להמשיך לקרוא». בציר הזמן סיפור כבר לא מוצג כולו ובכתום.",
+          "בדף הבית, «נוספו לאחרונה» מראה עכשיו גם סיפורים לצד הפתקים, ובסוף העמוד הסיפורים מופיעים יחד עם הפתקים, מהחדש לישן.",
+          "פתק או סיפור נפתחים באותה צורה מכל מקום: במחשב בחלונית לצד ציר הזמן, ובטלפון בעמוד משלהם, והחזרה היא לאותו מקום. פתק נפתח עם הלבבות והתגובות שלו ועם «לראות בקיר».",
+          "סיפור שנפתח מ«להמשיך לקרוא» מוצג כולו מיד, ובסופו «לסגור»."
+        ],
+        "de": [
+          "Geschichten (etwa ein Brief) sehen jetzt aus wie die Notizen: auf hellem Papier mit Anführungszeichen, Titel und erste Zeilen, wer sie geschrieben hat und wann, und „Weiterlesen“. Auf der Zeitleiste steht eine Geschichte nicht mehr ganz und in Orange da.",
+          "Auf der Startseite zeigt „Zuletzt hinzugefügt“ jetzt neben den Notizen auch Geschichten, und am Ende der Seite stehen die Geschichten mit den Notizen zusammen, die neuesten zuerst.",
+          "Eine Notiz oder Geschichte öffnet sich überall gleich: am Computer im Feld neben der Zeitleiste, am Handy auf einer eigenen Seite, zurück geht es an dieselbe Stelle. Eine Notiz öffnet sich mit Herzen, Antworten und „An der Pinnwand ansehen“.",
+          "Eine Geschichte, die mit „Weiterlesen“ geöffnet wird, steht gleich ganz da, an ihrem Ende „Weniger zeigen“."
+        ],
+        "en": [
+          "Stories (a letter, say) now look like the notes: on light paper with a quote mark, the title and the first lines, who wrote it and when, and “Read on”. On the timeline a story no longer shows in full, in orange.",
+          "On the home page, “Recently added” now shows stories beside the notes, and at the end of the page the stories stand together with the notes, newest first.",
+          "A note or a story opens the same way from everywhere: on a computer in the panel beside the timeline, on a phone on a page of its own, and back to the same place. A note opens with its hearts and replies and “See it on the wall”.",
+          "A story opened with “Read on” shows in full at once, with “Show less” at its end."
+        ]
+      }
+    },
+    {
       "version": "0.6.82",
       "date": "2026-12-11",
       "notes": {

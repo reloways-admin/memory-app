@@ -312,6 +312,19 @@ select.field[dir="rtl"] {
   .note-4 { --note-accent: #f2876f; }
 }
 .note-accent { color: var(--note-accent, var(--glow)); }
+/*
+ * A story (a letter, words that tell something): the same ivory paper, its quote mark in the site's
+ * warm colour. On a card only its first lines, the last of them fading into the paper ("Read on").
+ */
+.story-paper {
+  --note-accent: var(--glow);
+  background: var(--note-paper);
+  box-shadow: 0 0 0 1px var(--note-edge), 0 6px 18px rgb(17 17 17 / 0.04);
+}
+.fade-end {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 3.4em), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 3.4em), transparent);
+}
 /* The large quote mark at the top of a note on the wall. */
 .note-mark {
   display: block;
