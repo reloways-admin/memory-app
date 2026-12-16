@@ -2,7 +2,7 @@ import { and, asc, count, eq, gte, isNull, sql } from "drizzle-orm";
 import { requireAdmin } from "@/lib/auth";
 import { faceScans, faces, members, memories, people, sessions } from "@/lib/db/schema";
 import type { Db } from "@/lib/db/client";
-import type { Lang } from "@/lib/dates";
+import { SITE_TIME_ZONE, type Lang } from "@/lib/dates";
 import { mediaUrl, pageContext } from "@/lib/page";
 import { activeProvider, aiEnabled, availableProviders } from "@/lib/ai";
 import { faceUrl } from "@/lib/face";
@@ -149,7 +149,7 @@ export default async function FamilyPage({ searchParams }: PageProps<"/family">)
           readers={readers}
           week={news.total}
           more={news.more}
-          last={settings.newsSentAt ? new Intl.DateTimeFormat(lang, { day: "numeric", month: "long", year: "numeric" }).format(settings.newsSentAt) : null}
+          last={settings.newsSentAt ? new Intl.DateTimeFormat(lang, { timeZone: SITE_TIME_ZONE, day: "numeric", month: "long", year: "numeric" }).format(settings.newsSentAt) : null}
           scheduled={!!process.env.CRON_SECRET}
           mail={!!mailConfig() || !process.env.VERCEL}
         />

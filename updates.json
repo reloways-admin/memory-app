@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.87",
+      "date": "2026-12-17",
+      "notes": {
+        "he": [
+          "ליד שם הכותב בסיפור כתוב עכשיו «נכתב ב־…», כדי שיהיה ברור שזה היום שבו נכתב, ולא תאריך הזיכרון עצמו שמופיע למטה. בציר הזמן כתוב «נכתב ב…» עם החודש.",
+          "הזמן שבו משהו נכתב (סיפור, פתק, תגובה) מוצג עכשיו לפי השעון בגרמניה, שבה המשפחה גרה, ולא לפי שעון השרת. מה שנשמר אחרי חצות שייך ליום החדש."
+        ],
+        "de": [
+          "Neben dem Namen bei einer Geschichte steht jetzt „geschrieben am …“, damit klar ist, dass das der Tag des Schreibens ist und nicht das Datum der Erinnerung darunter. Auf der Zeitleiste steht „geschrieben im …“ mit dem Monat.",
+          "Wann etwas geschrieben wurde (eine Geschichte, eine Notiz, ein Kommentar), zeigt die Seite jetzt nach der Uhr in Deutschland, wo die Familie lebt, nicht nach der Uhr des Servers. Was nach Mitternacht gespeichert wird, gehört zum neuen Tag."
+        ],
+        "en": [
+          "Beside the writer's name on a story it now says “written on …”, so it is clear this is the day it was written, not the memory's own date below. On the timeline it says “written in …” with the month.",
+          "When something was written (a story, a note, a comment) is now shown by the clock in Germany, where the family lives, not by the server's clock. What is saved after midnight belongs to the new day."
+        ]
+      }
+    },
+    {
       "version": "0.6.86",
       "date": "2026-12-17",
       "notes": {

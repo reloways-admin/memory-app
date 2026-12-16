@@ -13,6 +13,7 @@ import { Avatar } from "@/components/Avatar";
 import { viewerFace } from "@/lib/member-face";
 import { allReplies, EMPTY_THREAD, noteThreads } from "@/lib/note-replies";
 import { NoteReplies } from "@/components/NoteReplies";
+import { SITE_TIME_ZONE } from "@/lib/dates";
 
 const LOCALE = { he: "he-IL", de: "de-DE", en: "en-GB" } as const;
 
@@ -31,7 +32,7 @@ export default async function WallPage() {
     ...allReplies(threads).map((reply) => ({ kind: "note.comment" as const, id: reply.id })),
   ];
   const kept = await keptTranslations(db, refs, lang, viewer.id);
-  const when = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "long", year: "numeric" });
+  const when = new Intl.DateTimeFormat(LOCALE[lang], { timeZone: SITE_TIME_ZONE, day: "numeric", month: "long", year: "numeric" });
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">

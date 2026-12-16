@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useDraft } from "@/lib/use-draft";
 import { addNoteComment, deleteNoteComment, editNoteComment, toggleNoteCommentHeart, toggleNoteHeart } from "@/app/actions";
-import type { Lang } from "@/lib/dates";
+import { SITE_TIME_ZONE, type Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import type { NoteReply, NoteThread } from "@/lib/note-replies";
 import { Translatable } from "./Translate";
@@ -234,7 +234,7 @@ function ReplyItem({
   const [failed, setFailed] = useState(false);
   const [pending, start] = useTransition();
   const own = reply.memberId === viewer.id;
-  const when = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "short" });
+  const when = new Intl.DateTimeFormat(LOCALE[lang], { timeZone: SITE_TIME_ZONE, day: "numeric", month: "short" });
 
   if (editing !== null) {
     const save = () => {

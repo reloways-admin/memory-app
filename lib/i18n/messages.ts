@@ -145,6 +145,8 @@ const en = {
   },
   common: {
     toTop: "To the top",
+    writtenOn: (day: string) => `written on ${day}`,
+    writtenIn: (month: string) => `written in ${month}`,
     toEnd: "To the end",
     opening: "Opening…",
     namesTitle: "The name in each language",
@@ -2052,6 +2054,8 @@ const de: Messages = {
   },
   common: {
     toTop: "Nach oben",
+    writtenOn: (day) => `geschrieben am ${day}`,
+    writtenIn: (month) => `geschrieben im ${month}`,
     toEnd: "Nach unten",
     opening: "Wird geöffnet…",
     namesTitle: "Der Name in jeder Sprache",
@@ -3960,6 +3964,8 @@ const he: Messages = {
   },
   common: {
     toTop: "לראש העמוד",
+    writtenOn: (day: string) => `נכתב ב־${day}`,
+    writtenIn: (month: string) => `נכתב ב${month}`,
     toEnd: "לסוף העמוד",
     opening: "נפתח…",
     namesTitle: "השם בכל שפה",

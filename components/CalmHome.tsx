@@ -9,7 +9,7 @@ import { isAdmin, type Viewer } from "@/lib/auth";
 import { keptWhere, selectionWhere } from "@/lib/calm-access";
 import { chatFaces } from "@/lib/chat-faces";
 import type { Db } from "@/lib/db/client";
-import { lifeSpan, parseDate, type Lang } from "@/lib/dates";
+import { lifeSpan, parseDate, type Lang, SITE_TIME_ZONE } from "@/lib/dates";
 import { isDemo } from "@/lib/demo";
 import { viewerFace } from "@/lib/member-face";
 import type { Messages } from "@/lib/i18n/messages";
@@ -99,7 +99,7 @@ export async function CalmHome({
     lang,
     viewer.id,
   );
-  const when = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "long", year: "numeric" });
+  const when = new Intl.DateTimeFormat(LOCALE[lang], { timeZone: SITE_TIME_ZONE, day: "numeric", month: "long", year: "numeric" });
   // Each note on the timeline on its day; "See it on the wall" leads to it below (lib/time.ts: noteItems).
   const written = noteItems(notes, lang, kept, (id) => `#note-${id}`);
   const writtenOf = new Map(written.map((item) => [item.id, item]));

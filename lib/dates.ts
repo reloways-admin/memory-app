@@ -14,6 +14,13 @@ export type DateParts = {
 
 export const NO_DATE: DateParts = { precision: "none", approx: false, year: null, month: null, day: null };
 
+/**
+ * The family's clock. When something was written (a story, a note, a comment) is shown by the day
+ * where the family lives, not by the server's clock (UTC): a letter saved just after midnight
+ * belongs to the new day. Another family sets its own place here.
+ */
+export const SITE_TIME_ZONE = "Europe/Berlin";
+
 const MIN_YEAR = 1800;
 
 function daysIn(year: number, month: number): number {

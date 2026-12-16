@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { inviteMember, newInviteLink, removeMember, renameMember, setBlocked, updateSettings } from "@/app/actions";
-import type { Lang } from "@/lib/dates";
+import { SITE_TIME_ZONE, type Lang } from "@/lib/dates";
 import { LANGS, MESSAGES } from "@/lib/i18n/messages";
 import Link from "next/link";
 import { Avatar } from "./Avatar";
@@ -112,7 +112,7 @@ export function FamilyAdmin({
   const [renaming, setRenaming] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [pending, start] = useTransition();
-  const when = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "short", year: "numeric" });
+  const when = new Intl.DateTimeFormat(LOCALE[lang], { timeZone: SITE_TIME_ZONE, day: "numeric", month: "short", year: "numeric" });
 
   const canManage = (row: Row) =>
     row.role === "owner" ? row.id === viewer.id : row.role === "admin" ? viewer.role === "owner" : true;

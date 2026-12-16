@@ -3,7 +3,7 @@
 import { useOptimistic, useState, useTransition } from "react";
 import { useDraft } from "@/lib/use-draft";
 import { addComment, deleteComment, editComment, toggleCommentHeart } from "@/app/actions";
-import type { Lang } from "@/lib/dates";
+import { SITE_TIME_ZONE, type Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { Translatable } from "./Translate";
 import { Avatar } from "./Avatar";
@@ -64,7 +64,7 @@ export function Comments({
   const [shareTo, setShareTo] = useState<"all" | "personal">("all");
   const allHelp =
     where === "personal" ? t.calm.commentAllPersonal : where === "waiting" ? t.calm.commentAllWaiting : where === "only" ? t.calm.commentAllOnly : undefined;
-  const when = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "short", year: "numeric" });
+  const when = new Intl.DateTimeFormat(LOCALE[lang], { timeZone: SITE_TIME_ZONE, day: "numeric", month: "short", year: "numeric" });
   const hidden = all ? 0 : Math.max(0, comments.length - SHOWN);
   const shown = comments.slice(hidden);
 

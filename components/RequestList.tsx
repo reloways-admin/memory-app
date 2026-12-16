@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { connectRequest, decideRequest } from "@/app/actions";
-import type { Lang } from "@/lib/dates";
+import { SITE_TIME_ZONE, type Lang } from "@/lib/dates";
 import { isLang, MESSAGES } from "@/lib/i18n/messages";
 
 type Request = {
@@ -42,7 +42,7 @@ export function RequestList({ lang, requests, members = [] }: { lang: Lang; requ
   const [pending, start] = useTransition();
   const [connecting, setConnecting] = useState<string | null>(null);
   const [chosen, setChosen] = useState("");
-  const when = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "short" });
+  const when = new Intl.DateTimeFormat(LOCALE[lang], { timeZone: SITE_TIME_ZONE, day: "numeric", month: "short" });
   return (
     <section>
       <h2 className="flex items-center gap-2 text-lg font-semibold">

@@ -16,6 +16,7 @@ import { NoteInPanel } from "@/components/NoteInPanel";
 import { EditableNote, NoteEditButton, NoteText } from "@/components/NoteEdit";
 import { NoteReplies } from "@/components/NoteReplies";
 import { Translatable } from "@/components/Translate";
+import { SITE_TIME_ZONE } from "@/lib/dates";
 
 const LOCALE = { he: "he-IL", de: "de-DE", en: "en-GB" } as const;
 
@@ -42,7 +43,7 @@ export default async function NotePage({ params, searchParams }: PageProps<"/not
     lang,
     viewer.id,
   );
-  const when = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "long", year: "numeric" }).format(note.createdAt);
+  const when = new Intl.DateTimeFormat(LOCALE[lang], { timeZone: SITE_TIME_ZONE, day: "numeric", month: "long", year: "numeric" }).format(note.createdAt);
   // The wall: in the selection, at the end of its home page; in the personal area, its own page.
   const inCalm = closed || seesCalm(calm.ready, calm.access, (await cookies()).get(VIEW_COOKIE)?.value);
   const wallHref = inCalm ? `/#note-${note.id}` : `/wall#note-${note.id}`;

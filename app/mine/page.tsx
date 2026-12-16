@@ -8,6 +8,7 @@ import { More } from "@/components/More";
 import { comments, hearts, memories, notes } from "@/lib/db/schema";
 import { loadCards, type MemoryCard } from "@/lib/memories";
 import { maybeTranslated, mediaUrl, pageContext } from "@/lib/page";
+import { SITE_TIME_ZONE } from "@/lib/dates";
 
 export const metadata = { title: "♡" };
 
@@ -50,7 +51,7 @@ export default async function MinePage({ searchParams }: { searchParams: Promise
     cards = await inOrder([...said.keys()]);
   }
   cards = await maybeTranslated(db, cards, lang, true);
-  const dateOf = (date: Date) => new Intl.DateTimeFormat(lang, { day: "numeric", month: "long", year: "numeric" }).format(date);
+  const dateOf = (date: Date) => new Intl.DateTimeFormat(lang, { timeZone: SITE_TIME_ZONE, day: "numeric", month: "long", year: "numeric" }).format(date);
 
   const tabs: { key: Tab; label: string }[] = [
     { key: "added", label: m.added },

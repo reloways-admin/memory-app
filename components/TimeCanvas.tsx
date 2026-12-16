@@ -8,7 +8,7 @@ import { SidePeek } from "@/components/SidePeek";
 import { dropSpot, isNoteId, markReadAll, pageHref, PEEK_EVENT, PEEK_MEDIA, takeSpot, type PeekAsk } from "@/lib/side-peek";
 import { flushSync } from "react-dom";
 import { nameEvent } from "@/app/actions";
-import { formatDate, formatDayRange, monthName, type Lang } from "@/lib/dates";
+import { formatDate, formatDayRange, monthName, type Lang, SITE_TIME_ZONE } from "@/lib/dates";
 import { findEvents, keptTitle, type TimeEvent } from "@/lib/events";
 import { countryName } from "@/lib/trips";
 import { MESSAGES, type Messages } from "@/lib/i18n/messages";
@@ -1805,7 +1805,7 @@ function Tile({
           {item.author && <Avatar name={item.author.name} src={item.author.face} size={26} />}
           <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
             {item.author && <bdi className="truncate text-[13px] font-semibold text-ink/85">{item.author.name}</bdi>}
-            {written && <span>{new Intl.DateTimeFormat(LOCALES[lang], { month: "long", year: "numeric" }).format(written)}</span>}
+            {written && <span>{t.common.writtenIn(new Intl.DateTimeFormat(LOCALES[lang], { timeZone: SITE_TIME_ZONE, month: "long", year: "numeric" }).format(written))}</span>}
           </span>
           {(item.hearted || item.comments > 0) && (
             <span className="inline-flex shrink-0 items-center gap-1.5">

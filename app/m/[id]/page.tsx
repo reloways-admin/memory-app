@@ -13,7 +13,7 @@ import { threadWithUrls } from "@/lib/page";
 import { transcriptionAvailable } from "@/lib/ai/transcribe";
 import { notFound, redirect } from "next/navigation";
 import { isAdmin } from "@/lib/auth";
-import { formatDate, parseDate, type Lang } from "@/lib/dates";
+import { formatDate, parseDate, type Lang, SITE_TIME_ZONE } from "@/lib/dates";
 import { allPeopleAndPlaces, aroundMemory, getMemory, heartNames, memoryComments, SHOWN, type AroundRow } from "@/lib/memories";
 import { HiddenNote } from "@/components/HiddenControls";
 import { chatFaces } from "@/lib/chat-faces";
@@ -349,7 +349,7 @@ export default async function MemoryPage({ params, searchParams }: PageProps<"/m
               <p className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-soft">
                 <Avatar name={card.authorName} src={card.authorFace} size={30} />
                 <bdi className="font-semibold text-ink/85">{card.authorName}</bdi>
-                <span>· {new Intl.DateTimeFormat({ he: "he-IL", de: "de-DE", en: "en-GB" }[lang], { day: "numeric", month: "long", year: "numeric" }).format(card.createdAt)}</span>
+                <span>· {t.common.writtenOn(new Intl.DateTimeFormat({ he: "he-IL", de: "de-DE", en: "en-GB" }[lang], { timeZone: SITE_TIME_ZONE, day: "numeric", month: "long", year: "numeric" }).format(card.createdAt))}</span>
               </p>
             )}
             <div className="mb-7 mt-5 border-t border-[var(--note-edge)]" />
