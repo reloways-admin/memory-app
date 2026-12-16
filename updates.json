@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.85",
+      "date": "2026-12-17",
+      "notes": {
+        "he": [
+          "במחשב «נוספו לאחרונה» כבר לא נגלל הצידה: הפתקים והסיפורים מסודרים ארבעה בשורה, שורה מתחת לשורה, וכולם נראים בבת אחת. בטלפון הם נשארים בשורה אחת שמחליקים.",
+          "מה שפתוח בחלונית מסומן בקו כתום דק סביבו. כשמגיעים לסוף החלונית וממשיכים לגלול, העמוד שמאחוריה כבר לא זז."
+        ],
+        "de": [
+          "Auf dem Computer scrollt „Zuletzt hinzugefügt“ nicht mehr zur Seite: Notizen und Geschichten stehen zu viert in einer Reihe, Reihe unter Reihe, alle auf einmal sichtbar. Auf dem Handy bleibt es eine Reihe zum Wischen.",
+          "Was im Seitenfenster offen ist, hat eine dünne orange Linie. Wer am Ende des Seitenfensters weiterscrollt, bewegt die Seite dahinter nicht mehr."
+        ],
+        "en": [
+          "On a computer “Recently added” no longer scrolls sideways: notes and stories sit four in a row, one row under the other, all seen at once. On a phone they stay in one row to swipe.",
+          "What is open in the side panel gets a thin orange line around it. Scrolling on past the end of the side panel no longer moves the page behind it."
+        ]
+      }
+    },
+    {
       "version": "0.6.84",
       "date": "2026-12-17",
       "notes": {

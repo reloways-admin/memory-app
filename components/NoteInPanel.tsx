@@ -53,5 +53,5 @@ export function NoteInPanel({ id }: { id: string }) {
       }, 0);
     };
   }, [id, router]);
-  return <style>{"[data-chrome]{display:none!important}[data-shell]{padding-bottom:0!important}"}</style>;
+  return <style>{"[data-chrome]{display:none!important}[data-shell]{padding-bottom:0!important}html{overscroll-behavior:contain}"}</style>;
 }

@@ -4,8 +4,11 @@ import { OpenWritten } from "./OpenWritten";
 
 /** Beside the photos on the full home page: as small and square as they are. */
 const SQUARE = "zoom relative flex aspect-square w-24 shrink-0 snap-start flex-col overflow-hidden rounded-[12px] p-2.5 text-start md:w-28";
-/** Where only words are in the row (the selection's home page): a little larger, all the same height, so more of them is read. */
-const CARD = "zoom relative flex h-[184px] w-[160px] shrink-0 snap-start flex-col overflow-hidden rounded-[14px] p-3.5 text-start md:h-[196px] md:w-[184px]";
+/**
+ * Where only words are in the row (the selection's home page): a little larger, all the same height, so more
+ * of them is read. On a phone side by side in a row to swipe; from a tablet up they fill a grid (its width).
+ */
+const CARD = "zoom relative flex h-[184px] w-[160px] shrink-0 snap-start flex-col overflow-hidden rounded-[14px] p-3.5 text-start md:h-[196px] md:w-auto";
 
 type Writer = { by: string | null; face?: string | null };
 
@@ -67,7 +70,7 @@ export function StorySquare({ id, title, text, by, face, big = false }: Writer &
       {(!head || big) && (
         <span
           dir="auto"
-          className={`hyphens-auto text-ink/80 [overflow-wrap:anywhere] ${big ? `${head ? "mt-1 line-clamp-3" : "line-clamp-5 md:line-clamp-6"} text-[12.5px] leading-[1.45]` : "line-clamp-4 text-[11px] leading-[1.3]"}`}
+          className={`hyphens-auto text-ink/80 [overflow-wrap:anywhere] ${big ? `${head ? "mt-1 line-clamp-3 md:line-clamp-4" : "line-clamp-5 md:line-clamp-6"} text-[12.5px] leading-[1.45]` : "line-clamp-4 text-[11px] leading-[1.3]"}`}
         >
           {text}
         </span>

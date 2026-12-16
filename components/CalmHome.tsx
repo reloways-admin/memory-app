@@ -170,11 +170,12 @@ export async function CalmHome({
         <a href="#calm-written" className="mt-6 inline-flex rounded-full bg-card px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
           {t.calm.writeTo(name)}
         </a>
-        {/* What was written to him lately, near the top: the newest notes and stories. */}
+        {/* What was written to him lately, near the top: the newest notes and stories. On a phone a row
+            to swipe; from a tablet up all of them at once, four in a row, one row under the other. */}
         {words.length > 0 && (
           <section className="mt-10">
             <h2 className="mb-4 text-xl font-semibold tracking-tight">{t.home.recent}</h2>
-            <div className="-mx-4 flex snap-x scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-1 md:mx-0 md:scroll-px-0 md:px-0">
+            <div className="-mx-4 flex snap-x scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-4 md:gap-3 md:overflow-visible md:px-0 md:pb-0">
               {words.slice(0, 8).map(({ note, story }) => {
                 if (story) return <StorySquare key={story.id} id={story.id} title={story.title} text={story.text} by={story.authorName} face={story.authorFace} big />;
                 const item = writtenOf.get(`note-${note!.id}`)!;

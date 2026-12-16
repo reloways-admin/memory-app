@@ -540,8 +540,8 @@ export function UpClose({
   if (peek)
     return (
       <div className="px-4 pb-16 pt-4">
-        {/* The site's bars belong to the page around the panel. */}
-        <style>{"[data-chrome]{display:none!important}[data-shell]{padding-bottom:0!important}"}</style>
+        {/* The site's bars belong to the page around the panel; scrolling to its end does not move that page. */}
+        <style>{"[data-chrome]{display:none!important}[data-shell]{padding-bottom:0!important}html{overscroll-behavior:contain}"}</style>
         <p className="mb-3 text-[13px] font-semibold text-soft">{here}</p>
         {notice && <div className="mb-4">{notice}</div>}
         {visual ? (

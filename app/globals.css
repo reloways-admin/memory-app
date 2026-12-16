@@ -399,10 +399,14 @@ html[data-peek="end"][dir="ltr"] [data-peek-center] { left: calc(50% - var(--pee
 html[data-peek="open"][dir="ltr"] [data-peek-center],
 html[data-peek="end"][dir="rtl"] [data-peek-center] { left: calc(50% + var(--peek-w) / 2); }
 html[data-peek="open"] [data-peek-start] { inset-inline-start: calc(var(--peek-w) + 1.5rem); }
-/* The memory on show, marked on the timeline. */
+/* The memory on show, marked on the timeline. A photo or a video: a ring around it. Words (a note, a
+   story): a thin line of the site's colour just inside their own edge, so a row that scrolls never cuts it. */
 [data-peek-on][data-media],
-[data-peek-on] [data-media],
-[data-peek-on]:not([data-media]):not(:has([data-media])) { outline: 3px solid var(--glow); outline-offset: 3px; }
+[data-peek-on] [data-media] { outline: 3px solid var(--glow); outline-offset: 3px; }
+[data-peek-on]:not([data-media]):not(:has([data-media])) {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--glow), 0 8px 22px rgb(17 17 17 / 0.07);
+}
 @media (prefers-reduced-motion: reduce) {
   .side-peek { animation: none; }
   main { transition: none; }
