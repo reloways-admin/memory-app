@@ -174,11 +174,11 @@ export async function CalmHome({
         {words.length > 0 && (
           <section className="mt-10">
             <h2 className="mb-4 text-xl font-semibold tracking-tight">{t.home.recent}</h2>
-            <div className="-mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:scroll-px-0 md:px-0">
+            <div className="-mx-4 flex snap-x scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-1 md:mx-0 md:scroll-px-0 md:px-0">
               {words.slice(0, 8).map(({ note, story }) => {
-                if (story) return <StorySquare key={story.id} id={story.id} title={story.title} text={story.text} by={story.authorName} />;
+                if (story) return <StorySquare key={story.id} id={story.id} title={story.title} text={story.text} by={story.authorName} face={story.authorFace} big />;
                 const item = writtenOf.get(`note-${note!.id}`)!;
-                return <NoteSquare key={item.id} id={item.id} text={item.text} tone={item.tone ?? 0} by={item.author?.name ?? null} />;
+                return <NoteSquare key={item.id} id={item.id} text={item.text} tone={item.tone ?? 0} by={item.author?.name ?? null} face={item.author?.face} big />;
               })}
             </div>
           </section>

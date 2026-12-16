@@ -2,6 +2,21 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.84",
+      "date": "2026-12-17",
+      "notes": {
+        "he": [
+          "ב«נוספו לאחרונה» הפתקים והסיפורים גדולים יותר: רואים יותר מהמילים (בסיפור הכותרת ותחילתו), ולמטה את התמונה העגולה ואת השם של מי שכתב."
+        ],
+        "de": [
+          "Unter „Zuletzt hinzugefügt“ sind Notizen und Geschichten etwas größer: Man liest mehr davon (bei einer Geschichte den Titel und den Anfang), und unten stehen das runde Bild und der Name von wem sie ist."
+        ],
+        "en": [
+          "In “Recently added” notes and stories are a little larger: more of their words show (for a story, its title and how it begins), with the round photo and name of whoever wrote it at the bottom."
+        ]
+      }
+    },
+    {
       "version": "0.6.83",
       "date": "2026-12-17",
       "notes": {
