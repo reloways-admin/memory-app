@@ -2,6 +2,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { getDb } from "@/lib/db/client";
 import { alertAdmins } from "@/lib/alerts";
+import { isPublicDemo } from "@/lib/demo";
+import { sendHeartSummaries } from "@/lib/heart-send";
+import { mailConfig, sendHtml } from "@/lib/mail";
 import { sendNews, siteUrl } from "@/lib/news";
 
 /**
@@ -10,6 +13,8 @@ import { sendNews, siteUrl } from "@/lib/news";
  * nothing happens.
  * - Every day: the admins' email with what came in, when an hour held it back and nothing new
  *   came after to send it (lib/alerts.ts).
+ * - Every day: to whoever added or wrote something, the hearts others left on it since the day
+ *   before, in one email (lib/heart-send.ts).
  * - On Sundays: the weekly email with what's new, at most once a week, and only when an admin
  *   turned it on (lib/news.ts).
  */
@@ -27,6 +32,8 @@ export async function GET(request: NextRequest) {
   if (!allowed(request)) return new NextResponse("Not found", { status: 404 });
   const db = await getDb();
   const alerts = await alertAdmins(db, { site: await siteUrl() }).catch(() => ({ sent: 0 }));
+  const hearts =
+    isPublicDemo() || !mailConfig() ? { sent: 0 } : await sendHeartSummaries(db, { site: await siteUrl(), send: sendHtml }).catch(() => ({ sent: 0 }));
   const news = new Date().getUTCDay() === 0 ? await sendNews(db) : { ok: true, sent: 0, reason: "not_sunday" };
-  return NextResponse.json({ news, alerts });
+  return NextResponse.json({ news, alerts, hearts });
 }

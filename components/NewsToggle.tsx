@@ -1,19 +1,20 @@
 "use client";
 
 import { useId, useState, useTransition, type ReactNode } from "react";
-import { setMyAlerts, setMyNews, setMyReplies } from "@/app/news-actions";
+import { setMyAlerts, setMyHearts, setMyNews, setMyReplies } from "@/app/news-actions";
 import type { Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
 
 /**
  * One row in My settings → Emails, with a switch: the weekly email with what's new, for me
- * (lib/news.ts), the email when someone replies to me (lib/reply-send.ts), or, for an admin, the
+ * (lib/news.ts), the email when someone comments on what I added or answers me (lib/reply-send.ts),
+ * the daily email with the hearts (lib/heart-send.ts), or, for an admin, the
  * email when something new comes in (lib/alerts.ts).
  * `note` goes under the help, for what the switch alone doesn't say.
  */
-export function NewsToggle({ lang, on: initial, what = "news", note }: { lang: Lang; on: boolean; what?: "news" | "alerts" | "replies"; note?: ReactNode }) {
+export function NewsToggle({ lang, on: initial, what = "news", note }: { lang: Lang; on: boolean; what?: "news" | "alerts" | "replies" | "hearts"; note?: ReactNode }) {
   const m = MESSAGES[lang][what];
-  const save = what === "alerts" ? setMyAlerts : what === "replies" ? setMyReplies : setMyNews;
+  const save = what === "alerts" ? setMyAlerts : what === "replies" ? setMyReplies : what === "hearts" ? setMyHearts : setMyNews;
   const [on, setOn] = useState(initial);
   const [pending, start] = useTransition();
   const id = useId();

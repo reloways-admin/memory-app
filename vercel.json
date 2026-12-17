@@ -3,6 +3,7 @@
   "regions": ["fra1"],
   "crons": [
     { "path": "/api/news", "schedule": "0 8 * * *" },
-    { "path": "/api/news/faces", "schedule": "*/10 * * * *" }
+    { "path": "/api/news/faces", "schedule": "*/10 * * * *" },
+    { "path": "/api/news/replies", "schedule": "*/15 * * * *" }
   ]
 }

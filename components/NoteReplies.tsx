@@ -2,6 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { useDraft } from "@/lib/use-draft";
+import { useGrow } from "@/lib/use-grow";
+import { pasteParagraphs } from "@/lib/paste-text";
 import { addNoteComment, deleteNoteComment, editNoteComment, toggleNoteCommentHeart, toggleNoteHeart } from "@/app/actions";
 import { SITE_TIME_ZONE, type Lang } from "@/lib/dates";
 import { MESSAGES } from "@/lib/i18n/messages";
@@ -25,8 +27,10 @@ type Answering = { parentId: string; toId: string; start: string };
  * At the foot of a note on the wall (app/wall, components/CalmHome.tsx), as on Facebook: a heart with
  * the names of those who left one, replies to the note, and under each reply its answers, one step
  * in (lib/note-replies.ts). "Reply" under a reply or an answer opens a place to write under that
- * reply; answering an answer starts with its writer's name. The places to write open on a tap only,
- * so the wall stays a wall of notes, not of empty boxes.
+ * reply; answering an answer starts with its writer's name. On the wall the places to write open on a
+ * tap only, so the wall stays a wall of notes, not of empty boxes; on the note's own page and in the
+ * side panel (`open`) the place to write a reply is always there, under a "Comments" title, as under
+ * a story (components/Comments.tsx).
  */
 export function NoteReplies({
   noteId,
@@ -36,6 +40,7 @@ export function NoteReplies({
   canTranslate,
   kept,
   thread,
+  open: always = false,
 }: {
   noteId: string;
   lang: Lang;
@@ -44,6 +49,8 @@ export function NoteReplies({
   canTranslate: boolean;
   kept?: Record<string, string>;
   thread: NoteThread;
+  /** The note's own page or the side panel: the place to write is always open, as under a story. */
+  open?: boolean;
 }) {
   const t = MESSAGES[lang];
   const [text, setText, clearText] = useDraft(`noteReply:${noteId}`, "");
@@ -54,7 +61,7 @@ export function NoteReplies({
   const [failed, setFailed] = useState(false);
   const [pending, start] = useTransition();
   // Words not sent yet (kept on this device) keep the place to write open.
-  const composing = writing || text.length > 0;
+  const composing = always || writing || text.length > 0;
   const replies = thread.replies;
   const hidden = all ? 0 : Math.max(0, replies.length - SHOWN);
 
@@ -73,6 +80,7 @@ export function NoteReplies({
       setAll(true);
     });
   };
+  const grow = useGrow(text);
 
   /** "Reply" under a reply or an answer: the place to write opens under that reply. */
   const answer = (reply: NoteReply) => {
@@ -99,6 +107,7 @@ export function NoteReplies({
 
   return (
     <div className="mt-3 border-t border-ink/10 pt-2.5">
+      {always && <h2 className="mb-3 mt-2 text-sm font-medium text-soft">{t.memory.comments}</h2>}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs">
         <SmallHeart viewer={viewer} hearts={thread.hearts} labels={{ heart: t.memory.heart, remove: t.memory.removeHeart }} toggle={() => toggleNoteHeart(noteId)} />
         {!composing && (
@@ -160,28 +169,31 @@ export function NoteReplies({
             event.preventDefault();
             send();
           }}
-          className="mt-3 flex items-start gap-2.5"
+          className={always ? "mt-5 flex items-start gap-3" : "mt-3 flex items-start gap-2.5"}
         >
-          <Avatar name={viewer.name} src={viewer.face} size={28} className="mt-1.5" />
-          <div className="min-w-0 flex-1 rounded-[16px] bg-card/85 ring-1 ring-line transition-shadow focus-within:ring-ink/40">
+          <Avatar name={viewer.name} src={viewer.face} size={always ? 36 : 28} className={always ? "mt-2" : "mt-1.5"} />
+          <div className={`min-w-0 flex-1 ring-1 ring-line transition-shadow focus-within:ring-ink/40 ${always ? "rounded-[20px] bg-card" : "rounded-[16px] bg-card/85"}`}>
             <textarea
               dir="auto"
+              ref={grow}
               autoFocus={writing}
               value={text}
               onChange={(event) => setText(event.target.value)}
+              onPaste={pasteParagraphs}
               onKeyDown={(event) => {
                 if (event.key === "Escape" && !text.trim()) {
                   event.stopPropagation();
                   setWriting(false);
                 }
               }}
-              placeholder={t.wall.replyPlaceholder}
-              aria-label={t.wall.replyPlaceholder}
+              placeholder={always ? t.memory.writeComment : t.wall.replyPlaceholder}
+              aria-label={always ? t.memory.writeComment : t.wall.replyPlaceholder}
               rows={2}
               maxLength={4000}
-              className="words block w-full resize-none bg-transparent px-3.5 pb-1 pt-2.5 text-[15px] leading-relaxed outline-none placeholder:text-faint"
+              className={`words block w-full resize-none bg-transparent leading-relaxed outline-none placeholder:text-faint ${always ? "px-4 pb-1 pt-3" : "px-3.5 pb-1 pt-2.5 text-[15px]"}`}
             />
             <div className="flex items-center justify-end gap-1.5 px-2 pb-2">
+              {!always && (
               <button
                 type="button"
                 onClick={() => {
@@ -193,7 +205,8 @@ export function NoteReplies({
               >
                 {t.common.cancel}
               </button>
-              <button type="submit" disabled={pending || !text.trim()} className="btn-primary rounded-full px-4 py-1.5 text-sm font-medium disabled:opacity-40">
+              )}
+              <button type="submit" disabled={pending || !text.trim()} className={`btn-primary rounded-full text-sm font-medium disabled:opacity-40 ${always ? "px-5 py-2" : "px-4 py-1.5"}`}>
                 {t.memory.send}
               </button>
             </div>

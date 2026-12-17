@@ -82,7 +82,7 @@ export default async function NotePage({ params, searchParams }: PageProps<"/not
             </span>
           </footer>
         </EditableNote>
-        <NoteReplies noteId={note.id} lang={lang} viewer={{ id: viewer.id, name: viewer.name, face }} admin={isAdmin(viewer)} canTranslate={aiEnabled()} kept={kept} thread={thread} />
+        <NoteReplies noteId={note.id} lang={lang} viewer={{ id: viewer.id, name: viewer.name, face }} admin={isAdmin(viewer)} canTranslate={aiEnabled()} kept={kept} thread={thread} open />
       </article>
       {/* Beside the timeline the panel's own bar says it ("See it on the wall"); on a page of its own, here. */}
       {!peek && (

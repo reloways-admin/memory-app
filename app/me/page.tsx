@@ -33,7 +33,7 @@ export default async function MePage({ searchParams }: PageProps<"/me">) {
   const { db, viewer, settings, lang, t } = await pageContext({ quiet: true });
   const admin = isAdmin(viewer);
   const me = (
-    await db.select({ email: members.email, newsEmail: members.newsEmail, alertEmail: members.alertEmail, replyEmail: members.replyEmail }).from(members).where(eq(members.id, viewer.id)).limit(1)
+    await db.select({ email: members.email, newsEmail: members.newsEmail, alertEmail: members.alertEmail, replyEmail: members.replyEmail, heartEmail: members.heartEmail }).from(members).where(eq(members.id, viewer.id)).limit(1)
   )[0];
   return (
     <div className="mx-auto max-w-xl px-4 py-8 md:px-8">
@@ -89,6 +89,7 @@ export default async function MePage({ searchParams }: PageProps<"/me">) {
                 }
               />
               <NewsToggle lang={lang} on={me.replyEmail} what="replies" />
+              <NewsToggle lang={lang} on={me.heartEmail} what="hearts" />
               {admin && <NewsToggle lang={lang} on={me.alertEmail} what="alerts" />}
             </section>
           </>

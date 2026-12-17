@@ -737,8 +737,15 @@ const en = {
   replies: {
     title: "Email when someone replies to me",
     mine: "Email me when someone replies to me",
-    mineHelp: "When someone replies to your note on the wall, or answers your reply under a note: who wrote, and their words. Not for hearts.",
+    mineHelp: "When someone comments on what you added (a photo, a video, a story, a note on the wall) or answers your reply: who wrote, and their words. At most one email an hour; what comes meanwhile goes with the next.",
     offAsk: "Stop getting the email when someone replies to you?",
+    offDone: "Done. This email won't come to you anymore. You can turn it on again in My settings.",
+  },
+  hearts: {
+    title: "Daily email about hearts",
+    mine: "A daily email about hearts",
+    mineHelp: "Once a day, if someone left a heart on what you added or wrote: who, and on what. Never an email for each heart.",
+    offAsk: "Stop getting the daily email about hearts?",
     offDone: "Done. This email won't come to you anymore. You can turn it on again in My settings.",
   },
   goes: {
@@ -2646,8 +2653,15 @@ const de: Messages = {
   replies: {
     title: "E-Mail, wenn mir jemand antwortet",
     mine: "E-Mail, wenn mir jemand antwortet",
-    mineHelp: "Wenn jemand auf deine Notiz an der Pinnwand antwortet oder auf deinen Kommentar unter einer Notiz: wer, und was. Nicht für Herzen.",
+    mineHelp: "Wenn jemand kommentiert, was du hinzugefügt hast (ein Foto, ein Video, eine Geschichte, eine Notiz an der Pinnwand), oder auf deinen Kommentar antwortet: wer, und was. Höchstens eine E-Mail pro Stunde; was dazwischen kommt, kommt mit der nächsten.",
     offAsk: "Die E-Mail nicht mehr bekommen, wenn dir jemand antwortet?",
+    offDone: "Erledigt. Diese E-Mail kommt nicht mehr zu dir. In deinen Einstellungen kannst du sie wieder einschalten.",
+  },
+  hearts: {
+    title: "Tägliche E-Mail zu Herzen",
+    mine: "Eine tägliche E-Mail zu Herzen",
+    mineHelp: "Einmal am Tag, wenn jemand ein Herz bei etwas hinterlassen hat, das du hinzugefügt oder geschrieben hast: wer, und wo. Nie eine E-Mail für jedes Herz.",
+    offAsk: "Die tägliche E-Mail zu Herzen nicht mehr bekommen?",
     offDone: "Erledigt. Diese E-Mail kommt nicht mehr zu dir. In deinen Einstellungen kannst du sie wieder einschalten.",
   },
   goes: {
@@ -4562,8 +4576,15 @@ const he: Messages = {
   replies: {
     title: "מייל כשמגיבים לי",
     mine: "מייל כשמגיבים לי",
-    mineHelp: "כשמישהו מגיב לפתק שלך בקיר, או עונה לתגובה שלך מתחת לפתק: מי כתב, ומה. לא על לב.",
+    mineHelp: "כשמישהו מגיב על מה שהוספת (תמונה, סרטון, סיפור, פתק בקיר) או עונה לתגובה שלך: מי כתב, ומה. לכל היותר מייל אחד בשעה; מה שמגיע בינתיים מצטרף למייל הבא.",
     offAsk: "להפסיק לקבל מייל כשמגיבים לך?",
+    offDone: "בוצע. המייל הזה לא יגיע אליך יותר. אפשר להפעיל אותו שוב בהגדרות שלי.",
+  },
+  hearts: {
+    title: "מייל יומי על לבבות",
+    mine: "מייל יומי על לבבות",
+    mineHelp: "פעם ביום, אם מישהו השאיר לב על מה שהוספת או כתבת: מי, ועל מה. אף פעם לא מייל על כל לב.",
+    offAsk: "להפסיק לקבל את המייל היומי על לבבות?",
     offDone: "בוצע. המייל הזה לא יגיע אליך יותר. אפשר להפעיל אותו שוב בהגדרות שלי.",
   },
   goes: {

@@ -4,7 +4,7 @@ import { openLocalDb, type Db } from "@/lib/db/client";
 import { members, noteComments, notes, settings } from "@/lib/db/schema";
 import { allReplies, noteThreads, replyRecipients } from "@/lib/note-replies";
 import { replyEmail, MAIL_WORDS } from "@/lib/reply-mail";
-import { sendReplyEmails } from "@/lib/reply-send";
+import { sendReplyEmails, sendWaitingReplies } from "@/lib/reply-send";
 
 /**
  * Answers under a reply to a note, one step in, as on Facebook (lib/note-replies.ts), and the email
@@ -107,39 +107,58 @@ describe("the email", () => {
 });
 
 describe("sending it", () => {
-  it("goes to the note's writer and the one answered, each in their language; not to who turned it off or has no email", async () => {
-    const sent: { to: string; subject: string }[] = [];
-    const send = async (to: string, subject: string) => {
-      sent.push({ to, subject });
-      return true;
-    };
-    // Karl answers Lena's reply on Daniel's note.
-    expect(await sendReplyEmails(db, { replyId: "raanswer02", answered: LENA, site: "https://site.test", send })).toEqual({ sent: 2 });
-    expect(sent).toEqual([
-      { to: "lena@example.test", subject: "Karl answered your reply" },
-      { to: "daniel@example.test", subject: "תגובה מאת Karl לפתק שלך" },
-    ]);
+  // A day later, on a note of its own: each email looks back only so far.
+  const T = (minute: number, second = 0) => new Date(Date.UTC(2026, 11, 9, 10, minute, second));
+  const sent: { to: string; subject: string }[] = [];
+  const send = async (to: string, subject: string) => {
+    sent.push({ to, subject });
+    return true;
+  };
+
+  it("goes to the note's writer and the one answered, each in their language; at most one an hour, the rest with the next", async () => {
+    await db.insert(notes).values({ id: "ranote0002", memberId: DANIEL, text: "Der Sommer am See.", createdAt: T(0) });
+    await db.insert(noteComments).values({ id: "rareply101", noteId: "ranote0002", memberId: LENA, text: "Und das Boot!", createdAt: T(1) });
+    expect(await sendReplyEmails(db, { kind: "note", id: "rareply101", site: "https://site.test", send, now: T(1, 5) })).toEqual({ sent: 1 });
+    expect(sent).toEqual([{ to: "daniel@example.test", subject: "תגובה מאת Lena לפתק שלך" }]);
     // Each gets a link to stop these emails: the token is made once.
-    const tokens = await db.select({ id: members.id, token: members.newsToken }).from(members).where(eq(members.id, LENA));
+    const tokens = await db.select({ token: members.newsToken }).from(members).where(eq(members.id, DANIEL));
     expect(tokens[0].token).toMatch(/^[A-Za-z0-9_-]{40,64}$/);
 
     sent.length = 0;
-    // Lena answers Anna (who turned the email off): only Daniel hears.
-    await db.insert(noteComments).values({ id: "raanswer03", noteId: "ranote0001", parentId: "rareply002", memberId: LENA, text: "Anna, ja.", createdAt: at(5) });
-    expect(await sendReplyEmails(db, { replyId: "raanswer03", answered: ANNA, site: "https://site.test", send })).toEqual({ sent: 1 });
-    expect(sent.map((one) => one.to)).toEqual(["daniel@example.test"]);
+    // Karl answers Lena's reply: Lena hears at once; Daniel heard a minute ago, so his waits.
+    await db.insert(noteComments).values({ id: "raanswer101", noteId: "ranote0002", parentId: "rareply101", memberId: KARL, toMemberId: LENA, text: "Lena, das Boot war meins.", createdAt: T(2) });
+    expect(await sendReplyEmails(db, { kind: "note", id: "raanswer101", site: "https://site.test", send, now: T(2, 5) })).toEqual({ sent: 1 });
+    expect(sent).toEqual([{ to: "lena@example.test", subject: "Karl answered your reply" }]);
 
     sent.length = 0;
-    // Daniel answers Karl (no email address): nobody.
-    await db.insert(noteComments).values({ id: "raanswer04", noteId: "ranote0001", parentId: "rareply001", memberId: DANIEL, text: "Karl!", createdAt: at(6) });
-    expect(await sendReplyEmails(db, { replyId: "raanswer04", answered: KARL, site: "https://site.test", send })).toEqual({ sent: 0 });
+    // Within the hour, still nothing; after it, the run every quarter of an hour sends what waited.
+    expect(await sendWaitingReplies(db, { site: "https://site.test", send, now: T(45) })).toEqual({ sent: 0 });
+    expect(await sendWaitingReplies(db, { site: "https://site.test", send, now: T(62) })).toEqual({ sent: 1 });
+    expect(sent).toEqual([{ to: "daniel@example.test", subject: "תגובה מאת Karl לפתק שלך" }]);
+    sent.length = 0;
+    expect(await sendWaitingReplies(db, { site: "https://site.test", send, now: T(80) })).toEqual({ sent: 0 });
+  });
+
+  it("not to who turned it off or has no email", async () => {
+    sent.length = 0;
+    // Lena answers Anna (who turned the email off), then Karl (no email address), on Lena's own note: nobody.
+    await db.insert(notes).values({ id: "ranote0003", memberId: LENA, text: "Der Winter.", createdAt: T(100) });
+    await db.insert(noteComments).values([
+      { id: "rareply102", noteId: "ranote0003", memberId: ANNA, text: "Kalt!", createdAt: T(101) },
+      { id: "rareply103", noteId: "ranote0003", memberId: KARL, text: "Schnee!", createdAt: T(102) },
+      { id: "raanswer102", noteId: "ranote0003", parentId: "rareply102", memberId: LENA, toMemberId: ANNA, text: "Anna, ja.", createdAt: T(103) },
+      { id: "raanswer103", noteId: "ranote0003", parentId: "rareply103", memberId: LENA, toMemberId: KARL, text: "Karl!", createdAt: T(104) },
+    ]);
+    expect(await sendReplyEmails(db, { kind: "note", id: "raanswer102", site: "https://site.test", send, now: T(103, 5) })).toEqual({ sent: 0 });
+    expect(await sendReplyEmails(db, { kind: "note", id: "raanswer103", site: "https://site.test", send, now: T(104, 5) })).toEqual({ sent: 0 });
     expect(sent).toEqual([]);
   });
 
   it("a writer who no longer comes in gets nothing", async () => {
-    await db.update(members).set({ revokedAt: at(20) }).where(eq(members.id, DANIEL));
-    const sent: string[] = [];
-    expect(await sendReplyEmails(db, { replyId: "rareply002", answered: null, site: "https://site.test", send: async (to) => (sent.push(to), true) })).toEqual({ sent: 0 });
+    sent.length = 0;
+    await db.update(members).set({ revokedAt: T(200) }).where(eq(members.id, DANIEL));
+    await db.insert(noteComments).values({ id: "rareply104", noteId: "ranote0002", memberId: ANNA, text: "Schön.", createdAt: T(201) });
+    expect(await sendReplyEmails(db, { kind: "note", id: "rareply104", site: "https://site.test", send, now: T(201, 5) })).toEqual({ sent: 0 });
     expect(sent).toEqual([]);
     await db.update(members).set({ revokedAt: null }).where(eq(members.id, DANIEL));
   });

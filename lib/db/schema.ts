@@ -117,8 +117,17 @@ export const members = pgTable("members", {
   newsToken: text("news_token").unique(),
   /** For admins: an email when something new comes in (lib/alerts.ts). On until they turn it off. */
   alertEmail: boolean("alert_email").notNull().default(true),
-  /** An email when someone replies to their note on the wall, or answers their reply (lib/reply-mail.ts). On until they turn it off. */
+  /**
+   * An email when someone comments on what they added (a memory, a note on the wall) or answers their
+   * reply (lib/reply-send.ts). On until they turn it off.
+   */
   replyEmail: boolean("reply_email").notNull().default(true),
+  /** When that email last went: at most one an hour; what comes meanwhile goes with the next one. */
+  replyMailAt: timestamp("reply_mail_at", { withTimezone: true }),
+  /** Once a day, an email with the hearts left on what they added or wrote (lib/heart-send.ts). On until they turn it off. */
+  heartEmail: boolean("heart_email").notNull().default(true),
+  /** When that email last went: the next one has the hearts left since. */
+  heartMailAt: timestamp("heart_mail_at", { withTimezone: true }),
   /** When that email last went to this admin: the next one says what came in since then. */
   alertSentAt: timestamp("alert_sent_at", { withTimezone: true }),
   /** For admins: when they last opened "Updates" (app/updates): what came after is new, a number on the bell. */
@@ -919,6 +928,8 @@ export const noteComments = pgTable(
     memberId: text("member_id").references(() => members.id, { onDelete: "set null" }),
     /** The reply this answers (never itself an answer: one step in only). Its answers go with it. */
     parentId: text("parent_id").references((): AnyPgColumn => noteComments.id, { onDelete: "cascade" }),
+    /** Whose reply or answer this answers: they get the email about it (lib/reply-send.ts). */
+    toMemberId: text("to_member_id").references(() => members.id, { onDelete: "set null" }),
     text: text("text").notNull(),
     createdAt: createdAt(),
     /** When its writer last changed it ("edited" shows beside it). */

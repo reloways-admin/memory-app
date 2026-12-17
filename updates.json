@@ -2,6 +2,27 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.88",
+      "date": "2026-12-17",
+      "notes": {
+        "he": [
+          "בדף של פתק ובחלון שנפתח מהצד יש עכשיו תחת «תגובות» תיבה פתוחה כמו בסיפור: התמונה שלך, «לכתוב משהו…» ו«לשלוח». אפשר עדיין לענות לתגובה, והתשובות מופיעות מתחתיה.",
+          "מי שהוסיף תמונה, סרטון, סיפור או פתק מקבל מייל כשמישהו מגיב עליו, ומי שעונים לו מקבל מייל על התשובה. לכל היותר מייל אחד בשעה; מה שמגיע בינתיים מצטרף למייל הבא. אפשר לכבות ב«מייל כשמגיבים לי».",
+          "פעם ביום מגיע מייל עם הלבבות שאחרים השאירו על מה שהוספת או כתבת: מי, ועל מה. אף פעם לא מייל על כל לב. אפשר לכבות ב«מייל יומי על לבבות»."
+        ],
+        "de": [
+          "Auf der Seite einer Notiz und im Fenster an der Seite gibt es unter „Kommentare“ jetzt ein offenes Feld wie bei einer Geschichte: dein Bild, „Etwas schreiben…“ und „Senden“. Auf einen Kommentar antworten geht weiter, die Antworten stehen darunter.",
+          "Wer ein Foto, ein Video, eine Geschichte oder eine Notiz hinzugefügt hat, bekommt eine E-Mail, wenn jemand sie kommentiert; wem geantwortet wird, auch. Höchstens eine pro Stunde, was dazwischen kommt, kommt mit der nächsten. Ausschalten unter „E-Mail, wenn mir jemand antwortet“.",
+          "Einmal am Tag kommt eine E-Mail mit den Herzen, die andere bei dem hinterlassen haben, was du hinzugefügt oder geschrieben hast: wer, und wo. Nie eine E-Mail für jedes Herz. Ausschalten unter „Eine tägliche E-Mail zu Herzen“."
+        ],
+        "en": [
+          "On a note's page and in the window at the side there is now an open box under “Comments”, as under a story: your picture, “Write something…” and “Send”. You can still answer a reply, and the answers show under it.",
+          "Whoever added a photo, a video, a story or a note gets an email when someone comments on it, and whoever is answered gets an email about the answer. At most one an hour; what comes meanwhile goes with the next. Turn it off at “Email me when someone replies to me”.",
+          "Once a day an email comes with the hearts others left on what you added or wrote: who, and on what. Never an email for each heart. Turn it off at “A daily email about hearts”."
+        ]
+      }
+    },
+    {
       "version": "0.6.87",
       "date": "2026-12-17",
       "notes": {

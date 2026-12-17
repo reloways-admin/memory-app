@@ -876,6 +876,7 @@ export async function addComment(memoryId: string, body: string, personal: unkno
   const id = newId();
   await db.insert(comments).values({ id, memoryId, memberId: viewer.id, text: value, personal: personal === true });
   translateLater([{ kind: "comment", id }], viewer.id);
+  replyMailLater("memory", id);
   refresh();
   return { ok: true };
 }
@@ -1494,19 +1495,23 @@ export async function addNoteComment(noteId: unknown, body: unknown, toId: unkno
     answered = to.memberId;
   }
   const id = newId();
-  await db.insert(noteComments).values({ id, noteId: note, parentId, memberId: viewer.id, text: value });
+  await db.insert(noteComments).values({ id, noteId: note, parentId, memberId: viewer.id, toMemberId: answered, text: value });
   translateLater([{ kind: "note.comment", id }], viewer.id);
-  replyMailLater(id, answered);
+  replyMailLater("note", id);
   refresh();
   return { ok: true };
 }
 
-/** The emails about a new reply go after the answer, so no one waits. Not in the public demo, nor where no email can go. */
-function replyMailLater(replyId: string, answered: string | null): void {
+/**
+ * The email about a new comment (on a memory) or reply (under a note) goes after the answer, so no one
+ * waits; to whom it belongs, at most one an hour (lib/reply-send.ts). Not in the public demo, nor where
+ * no email can go.
+ */
+function replyMailLater(kind: "memory" | "note", id: string): void {
   if (isPublicDemo() || (process.env.VERCEL && !mailConfig())) return;
   after(async () => {
     try {
-      await sendReplyEmails(await getDb(), { replyId, answered, site: await siteUrl(), send: sendHtml });
+      await sendReplyEmails(await getDb(), { kind, id, site: await siteUrl(), send: sendHtml });
     } catch {
       // An email that could not go is not sent again: the reply is on the note.
     }

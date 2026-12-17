@@ -35,12 +35,22 @@ export async function setMyAlerts(on: unknown): Promise<{ ok: boolean }> {
   return { ok: true };
 }
 
-/** The email when someone replies to my note or answers my reply (lib/reply-send.ts). */
+/** The email when someone comments on what I added or answers my reply (lib/reply-send.ts). */
 export async function setMyReplies(on: unknown): Promise<{ ok: boolean }> {
   const viewer = await requireMember();
   if (typeof on !== "boolean") return { ok: false };
   const db = await getDb();
   await db.update(members).set({ replyEmail: on }).where(eq(members.id, viewer.id));
+  revalidatePath("/me");
+  return { ok: true };
+}
+
+/** The daily email with the hearts others left on what I added or wrote (lib/heart-send.ts). */
+export async function setMyHearts(on: unknown): Promise<{ ok: boolean }> {
+  const viewer = await requireMember();
+  if (typeof on !== "boolean") return { ok: false };
+  const db = await getDb();
+  await db.update(members).set({ heartEmail: on }).where(eq(members.id, viewer.id));
   revalidatePath("/me");
   return { ok: true };
 }
@@ -51,7 +61,7 @@ export async function newsOffByToken(token: unknown, what: unknown = "news"): Pr
   const db = await getDb();
   const done = await db
     .update(members)
-    .set(what === "alerts" ? { alertEmail: false } : what === "replies" ? { replyEmail: false } : { newsEmail: false })
+    .set(what === "alerts" ? { alertEmail: false } : what === "replies" ? { replyEmail: false } : what === "hearts" ? { heartEmail: false } : { newsEmail: false })
     .where(eq(members.newsToken, token))
     .returning({ id: members.id });
   return { ok: done.length > 0 };

@@ -498,6 +498,13 @@
       "when": 1796944726578,
       "tag": "0070_show_end_card",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1797465696230,
+      "tag": "0071_reply_mail",
+      "breakpoints": true
     }
   ]
 }
