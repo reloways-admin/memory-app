@@ -4,6 +4,8 @@
 // under the same key as on the home page, so it follows the reader from page to page.
 
 const REPO = "https://github.com/reloways-admin/memory-app";
+// The live demo, opened in the reader's language (its door keeps it, app/api/demo/lang).
+const DEMO = "https://memory-app-demo-eight.vercel.app";
 document.querySelectorAll("[data-repo]").forEach((a) => (a.href = REPO));
 
 const SHARED = {
@@ -51,6 +53,7 @@ function setLang(next) {
   });
   document.querySelectorAll("[data-t-placeholder]").forEach((el) => el.setAttribute("placeholder", t[el.dataset.tPlaceholder] ?? T.de[el.dataset.tPlaceholder] ?? ""));
   document.querySelectorAll(".langs button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === next)));
+  document.querySelectorAll("[data-demo]").forEach((a) => (a.href = DEMO + "/demo?lang=" + next));
   try { localStorage.setItem("memories-lang", next); } catch {}
   document.dispatchEvent(new CustomEvent("pagelang", { detail: next }));
 }

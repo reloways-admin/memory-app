@@ -489,26 +489,33 @@ export const DEMO = {
     { id: TRAVE, name: "Travemünde", names: { de: "Travemünde", en: "Travemünde", he: "טראוומינדה" } },
   ],
   memories,
+  /**
+   * When things were added, in days before each reset (lib/demo-seed.ts), so the place looks lived in
+   * and not written today: the memories in the order above, a few on an evening, from 120 days ago to
+   * 9 days ago; each comment, heart, note and suggestion its own `ago`. Only three are from this week
+   * (a comment, a note, a suggestion), so the admin's bell starts small (lib/activity.ts).
+   */
+  added: { from: 120, to: 9, together: 4 },
   comments: [
-    { memory: "demop0000010", by: BY_LENA, text: "Ich habe dieses Foto noch nie gesehen. Sie sieht so glücklich aus.", tr: { en: "I had never seen this photo. She looks so happy.", he: "אף פעם לא ראיתי את התמונה הזאת. היא נראית כל כך מאושרת." } },
-    { memory: "demop0000026", by: BY_LENA, text: "Sie hat mir davon so oft erzählt.", tr: { en: "She told me about it so many times.", he: "היא סיפרה לי על זה כל כך הרבה פעמים." } },
-    { memory: "demop0000012", by: BY_DANIEL, text: "Diese Reise hat sie ihr Leben lang begleitet.", tr: { en: "That trip stayed with her all her life.", he: "הטיול הזה ליווה אותה כל החיים." } },
-    { memory: "demop0000044", by: BY_MIRIAM, text: "את העוגיות האלה היא שלחה לי כל שנה בדואר. הן תמיד הגיעו שבורות וטעימות.", tr: { de: "Diese Plätzchen hat sie mir jedes Jahr mit der Post geschickt. Sie kamen immer zerbrochen an – und köstlich.", en: "She sent me these biscuits by post every year. They always arrived broken, and delicious." } },
-    { memory: "demop0000051", by: BY_DANIEL, text: "Mein Lieblingsfoto von ihr.", tr: { en: "My favourite photo of her.", he: "התמונה האהובה עליי שלה." } },
+    { memory: "demop0000010", by: BY_LENA, ago: 96, text: "Ich habe dieses Foto noch nie gesehen. Sie sieht so glücklich aus.", tr: { en: "I had never seen this photo. She looks so happy.", he: "אף פעם לא ראיתי את התמונה הזאת. היא נראית כל כך מאושרת." } },
+    { memory: "demop0000026", by: BY_LENA, ago: 71, text: "Sie hat mir davon so oft erzählt.", tr: { en: "She told me about it so many times.", he: "היא סיפרה לי על זה כל כך הרבה פעמים." } },
+    { memory: "demop0000012", by: BY_DANIEL, ago: 58, text: "Diese Reise hat sie ihr Leben lang begleitet.", tr: { en: "That trip stayed with her all her life.", he: "הטיול הזה ליווה אותה כל החיים." } },
+    { memory: "demop0000044", by: BY_MIRIAM, ago: 33, text: "את העוגיות האלה היא שלחה לי כל שנה בדואר. הן תמיד הגיעו שבורות וטעימות.", tr: { de: "Diese Plätzchen hat sie mir jedes Jahr mit der Post geschickt. Sie kamen immer zerbrochen an – und köstlich.", en: "She sent me these biscuits by post every year. They always arrived broken, and delicious." } },
+    { memory: "demop0000051", by: BY_DANIEL, ago: 1, text: "Mein Lieblingsfoto von ihr.", tr: { en: "My favourite photo of her.", he: "התמונה האהובה עליי שלה." } },
   ],
   hearts: [
-    { memory: "demop0000010", by: BY_LENA },
-    { memory: "demop0000010", by: BY_MIRIAM },
-    { memory: "demop0000044", by: BY_DANIEL },
-    { memory: "demop0000051", by: BY_LENA },
-    { memory: "demop0000051", by: BY_MIRIAM },
-    { memory: "demop0000034", by: BY_LENA },
+    { memory: "demop0000010", by: BY_LENA, ago: 96 },
+    { memory: "demop0000010", by: BY_MIRIAM, ago: 90 },
+    { memory: "demop0000044", by: BY_DANIEL, ago: 31 },
+    { memory: "demop0000051", by: BY_LENA, ago: 24 },
+    { memory: "demop0000051", by: BY_MIRIAM, ago: 19 },
+    { memory: "demop0000034", by: BY_LENA, ago: 47 },
   ],
   notes: [
-    { by: BY_LENA, text: "Ich vermisse deine Stimme am Telefon, jeden Sonntag um zehn.", tr: { en: "I miss your voice on the phone, every Sunday at ten.", he: "אני מתגעגעת לקול שלך בטלפון, כל יום ראשון בעשר." } },
-    { by: BY_MIRIAM, text: "חברה שלי, אני עדיין שומרת את כל המכתבים שלך. הם בקופסה ליד המיטה.", tr: { de: "Meine Freundin, ich bewahre noch alle deine Briefe auf. Sie liegen in einer Schachtel neben dem Bett.", en: "My friend, I still keep all your letters. They're in a box by the bed." } },
-    { by: BY_DANIEL, text: "Danke, dass du mir beigebracht hast, ohne Rezept zu backen. Es klappt immer noch nicht.", tr: { en: "Thank you for teaching me to bake without a recipe. It still doesn't work.", he: "תודה שלימדת אותי לאפות בלי מתכון. זה עדיין לא מצליח." } },
-    { by: BY_LENA, text: "Heute habe ich jemandem einen Becher Kaffee mitgebracht, einfach so. Das hätte dir gefallen.", tr: { en: "Today I brought someone a cup of coffee, just like that. You would have liked that.", he: "היום הבאתי למישהו כוס קפה, סתם ככה. זה היה מוצא חן בעינייך." } },
+    { by: BY_LENA, ago: 84, text: "Ich vermisse deine Stimme am Telefon, jeden Sonntag um zehn.", tr: { en: "I miss your voice on the phone, every Sunday at ten.", he: "אני מתגעגעת לקול שלך בטלפון, כל יום ראשון בעשר." } },
+    { by: BY_MIRIAM, ago: 52, text: "חברה שלי, אני עדיין שומרת את כל המכתבים שלך. הם בקופסה ליד המיטה.", tr: { de: "Meine Freundin, ich bewahre noch alle deine Briefe auf. Sie liegen in einer Schachtel neben dem Bett.", en: "My friend, I still keep all your letters. They're in a box by the bed." } },
+    { by: BY_DANIEL, ago: 17, text: "Danke, dass du mir beigebracht hast, ohne Rezept zu backen. Es klappt immer noch nicht.", tr: { en: "Thank you for teaching me to bake without a recipe. It still doesn't work.", he: "תודה שלימדת אותי לאפות בלי מתכון. זה עדיין לא מצליח." } },
+    { by: BY_LENA, ago: 2, text: "Heute habe ich jemandem einen Becher Kaffee mitgebracht, einfach so. Das hätte dir gefallen.", tr: { en: "Today I brought someone a cup of coffee, just like that. You would have liked that.", he: "היום הבאתי למישהו כוס קפה, סתם ככה. זה היה מוצא חן בעינייך." } },
   ],
   /**
    * Someone a member suggested to invite, waiting for an admin (app/suggest, Manage → Requests).
@@ -523,6 +530,7 @@ export const DEMO = {
       message: "Sie hat Ruth oft besucht und hat noch Fotos vom 80. Geburtstag.",
       by: BY_LENA,
       lang: "de",
+      ago: 4,
     },
   ],
   /** Days the family named (lib/events.ts). */
@@ -534,6 +542,8 @@ export const DEMO = {
   slideshow: {
     id: "demoshow0001",
     title: "Ruth – ein Leben",
+    /** Shown to everyone (lib/slideshows.ts), so each door of the demo finds it on Slideshows. */
+    visibility: "all" as const,
     memories: ["demop0000001", "demop0000004", "demop0000009", "demop0000011", "demop0000012", "demop0000016", "demop0000020", "demop0000026", "demop0000030", "demop0000034", "demop0000041", "demop0000044", "demop0000047", "demop0000051"],
   },
   /** The photo at the top of the home page, and the person remembered's own card on People. */

@@ -15,6 +15,7 @@ import { NavMore } from "./NavMore";
 import { HomeLink } from "./HomeLink";
 import { NavProgress } from "./NavProgress";
 import type { Theme } from "@/lib/theme";
+import { productUrl } from "@/lib/product";
 
 /** The frame of every signed-in page: a glass top bar, and on phones a floating bar below. */
 export function Shell({
@@ -58,6 +59,8 @@ export function Shell({
   demoRole?: DemoRole | null;
   children: React.ReactNode;
 }) {
+  // In the demo: the product's own page, where a visitor can make a place of their own (PRODUCT_URL).
+  const product = demo ? productUrl() : null;
   return (
     <div data-shell className={`min-h-dvh min-[1120px]:pb-0 ${calm ? "" : "pb-28"}`}>
       {demo && (
@@ -70,6 +73,17 @@ export function Shell({
                 {t.demo.youAre}: {t.demo.roleShort[demoRole]} ·{" "}
                 <a href="/demo" className="underline underline-offset-2">
                   {t.demo.change}
+                </a>
+              </span>
+            </>
+          )}
+          {product && (
+            <>
+              {" "}
+              <span className="whitespace-nowrap">
+                ·{" "}
+                <a href={product} className="underline underline-offset-2">
+                  {t.demo.makeOwn}
                 </a>
               </span>
             </>

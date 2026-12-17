@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.89",
+      "date": "2026-12-17",
+      "notes": {
+        "he": [
+          "רק בדמו: המצגת «Ruth – ein Leben» גלויה עכשיו לכל מי שנכנס, גם כבן משפחה, ולא רק למנהל. לכל מה שבדמו (זיכרונות, תגובות, לבבות, פתקים והצעה להזמנה) יש זמן מהעבר, כך שהפעמון של המנהל מתחיל ב־3 ולא ב־84, ופתקים לא נראים כאילו נכתבו היום.",
+          "רק בדמו: כש־PRODUCT_URL מוגדר, בדלת של הדמו יש קישור «חינם וקוד פתוח · להקים מקום משלכם» ובפס העליון «להקים מקום משלכם», אל דף המוצר. קישור מדף המוצר עם ‎?lang=de, en או he פותח את הדמו בשפה הזאת, והיא נשמרת במכשיר."
+        ],
+        "de": [
+          "Nur in der Demo: Die Präsentation „Ruth – ein Leben“ sehen jetzt alle, die hereinkommen, auch als Familie, nicht nur der Admin. Alles in der Demo (Erinnerungen, Kommentare, Herzen, Notizen, ein Vorschlag) trägt eine Zeit aus der Vergangenheit: Die Glocke des Admins zeigt 3 statt 84.",
+          "Nur in der Demo: Ist PRODUCT_URL gesetzt, führen die Tür („Kostenlos und quelloffen · einen eigenen Ort einrichten“) und die Leiste oben („Eigenen Ort einrichten“) zur Seite des Produkts. Ein Link mit ?lang=de, en oder he öffnet die Demo in dieser Sprache und merkt sie sich."
+        ],
+        "en": [
+          "Demo only: the slideshow “Ruth – ein Leben” is now seen by everyone who comes in, family too, not only the admin. Everything in the demo (memories, comments, hearts, notes, a suggestion) carries a time in the past: the admin's bell starts at 3, not 84, and notes no longer look written today.",
+          "Demo only: when PRODUCT_URL is set, the door (“Free and open source · make a place of your own”) and the bar at the top (“Make your own place”) link to the product's page. A link with ?lang=de, en or he opens the demo in that language and keeps it on the device."
+        ]
+      }
+    },
+    {
       "version": "0.6.88",
       "date": "2026-12-17",
       "notes": {

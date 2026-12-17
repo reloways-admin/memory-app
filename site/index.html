@@ -265,7 +265,7 @@ footer .love .brand:hover { text-decoration: underline; text-underline-offset: 4
       <span data-t="name">Erinnerungen</span>
     </a>
     <nav aria-label="Seite">
-      <a href="https://memory-app-demo-eight.vercel.app" target="_blank" rel="noopener" data-t="nav.demo">Live-Demo</a>
+      <a href="https://memory-app-demo-eight.vercel.app/demo?lang=de" data-demo target="_blank" rel="noopener" data-t="nav.demo">Live-Demo</a>
       <a href="#how" data-t="nav.how">So funktioniert es</a>
       <a href="#start" data-t="nav.start">Einrichten</a>
       <a href="ready" data-t="nav.ready">Fertig für euch</a>
@@ -288,7 +288,7 @@ footer .love .brand:hover { text-decoration: underline; text-underline-offset: 4
       <h1 data-t="h1" data-html>Ein Ort für die Erinnerungen an einen Menschen, den ihr <em>liebt</em>.</h1>
       <p class="lede" data-t="lede">Fotos mit ein paar Worten, Geschichten und Videos – auf einer Zeitleiste, die man zoomt wie die Galerie im Handy. Familie und Freunde schreiben mit.</p>
       <div class="cta">
-        <a class="btn btn-ink" href="https://memory-app-demo-eight.vercel.app" target="_blank" rel="noopener" data-t="cta.demo">Live-Demo ansehen</a>
+        <a class="btn btn-ink" href="https://memory-app-demo-eight.vercel.app/demo?lang=de" data-demo target="_blank" rel="noopener" data-t="cta.demo">Live-Demo ansehen</a>
         <a class="btn btn-line" href="#start" data-t="cta.own">Eigenen Ort einrichten</a>
       </div>
       <p class="cta-note" data-t="cta.demoNote">Ein erfundener Ort zum Ausprobieren – als Admin oder als Familie, ohne Anmeldung.</p>
@@ -412,6 +412,8 @@ cd memory-app && npm install && npm run demo</code>
 <script>
 // Where the code lives, once it is public. One place to change.
 const REPO = "https://github.com/reloways-admin/memory-app";
+// The live demo (a made-up place to try), opened in the reader's language.
+const DEMO = "https://memory-app-demo-eight.vercel.app";
 // A fork, not Vercel's one-click copy: only a fork can take new versions with "Sync fork".
 document.querySelectorAll("[data-repo]").forEach((a) => (a.href = REPO));
 document.querySelectorAll("[data-fork]").forEach((a) => (a.href = REPO + "/fork"));
@@ -623,6 +625,8 @@ function setLang(next) {
     el.textContent = new Intl.DateTimeFormat(LOCALE[next], { month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(2000, Number(el.dataset.month) - 1, 1)));
   });
   document.querySelectorAll(".langs button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === next)));
+  // The live demo opens in the language chosen here (its door keeps it, app/api/demo/lang).
+  document.querySelectorAll("[data-demo]").forEach((a) => (a.href = DEMO + "/demo?lang=" + next));
   try { localStorage.setItem("memories-lang", next); } catch {}
   show(stop, false);
 }

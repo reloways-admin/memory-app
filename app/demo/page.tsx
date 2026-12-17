@@ -10,14 +10,20 @@ import { enterDemo } from "@/app/demo-actions";
 import { LangChoice } from "@/components/LangSwitch";
 import { LifeLine } from "@/components/LifeLine";
 import { invitePhotoUrl } from "@/lib/page";
+import { productUrl } from "@/lib/product";
+import { isLang } from "@/lib/i18n/messages";
 
 /**
  * The demo's door (lib/demo.ts): choose who to be in the sample place, an admin, family who see
  * everything, or family who see only the selection, and come in. Shown first in the public demo;
  * the role can be changed here at any time (the demo banner links to it).
+ * The product's own page links here in its reader's language (/demo?lang=he): kept on this device
+ * first (app/api/demo/lang), so the whole demo speaks it, then the door without the question.
  */
-export default async function DemoDoor() {
+export default async function DemoDoor({ searchParams }: PageProps<"/demo">) {
   if (!isDemo()) notFound();
+  const asked = (await searchParams).lang;
+  if (typeof asked === "string" && isLang(asked)) redirect(`/api/demo/lang?to=${asked}`);
   const db = await getDb();
   await demoReady(db);
   const [settings, viewer] = await Promise.all([getSettings(db), currentMember()]);
@@ -26,6 +32,7 @@ export default async function DemoDoor() {
   const t = messagesFor(lang);
   const now = viewer ? roleOf(viewer.id) : null;
   const name = nameFor(settings, lang);
+  const product = productUrl();
 
   return (
     <div className="rise pt-4">
@@ -54,6 +61,13 @@ export default async function DemoDoor() {
         <p className="mt-6 text-center text-xs text-faint">
           {t.demo.noUploads} {t.demo.resets} {t.demo.aiPrepared}
         </p>
+        {product && (
+          <p className="mt-3 text-center text-xs font-medium">
+            <a href={product} className="text-soft underline underline-offset-2 hover:text-ink">
+              {t.signin.makeOwn}
+            </a>
+          </p>
+        )}
       </div>
     </div>
   );

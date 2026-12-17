@@ -1347,6 +1347,8 @@ const en = {
     noUploads: "In the demo nothing can be uploaded: no photos, videos, recordings or chats. Everything else works.",
     resets: "Every hour the demo goes back to how it was.",
     aiPrepared: "In the demo the AI gives prepared answers.",
+    /** On the demo banner: to the product's own page (PRODUCT_URL). */
+    makeOwn: "Make your own place",
   },
   shows: {
     ai: {
@@ -3263,6 +3265,7 @@ const de: Messages = {
     noUploads: "In der Demo kann nichts hochgeladen werden: keine Fotos, Videos, Aufnahmen oder Chats. Alles andere funktioniert.",
     resets: "Jede Stunde wird die Demo wieder wie vorher.",
     aiPrepared: "In der Demo gibt die KI vorbereitete Antworten.",
+    makeOwn: "Eigenen Ort einrichten",
   },
   shows: {
     ai: {
@@ -5186,6 +5189,7 @@ const he: Messages = {
     noUploads: "בדמו אי אפשר להעלות כלום: לא תמונות, סרטונים, הקלטות או צ'אטים. כל השאר עובד.",
     resets: "כל שעה הדמו חוזר להיות כמו שהיה.",
     aiPrepared: "בדמו ה-AI נותן תשובות מוכנות מראש.",
+    makeOwn: "להקים מקום משלכם",
   },
   shows: {
     ai: {

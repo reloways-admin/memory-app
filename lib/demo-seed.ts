@@ -129,8 +129,37 @@ export async function storeDemoFiles(): Promise<number> {
   return bytes;
 }
 
-/** The demo's rows, written into a database without a place yet. */
-export async function seedDemo(db: Db): Promise<{ memories: number }> {
+/**
+ * A time this many days before `now`, in the evening (18:00 UTC, about seven in Germany), and never
+ * later than an hour ago: when the demo's things were added (DEMO.added and each one's `ago`).
+ */
+export function daysAgo(now: Date, days: number, minutes = 0): Date {
+  const at = new Date(now.getTime() - days * 86_400_000);
+  at.setUTCHours(18, minutes, 0, 0);
+  const latest = now.getTime() - 3_600_000;
+  return at.getTime() <= latest ? at : new Date(latest);
+}
+
+/**
+ * When the memory at this place in DEMO.memories was added: in their order, a few on one evening,
+ * the evenings spread from DEMO.added.from days ago to DEMO.added.to.
+ */
+export function addedAt(now: Date, index: number, total: number): Date {
+  const { from, to, together } = DEMO.added;
+  const evenings = Math.max(1, Math.ceil(total / together) - 1);
+  const evening = Math.floor(index / together);
+  return daysAgo(now, Math.round(from - ((from - to) * evening) / evenings), (index % together) * 6);
+}
+
+/** Never before what it answers: a comment or a heart comes at least an hour after its memory. */
+const after = (at: Date, first: Date | undefined) => (first && at.getTime() < first.getTime() + 3_600_000 ? new Date(first.getTime() + 3_600_000) : at);
+
+/**
+ * The demo's rows, written into a database without a place yet. Everything carries a time in the
+ * past (`now` less some days), so the place does not look written today and the admin's bell counts
+ * only the few things of this week (lib/activity.ts unseenActivity).
+ */
+export async function seedDemo(db: Db, now = new Date()): Promise<{ memories: number }> {
   const s = DEMO.settings;
   const sounds = SOUNDS as Record<string, { duration: number; peaks: number[] }>;
   await db
@@ -161,7 +190,9 @@ export async function seedDemo(db: Db): Promise<{ memories: number }> {
   const rows: (typeof memories.$inferInsert)[] = [];
   const tagged: { memoryId: string; personId: string }[] = [];
   const words: { kind: string; id: string; source: string; tr: Tr }[] = [];
-  for (const item of DEMO.memories as DemoMemory[]) {
+  const addedOn = new Map<string, Date>();
+  for (const [index, item] of (DEMO.memories as DemoMemory[]).entries()) {
+    addedOn.set(item.id, addedAt(now, index, DEMO.memories.length));
     const date = parseDate(item.date ?? "", item.approx ?? false);
     const kind = item.kind ?? "photo";
     const media: Partial<typeof memories.$inferInsert> = {};
@@ -197,6 +228,7 @@ export async function seedDemo(db: Db): Promise<{ memories: number }> {
       hiddenBy: hiddenAt ? "demoowner001" : null,
       onlyFor: item.onlyFor?.length ? item.onlyFor : null,
       reprint: item.reprint ?? false,
+      createdAt: addedOn.get(item.id),
       ...media,
     });
     for (const personId of item.people) tagged.push({ memoryId: item.id, personId });
@@ -211,16 +243,27 @@ export async function seedDemo(db: Db): Promise<{ memories: number }> {
   for (let i = 0; i < rows.length; i += 50) await db.insert(memories).values(rows.slice(i, i + 50));
   if (tagged.length) await db.insert(memoryPeople).values(tagged).onConflictDoNothing();
 
-  const commentRows = DEMO.comments.map((comment, index) => ({ id: `democomment${index + 1}`, memoryId: comment.memory, memberId: comment.by, text: comment.text }));
+  const commentRows = DEMO.comments.map((comment, index) => ({
+    id: `democomment${index + 1}`,
+    memoryId: comment.memory,
+    memberId: comment.by,
+    text: comment.text,
+    createdAt: after(daysAgo(now, comment.ago, 30), addedOn.get(comment.memory)),
+  }));
   if (commentRows.length) await db.insert(comments).values(commentRows);
   for (const [index, comment] of DEMO.comments.entries()) if ("tr" in comment && comment.tr) words.push({ kind: "comment", id: commentRows[index].id, source: comment.text, tr: comment.tr as Tr });
-  if (DEMO.hearts.length) await db.insert(hearts).values(DEMO.hearts.map((heart) => ({ memoryId: heart.memory, memberId: heart.by }))).onConflictDoNothing();
-  const noteRows = DEMO.notes.map((note, index) => ({ id: `demonote0${index + 1}`, memberId: note.by, text: note.text }));
+  if (DEMO.hearts.length) {
+    await db
+      .insert(hearts)
+      .values(DEMO.hearts.map((heart) => ({ memoryId: heart.memory, memberId: heart.by, createdAt: after(daysAgo(now, heart.ago, 40), addedOn.get(heart.memory)) })))
+      .onConflictDoNothing();
+  }
+  const noteRows = DEMO.notes.map((note, index) => ({ id: `demonote0${index + 1}`, memberId: note.by, text: note.text, createdAt: daysAgo(now, note.ago, 50) }));
   if (noteRows.length) await db.insert(notes).values(noteRows);
   for (const [index, note] of DEMO.notes.entries()) if ("tr" in note && note.tr) words.push({ kind: "note", id: noteRows[index].id, source: note.text, tr: note.tr as Tr });
   for (const person of DEMO.people) if ("tr" in person && person.tr && person.relation) words.push({ kind: "person.relation", id: person.id, source: person.relation, tr: person.tr as Tr });
 
-  await db.insert(slideshows).values({ id: DEMO.slideshow.id, title: DEMO.slideshow.title, createdBy: "demoowner001" });
+  await db.insert(slideshows).values({ id: DEMO.slideshow.id, title: DEMO.slideshow.title, visibility: DEMO.slideshow.visibility, createdBy: "demoowner001" });
   await db.insert(slideshowItems).values(DEMO.slideshow.memories.map((memoryId, position) => ({ slideshowId: DEMO.slideshow.id, memoryId, position })));
 
   // The prepared words in the other languages (the demo's AI makes none up).
@@ -248,10 +291,20 @@ export async function seedDemo(db: Db): Promise<{ memories: number }> {
 
   // Someone a member suggested to invite, waiting on Manage → Requests (app/suggest). No device waits behind it.
   if ("suggestions" in DEMO && Array.isArray(DEMO.suggestions)) {
-    for (const one of DEMO.suggestions as { id: string; name: string; email: string; relation: string; message: string; by: string; lang: string }[]) {
+    for (const one of DEMO.suggestions as { id: string; name: string; email: string; relation: string; message: string; by: string; lang: string; ago: number }[]) {
       await db
         .insert(accessRequests)
-        .values({ id: one.id, name: one.name, email: one.email, relation: one.relation, message: one.message, suggestedBy: one.by, lang: one.lang, tokenHash: hashToken(`demo-suggestion-${one.id}`) })
+        .values({
+          id: one.id,
+          name: one.name,
+          email: one.email,
+          relation: one.relation,
+          message: one.message,
+          suggestedBy: one.by,
+          lang: one.lang,
+          tokenHash: hashToken(`demo-suggestion-${one.id}`),
+          createdAt: daysAgo(now, one.ago, 20),
+        })
         .onConflictDoNothing();
     }
   }
