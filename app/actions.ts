@@ -81,6 +81,8 @@ import { calmForShare, type Calm, type Where } from "@/lib/calm";
 import { cardForInvitee, isUnclaimed } from "@/lib/my-card";
 import { appUrl } from "@/lib/google";
 import { emailSignInAvailable, mailConfig, sendHtml, sendInvitation, sendSignInLink } from "@/lib/mail";
+import { issueLoginLink } from "@/lib/login-link";
+import { allowRequest, pendingRequest, senderOf } from "@/lib/request-guard";
 import { siteUrl } from "@/lib/news";
 import { sendReplyEmails } from "@/lib/reply-send";
 
@@ -858,8 +860,13 @@ export async function setHelper(input: { name: string; phone: string }): Promise
 
 /** The address of the photo in emails, or null when none is chosen. */
 async function invitePhotoUrl(row: { invitePhoto: string | null } | null | undefined): Promise<string | null> {
+  return invitePhotoAt(await appUrl(), row);
+}
+
+/** The same, from an address known already (inside after(), where the request is gone). */
+function invitePhotoAt(base: string, row: { invitePhoto: string | null } | null | undefined): string | null {
   const id = row?.invitePhoto?.match(/^m\/([a-z0-9]{8,20})\/invite\.jpg$/)?.[1];
-  return id ? `${await appUrl()}/p/${id}.jpg` : null;
+  return id ? `${base}/p/${id}.jpg` : null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1356,8 +1363,10 @@ export async function aiDescribeMemory(id: string, lang: Lang): Promise<{ ok: tr
   if (!aiEnabled()) return { ok: false, error: "off" };
   if (!isLang(lang)) return { ok: false, error: "invalid" };
   const db = await getDb();
+  // Only whoever added the photo, or an admin: it costs money and rewrites the memory (as the button on app/m/[id]).
+  if (!(await editableMemory(db, viewer, id))) return { ok: false, error: "invalid" };
   const card = await getMemory(db, id);
-  if (!card?.thumbPath || !(await mayTouch(db, viewer, id))) return { ok: false, error: "invalid" };
+  if (!card?.thumbPath) return { ok: false, error: "invalid" };
   const file = await readMedia(card.thumbPath);
   if (!file || file === "unsatisfiable") return { ok: false, error: "invalid" };
   const bytes = Buffer.isBuffer(file.body) ? file.body : Buffer.from(await new Response(file.body).arrayBuffer());
@@ -1573,7 +1582,14 @@ export async function requestAccess(_: RequestState, formData: FormData): Promis
     .object({ name: text(80).min(1), relation: optionalText(200), message: optionalText(1000) })
     .safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { status: "error" };
+  // The field people never see (components/RequestForm.tsx): a bot filled it. Nothing is kept.
+  const trap = formData.get("website");
+  if (typeof trap === "string" && trap.trim()) return { status: "sent" };
   const db = await getDb();
+  const jar = await cookies();
+  // This device asked already and is still waiting: the same answer, its cookie (and request) kept (lib/request-guard.ts).
+  if (await pendingRequest(db, jar.get(REQUEST_COOKIE)?.value)) return { status: "sent" };
+  if (!allowRequest(senderOf(await headers()))) return { status: "tooMany" };
   const open = await db.select({ id: accessRequests.id }).from(accessRequests).where(eq(accessRequests.status, "pending")).limit(MAX_PENDING);
   if (open.length >= MAX_PENDING) return { status: "tooMany" };
   const token = newToken();
@@ -1584,7 +1600,7 @@ export async function requestAccess(_: RequestState, formData: FormData): Promis
     message: parsed.data.message,
     tokenHash: hashToken(token),
   });
-  (await cookies()).set(REQUEST_COOKIE, token, {
+  jar.set(REQUEST_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -1870,21 +1886,22 @@ export async function sendLoginLink(_: LinkState, formData: FormData): Promise<L
   if (!emailSignInAvailable()) return { status: "off" };
   const parsed = emailSchema.safeParse(formData.get("email"));
   if (!parsed.success) return { status: "invalid" };
-  const db = await getDb();
-  const member = (
-    await db
-      .select({ id: members.id, lang: members.lang })
-      .from(members)
-      .where(and(eq(members.email, parsed.data), isNull(members.revokedAt)))
-      .limit(1)
-  )[0];
-  if (member) {
-    const token = newToken();
-    await db.insert(loginTokens).values({ id: hashToken(token), memberId: member.id, expiresAt: new Date(Date.now() + 30 * 60 * 1000) });
-    const settingsRow = await getSettings(db);
-    const lang = isLang(member.lang) ? member.lang : isLang(settingsRow?.defaultLang) ? settingsRow.defaultLang : DEFAULT_LANG;
-    await sendSignInLink(parsed.data, lang, nameFor(settingsRow, lang), `${await appUrl()}/login/${token}`, await invitePhotoUrl(settingsRow)).catch(() => false);
-  }
+  const email = parsed.data;
+  const base = await appUrl();
+  // Whether the address is a member's is looked at only after the answer has gone out: the same
+  // answer, as fast, either way. At most a few links an hour per member (lib/login-link.ts).
+  after(async () => {
+    try {
+      const db = await getDb();
+      const link = await issueLoginLink(db, email);
+      if (!link) return;
+      const settingsRow = await getSettings(db);
+      const lang = isLang(link.lang) ? link.lang : isLang(settingsRow?.defaultLang) ? settingsRow.defaultLang : DEFAULT_LANG;
+      await sendSignInLink(email, lang, nameFor(settingsRow, lang), `${base}/login/${link.token}`, invitePhotoAt(base, settingsRow));
+    } catch {
+      // Nothing to tell: the answer went out already, and it is the same either way.
+    }
+  });
   return { status: "sent" };
 }
 

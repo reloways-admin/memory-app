@@ -4,7 +4,7 @@ import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { keptInsideYear, sortedDate } from "@/lib/import/sorted-date";
-import { reachOf, requireArchive, visibleWhere } from "@/lib/calm-access";
+import { reachOf, requireArchive } from "@/lib/calm-access";
 import { isPublicDemo } from "@/lib/demo";
 import { freshIds } from "@/lib/media-access";
 import { getDb } from "@/lib/db/client";
@@ -22,6 +22,7 @@ import { spotLabel, spotSchema } from "@/lib/geo-shape";
 import { memoryRefs } from "@/lib/translate";
 import { translateLater } from "@/lib/translate-run";
 import { alertLater } from "@/lib/alerts";
+import { knownMarks, MAX_MARKS } from "@/lib/import/known-prints";
 
 /**
  * Bringing in many photos at once (a selection, a folder, a Telegram export, a shared Google
@@ -34,17 +35,17 @@ import { alertLater } from "@/lib/alerts";
 const HASH = /^[0-9a-f]{16}$/;
 const ID = /^[a-z0-9]{8,20}$/;
 
-/** The fingerprints of every photo already here or waiting, so the browser can skip copies. */
-export async function knownFingerprints(): Promise<string[]> {
+/**
+ * Which of these fingerprints (a few per photo about to be brought in) are copies of a photo
+ * already here or waiting, so the browser can skip them (lib/import/known-prints.ts). The place's
+ * own fingerprints never leave the server.
+ */
+export async function knownFingerprints(marks: unknown): Promise<string[]> {
   const viewer = await requireArchive();
+  const parsed = z.array(z.string().regex(HASH)).max(MAX_MARKS).safeParse(marks);
+  if (!parsed.success || parsed.data.length === 0) return [];
   const db = await getDb();
-  const seen = visibleWhere(await reachOf(db, await getSettings(db), viewer));
-  const [kept, waiting] = await Promise.all([
-    // Only photos they may see: a photo hidden from the family is not even said to be here.
-    db.select({ phash: memories.phash }).from(memories).where(and(isNotNull(memories.phash), seen)),
-    db.select({ phash: inbox.phash }).from(inbox).where(isNotNull(inbox.phash)),
-  ]);
-  return [...kept, ...waiting].map((row) => row.phash!).filter((hash) => HASH.test(hash));
+  return knownMarks(db, await reachOf(db, await getSettings(db), viewer), parsed.data);
 }
 
 const incoming = z.object({

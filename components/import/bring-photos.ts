@@ -72,12 +72,15 @@ export async function bringPhotos(
   counts.toUpload = all.length;
   show();
 
-  const known = await knownFingerprints().catch(() => [] as string[]);
+  // The marks of what this import has taken so far: a second copy inside the same import is skipped
+  // here; copies of what is already in the place are found by the server, a batch at a time (send).
+  const known: string[] = [];
   const mode = await uploadMode();
   let batch: {
     picked: PickedFile;
     prepared: Awaited<ReturnType<typeof preparePhoto>>;
     hash: string | null;
+    marks: string[];
     entry: ChatPhoto | undefined;
     clip: File | null;
     video: { file: File; duration: number } | null;
@@ -85,6 +88,16 @@ export async function bringPhotos(
 
   const send = async () => {
     if (batch.length === 0) return;
+    // Already in the place (or waiting in someone's "To review"): the server says which marks it knows.
+    const copies = new Set(await knownFingerprints(batch.flatMap((item) => item.marks)).catch(() => [] as string[]));
+    if (copies.size) {
+      const before = batch.length;
+      batch = batch.filter((item) => !item.marks.some((mark) => copies.has(mark)));
+      counts.duplicates += before - batch.length;
+      counts.toUpload -= before - batch.length;
+      show();
+      if (batch.length === 0) return;
+    }
     phase = "uploading";
     show();
     const slots = await prepareUploads(batch.length);
@@ -195,7 +208,7 @@ export async function bringPhotos(
     const clip = video ? null : (clips.get(item)?.file ?? null);
     if (clip) counts.clips++;
     const kept = video ? { file: item.file, duration: (prepared as PreparedVideo).duration } : null;
-    batch.push({ picked: item, prepared, hash, entry, clip, video: kept });
+    batch.push({ picked: item, prepared, hash, marks, entry, clip, video: kept });
     if (batch.length >= CHUNK) await send();
   }
   await send();  return counts;

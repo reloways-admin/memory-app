@@ -18,44 +18,66 @@ import { DEMO } from "@/demo/content";
 /** Tables a reset leaves alone: the members (put back to their first state instead), their devices, this state, a cache. */
 const KEEP = new Set(["members", "sessions", "demo_state", "geo_cache", "people"]);
 
+/**
+ * How long a reset is given to finish. A reset writes the place's own row last (lib/demo-seed.ts),
+ * so while one runs the place looks empty: within this time nobody starts a second one over it
+ * (which would empty the tables under the first). After it, an empty place is taken to be a reset
+ * that broke off, and starts over.
+ */
+export const RESET_GUARD_MS = 2 * 60 * 1000;
+
 /** Makes sure the demo is there and current; with `files`, also its files (only the door's page brings them along). */
-export async function demoReady(db: Db, options: { files?: boolean } = {}): Promise<void> {
+export async function demoReady(db: Db, options: { files?: boolean; waitMs?: number } = {}): Promise<void> {
   if (!isDemo()) return;
   const [state] = await db.select().from(demoState).where(eq(demoState.id, 1)).limit(1);
   const key = demoFilesKey();
   const fresh = options.files !== false && state?.filesKey !== key;
-  if (fresh) {
-    await storeDemoFiles();
-    await db
-      .insert(demoState)
-      .values({ id: 1, resetAt: state?.resetAt ?? new Date(0), filesKey: key })
-      .onConflictDoUpdate({ target: demoState.id, set: { filesKey: key } });
-  }
   const place = await db.select({ id: settings.id }).from(settings).limit(1);
-  // An empty place, or a new version of the demo (new photos or words): it starts over at once.
+  // An empty place, or a new version of the demo (new photos or words): it starts over at once,
+  // unless a reset began less than RESET_GUARD_MS ago and may still be running. Only the request
+  // that takes the turn stores the new files and writes the place.
   if (place.length === 0 || fresh) {
-    await claimReset(db, true);
-    await resetDemo(db);
+    if (await claimReset(db, RESET_GUARD_MS)) {
+      if (fresh) {
+        await storeDemoFiles();
+        await db.insert(demoState).values({ id: 1, resetAt: new Date(), filesKey: key }).onConflictDoUpdate({ target: demoState.id, set: { filesKey: key } });
+      }
+      await resetDemo(db);
+      return;
+    }
+    // Another reset is running: it is given a few seconds to write the place, never a second reset
+    // over it. (A new version waits for the first door visit after the guard.)
+    await placeWritten(db, options.waitMs ?? 8000);
     return;
   }
   if (isPublicDemo()) await resetIfDue(db);
 }
 
+/** Waits (up to `ms`) until the place's row is there; whether it is. */
+export async function placeWritten(db: Db, ms: number): Promise<boolean> {
+  const until = Date.now() + ms;
+  for (;;) {
+    if ((await db.select({ id: settings.id }).from(settings).limit(1)).length) return true;
+    if (Date.now() >= until) return false;
+    await new Promise((done) => setTimeout(done, 250));
+  }
+}
+
 /** In the public demo: back to the first state when the last reset is more than an hour ago. */
 export async function resetIfDue(db: Db): Promise<boolean> {
   if (!isPublicDemo()) return false;
-  if (!(await claimReset(db, false))) return false;
+  if (!(await claimReset(db, DEMO_RESET_MS))) return false;
   await resetDemo(db);
   return true;
 }
 
 /**
- * Takes the turn to reset, so only one request does it: the row's time moves to now only when it
- * was due (or `force`), and only the request that moved it goes on.
+ * Takes the turn to reset, so only one request does it: the row's time moves to now only when the
+ * last turn is older than `after`, and only the request that moved it goes on.
  */
-async function claimReset(db: Db, force: boolean): Promise<boolean> {
+async function claimReset(db: Db, after: number): Promise<boolean> {
   const now = new Date();
-  const due = force ? undefined : lt(demoState.resetAt, new Date(now.getTime() - DEMO_RESET_MS));
+  const due = lt(demoState.resetAt, new Date(now.getTime() - after));
   const claimed = await db
     .update(demoState)
     .set({ resetAt: now })

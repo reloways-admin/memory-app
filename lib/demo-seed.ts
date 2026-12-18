@@ -160,25 +160,9 @@ const after = (at: Date, first: Date | undefined) => (first && at.getTime() < fi
  * only the few things of this week (lib/activity.ts unseenActivity).
  */
 export async function seedDemo(db: Db, now = new Date()): Promise<{ memories: number }> {
-  const s = DEMO.settings;
   const sounds = SOUNDS as Record<string, { duration: number; peaks: number[] }>;
-  await db
-    .insert(settings)
-    .values({
-      id: 1,
-      name: s.name,
-      names: s.names,
-      fullName: s.fullName,
-      born: s.born,
-      died: s.died,
-      about: s.about,
-      defaultLang: s.defaultLang,
-      calmOn: "calmOn" in s ? Boolean(s.calmOn) : false,
-      facesOn: "facesOn" in s ? Boolean(s.facesOn) : false,
-      facesAuto: "facesAuto" in s ? Boolean(s.facesAuto) : false,
-      onboardingDismissed: true,
-    })
-    .onConflictDoNothing();
+  // The place's own row (settings) is written last, below: while it is missing, every page waits
+  // or goes to the door (lib/page.ts), so nobody sees a place half written (lib/demo-reset.ts).
   await db
     .insert(members)
     .values(DEMO.members.map((member) => ({ id: member.id, name: member.name, names: member.names, role: member.role, fullView: "fullView" in member ? Boolean(member.fullView) : false, lang: null })))
@@ -309,11 +293,31 @@ export async function seedDemo(db: Db, now = new Date()): Promise<{ memories: nu
     }
   }
 
-  await db.update(settings).set({
+  // Last: the place's row, with its cover, its person and the invitation's photo in one go.
+  const s = DEMO.settings;
+  const finish = {
     coverMemoryId: DEMO.cover,
     ...("subject" in DEMO && DEMO.subject ? { subjectPersonId: DEMO.subject as string } : {}),
     ...("invite" in DEMO && DEMO.invite ? { invitePhoto: DEMO_INVITE } : {}),
-  });
+  };
+  await db
+    .insert(settings)
+    .values({
+      id: 1,
+      name: s.name,
+      names: s.names,
+      fullName: s.fullName,
+      born: s.born,
+      died: s.died,
+      about: s.about,
+      defaultLang: s.defaultLang,
+      calmOn: "calmOn" in s ? Boolean(s.calmOn) : false,
+      facesOn: "facesOn" in s ? Boolean(s.facesOn) : false,
+      facesAuto: "facesAuto" in s ? Boolean(s.facesAuto) : false,
+      onboardingDismissed: true,
+      ...finish,
+    })
+    .onConflictDoUpdate({ target: settings.id, set: finish });
   return { memories: rows.length };
 }
 

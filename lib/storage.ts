@@ -60,11 +60,16 @@ export function contentTypeFor(file: string): string {
   return "image/jpeg";
 }
 
-export async function saveLocal(file: string, body: ArrayBuffer): Promise<void> {
+/**
+ * Writes a file to data/media. `exclusive`: only a new file, never over one that is there (a
+ * browser's upload, app/api/upload: it throws with code EEXIST). Without it the file is replaced,
+ * as the demo's own files are on purpose (lib/demo-seed.ts).
+ */
+export async function saveLocal(file: string, body: ArrayBuffer, options: { exclusive?: boolean } = {}): Promise<void> {
   if (!isSafeMediaPath(file)) throw new Error("Bad media path.");
   const target = path.join(LOCAL_ROOT, file);
   await mkdir(path.dirname(target), { recursive: true });
-  await writeFile(target, Buffer.from(body));
+  await writeFile(target, Buffer.from(body), options.exclusive ? { flag: "wx" } : undefined);
 }
 
 /** Stores a photo from the server side (the Google album import): Blob online, data/media locally. */

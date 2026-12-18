@@ -2,6 +2,24 @@
   "about": "The versions of the app, newest first. Each place's Manage page reads this file from the original repository to tell its admins when a new version is ready. A push that changes the app raises \"version\" in package.json and adds the same version here, with a few lines in he, de and en.",
   "versions": [
     {
+      "version": "0.6.90",
+      "date": "2026-12-18",
+      "notes": {
+        "he": [
+          "אבטחה: רק מי שהוסיף תמונה, או מנהל, יכול לבקש מה־AI לתאר אותה. קישורי כניסה במייל: עד 5 בשעה לכל אדם. בקשות להיכנס: שדה נסתר נגד בוטים, עד 5 בשעה מאותה כתובת, ומכשיר שבקשתו עוד ממתינה לא שולח שוב.",
+          "העלאה רק לתיקייה חדשה ורק JPEG, WebP או PNG; קובץ קיים לא נדרס. הדמו הציבורי לא שולח מיילים, ובאיפוס שלו אין יותר שני איפוסים בבת אחת. בדיקת תמונות כפולות בייבוא נעשית עכשיו בשרת."
+        ],
+        "de": [
+          "Sicherheit: Nur wer ein Foto hinzugefügt hat, oder ein Admin, lässt es von der KI beschreiben. Anmeldelinks per E-Mail: höchstens 5 pro Stunde und Person. Anfragen: ein verstecktes Feld gegen Bots, höchstens 5 pro Stunde von einer Adresse, eine offene Anfrage zählt nicht doppelt.",
+          "Hochladen nur in einen neuen Ordner und nur als JPEG, WebP oder PNG; nichts wird überschrieben. Die öffentliche Demo schickt keine E-Mails und setzt sich nie zweimal gleichzeitig zurück. Doppelte Fotos beim Import prüft jetzt der Server."
+        ],
+        "en": [
+          "Security: only whoever added a photo, or an admin, can have the AI describe it. Sign-in links by email: at most 5 an hour per person. Requests to come in: a hidden field against bots, at most 5 an hour from one address, and a device whose request is still waiting doesn't add another.",
+          "Uploads go only into a new folder and only as JPEG, WebP or PNG; nothing is overwritten. The public demo sends no emails and never resets twice at once. Duplicate photos in an import are now checked on the server."
+        ]
+      }
+    },
+    {
       "version": "0.6.89",
       "date": "2026-12-17",
       "notes": {

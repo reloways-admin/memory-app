@@ -2,6 +2,7 @@ import "server-only";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Lang } from "@/lib/dates";
+import { isPublicDemo } from "@/lib/demo";
 
 /**
  * Emails (a sign-in link, an invitation), sent through Brevo's API when BREVO_API_KEY and
@@ -15,8 +16,9 @@ export function mailConfig(env: Record<string, string | undefined> = process.env
   return { apiKey: env.BREVO_API_KEY, senderEmail: env.BREVO_SENDER_EMAIL, senderName: env.BREVO_SENDER_NAME || "Memories" };
 }
 
-/** Email sign-in is offered when mail can go out (or, locally, to the outbox). */
+/** Email sign-in is offered when mail can go out (or, locally, to the outbox); never in the public demo. */
 export function emailSignInAvailable(): boolean {
+  if (isPublicDemo()) return false;
   return !!mailConfig() || !process.env.VERCEL;
 }
 
@@ -89,6 +91,8 @@ export function sendHtml(to: string, subject: string, body: string): Promise<boo
 }
 
 async function send(to: string, subject: string, body: string): Promise<boolean> {
+  // The public demo is open to anyone (lib/demo.ts): it never sends an email, even with a mail key set there by mistake.
+  if (isPublicDemo()) return false;
   const config = mailConfig();
   if (!config) {
     if (process.env.VERCEL) return false;

@@ -129,3 +129,12 @@ export async function freshIds(db: Db, ids: string[]): Promise<boolean> {
   ]);
   return memory.length + photo.length + voice.length + moment.length + face.length + invite.length === 0;
 }
+
+/**
+ * Whether a browser may upload to this path (app/api/upload): only into a folder nothing uses
+ * yet (freshIds), so nobody puts a file next to someone else's memory, member photo or invitation.
+ */
+export async function freshUploadPath(db: Db, file: string): Promise<boolean> {
+  const id = file.match(/^m\/([a-z0-9]{8,20})\//)?.[1];
+  return !!id && (await freshIds(db, [id]));
+}

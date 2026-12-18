@@ -3,7 +3,7 @@ import type { ThreadItem } from "@/lib/thread";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { isDemo, isPublicDemo } from "@/lib/demo";
-import { resetIfDue } from "@/lib/demo-reset";
+import { placeWritten, resetIfDue } from "@/lib/demo-reset";
 import { requireMember, type Viewer } from "@/lib/auth";
 import { getDb, type Db } from "@/lib/db/client";
 import type { Settings } from "@/lib/db/schema";
@@ -36,7 +36,9 @@ export type PageContext = {
 export async function pageContext(options: { quiet?: boolean } = {}): Promise<PageContext> {
   const viewer = await requireMember();
   const db = await getDb();
-  const settings = await getSettings(db);
+  let settings = await getSettings(db);
+  // The public demo writes its place's row last when it resets (lib/demo-reset.ts): a few seconds' wait, only there.
+  if (!settings && isPublicDemo() && (await placeWritten(db, 4000))) settings = await getSettings(db);
   if (!settings) redirect(isDemo() ? "/demo" : "/setup");
   // The public demo goes back to its first state an hour after the last time, after this page has gone out (lib/demo-reset.ts).
   if (isPublicDemo()) after(() => resetIfDue(db).catch(() => undefined));

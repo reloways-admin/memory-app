@@ -19,6 +19,10 @@ export function RequestForm({ lang, bare = false }: { lang: Lang; bare?: boolean
       <input name="name" required maxLength={80} placeholder={t.requests.name} className="field" />
       <input name="relation" maxLength={200} placeholder={t.requests.relation} className="field" />
       <textarea dir="auto" name="message" maxLength={1000} rows={3} placeholder={t.requests.message} className="field resize-none" />
+      {/* A field people never see or reach, and password managers leave alone: a bot that fills it is told "sent" (lib/request-guard.ts). */}
+      <div aria-hidden="true" className="sr-only">
+        <input type="text" name="website" tabIndex={-1} autoComplete="off" defaultValue="" />
+      </div>
       {state?.status === "error" && <p className="text-sm text-red-600">{t.common.error}</p>}
       {state?.status === "tooMany" && <p className="text-sm text-red-600">{t.requests.tooMany}</p>}
       <button type="submit" disabled={pending} className="btn-primary w-full rounded-full px-6 py-3 font-medium disabled:opacity-50">
